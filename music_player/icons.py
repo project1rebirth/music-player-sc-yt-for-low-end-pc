@@ -65,6 +65,31 @@ def build_icons(mode="emoji"):
     return icons
 
 
+_UI_FAMILY = None
+
+
+def ui_family(root=None):
+    """Семейство шрифта для текста интерфейса: "Segoe UI" на Windows (родной вид),
+    на прочих системах — первый реально доступный шрифт с кириллицей.
+    Раньше "Segoe UI" был захардкожен: Tk молча подставлял фолбэк, который на
+    некоторых системах не имел кириллицы — текст превращался в квадратики."""
+    global _UI_FAMILY
+    if _UI_FAMILY is not None:
+        return _UI_FAMILY
+    try:
+        fams = set(tkfont.families(root)) if root is not None else set(tkfont.families())
+    except Exception:
+        fams = set()
+    for cand in ("Segoe UI", "Noto Sans", "DejaVu Sans", "Tahoma",
+                 "Noto Sans SC", "Arial", "Helvetica"):
+        if cand in fams:
+            _UI_FAMILY = cand
+            break
+    else:
+        _UI_FAMILY = "TkDefaultFont"  # последнее средство — встроенный шрифт Tk
+    return _UI_FAMILY
+
+
 def load_font(root, size=14, emoji=True):
     """Возвращает tkinter Font. Для эмодзи — Segoe UI Emoji / Noto Color Emoji."""
     candidates = (

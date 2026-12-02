@@ -42,9 +42,23 @@ class AudiusAPI:
             log_error("Audius: реестр api.audius.co недоступен", e)
             return []
 
+    @staticmethod
+    def _merge_hosts(primary=None, registry=None, limit=6):
+        """Реестр + резервный список, слиты без дублей.
+
+        Баг v1.3.10: было `registry or FALLBACK_HOSTS` — если реестр отдавал
+        хотя бы 1 хост (сейчас он отдаёт только себя), резервные
+        discoveryprovider{1,2,3}.audius.co никогда не пробовались, хотя живы.
+        """
+        hosts = []
+        for h in ([primary] if primary else []) + list(registry or []) + FALLBACK_HOSTS:
+            if h and h not in hosts:
+                hosts.append(h)
+        return hosts[:limit]
+
     def _select_endpoint(self):
         """Выбирает рабочий discovery provider реальным поисковым запросом."""
-        hosts = self._fetch_hosts() or FALLBACK_HOSTS
+        hosts = self._merge_hosts(registry=self._fetch_hosts())
         for ep in hosts:
             if self._probe(ep):
                 self._active_endpoint = ep
@@ -129,12 +143,8 @@ class AudiusAPI:
         """
         if not track_id:
             return None
-        hosts = []
-        if self._active_endpoint:
-            hosts.append(self._active_endpoint)
-        for h in self._fetch_hosts() or FALLBACK_HOSTS:
-            if h not in hosts:
-                hosts.append(h)
+        hosts = self._merge_hosts(primary=self._active_endpoint,
+                                  registry=self._fetch_hosts(), limit=5)
 
         for ep in hosts[:4]:
             try:

@@ -361,7 +361,7 @@ root = tk.Tk()
 root.withdraw()  # не показываем окно — тестируем логику
 mp = M.MusicPlayer(root)
 
-def pump(sec=0.15):
+def pump(sec=0.35):  # >= 2 такта адаптивного UI-таймера (50/150 мс), иначе after-очередь не успевает
     end = time.time() + sec
     while time.time() < end:
         root.update()

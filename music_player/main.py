@@ -1,5 +1,5 @@
 """
-Music Player v1.3.12-lite (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.13-lite (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
 Метаданные: карточка трека (обложка, альбом, год, жанры, био) + окно «О треке»
 для любого трека из поиска/избранного (ПКМ).
@@ -27,9 +27,9 @@ from audius_api import AudiusAPI
 from audio_player import AudioPlayer, CANCELLED
 from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
-from icons import load_font, build_icons
+from icons import load_font, build_icons, ui_family
 
-VERSION = "1.3.12-lite"
+VERSION = "1.3.13-lite"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -326,6 +326,8 @@ class MusicPlayer:
         self._tooltip_after = None
         self._vol_save_id = None
 
+        # Шрифт интерфейса: Segoe UI на Windows, честный фолбэк с кириллицей на прочих ОС
+        self.ui_family = ui_family(self.root)
         self._init_tray()
         self._init_hotkeys()
         self._setup_styles()
@@ -393,7 +395,7 @@ class MusicPlayer:
         style.configure("Custom.Treeview", background=COLORS["bg_secondary"], foreground=COLORS["fg"],
                        fieldbackground=COLORS["bg_secondary"], rowheight=34, borderwidth=0)
         style.configure("Custom.Treeview.Heading", background=COLORS["bg_tertiary"], foreground=COLORS["fg"],
-                       font=("Segoe UI", 9, "bold"), borderwidth=0)
+                       font=(self.ui_family, 9, "bold"), borderwidth=0)
         style.map("Custom.Treeview", background=[("selected", COLORS["selection"])],
                   foreground=[("selected", COLORS["fg"])])
         style.configure("Custom.Vertical.TScrollbar", background=COLORS["bg_tertiary"],
@@ -404,7 +406,7 @@ class MusicPlayer:
                   selectbackground=[("readonly", COLORS["selection"])])
         style.configure("Custom.TNotebook", background=COLORS["bg"], tabmargins=[2, 5, 2, 0])
         style.configure("Custom.TNotebook.Tab", background=COLORS["bg_tertiary"], foreground=COLORS["fg"],
-                        font=("Segoe UI", 10), padding=[10, 4])
+                        font=(self.ui_family, 10), padding=[10, 4])
         style.map("Custom.TNotebook.Tab", background=[("selected", COLORS["accent"])],
                   foreground=[("selected", "#ffffff")], expand=[("selected", [1, 1, 1, 0])])
 
@@ -418,14 +420,14 @@ class MusicPlayer:
         self._add_tooltip(self.settings_btn, "tooltip_settings")
 
         self.lang_ru_btn = tk.Button(lang_bar, text=FA["flag_ru"], bg=COLORS["bg_tertiary"],
-                                     fg=COLORS["fg"], relief=tk.FLAT, font=("Segoe UI", 14),
+                                     fg=COLORS["fg"], relief=tk.FLAT, font=(self.ui_family, 14),
                                      cursor="hand2", width=3, command=lambda: self._set_lang("ru"))
         self.lang_ru_btn.pack(side=tk.RIGHT, padx=(4, 0))
         self.lang_ru_btn.bind("<Enter>", lambda e: self.lang_ru_btn.configure(bg=COLORS["hover"]))
         self.lang_ru_btn.bind("<Leave>", lambda e: self.lang_ru_btn.configure(bg=COLORS["bg_tertiary"]))
 
         self.lang_en_btn = tk.Button(lang_bar, text=FA["flag_us"], bg=COLORS["bg_tertiary"],
-                                     fg=COLORS["fg"], relief=tk.FLAT, font=("Segoe UI", 14),
+                                     fg=COLORS["fg"], relief=tk.FLAT, font=(self.ui_family, 14),
                                      cursor="hand2", width=3, command=lambda: self._set_lang("en"))
         self.lang_en_btn.pack(side=tk.RIGHT, padx=(0, 4))
         self.lang_en_btn.bind("<Enter>", lambda e: self.lang_en_btn.configure(bg=COLORS["hover"]))
@@ -445,29 +447,29 @@ class MusicPlayer:
         self.source_var = tk.StringVar(value="SoundCloud")
         self.source_combo = ttk.Combobox(top, textvariable=self.source_var,
                                          values=["SoundCloud", "Bandcamp", "YouTube", "Deezer", "iTunes", "Audius"],
-                                         width=12, state="readonly", font=("Segoe UI", 10), style="Custom.TCombobox")
+                                         width=12, state="readonly", font=(self.ui_family, 10), style="Custom.TCombobox")
         self.source_combo.pack(side=tk.LEFT, padx=(0, 6))
         self.source_combo.bind("<<ComboboxSelected>>", self._on_source_change)
 
         self.limit_label = tk.Label(top, text=self.t("limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                    font=("Segoe UI", 9))
+                                    font=(self.ui_family, 9))
         self.limit_label.pack(side=tk.LEFT, padx=(4, 2))
         self.limit_var = tk.StringVar(value="15")
         self.limit_entry = tk.Entry(top, textvariable=self.limit_var, bg=COLORS["bg_tertiary"],
-                                    fg=COLORS["fg"], insertbackground=COLORS["fg"], font=("Segoe UI", 10),
+                                    fg=COLORS["fg"], insertbackground=COLORS["fg"], font=(self.ui_family, 10),
                                     relief=tk.FLAT, highlightthickness=1, highlightcolor=COLORS["accent"],
                                     highlightbackground=COLORS["border"], width=5, justify=tk.CENTER)
         self.limit_entry.pack(side=tk.LEFT, padx=(0, 8), ipady=3)
         self.limit_entry.bind("<Return>", lambda e: self.do_search())
 
         self.meta_label = tk.Label(top, text=self.t("meta"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                   font=("Segoe UI", 9))
+                                   font=(self.ui_family, 9))
         self.meta_label.pack(side=tk.LEFT, padx=(8, 2))
         self.meta_source_var = tk.StringVar(value=self.t("meta_auto"))
         meta_values = [self.t("meta_auto"), "Deezer", "iTunes", "MusicBrainz", self.t("meta_off")]
         self.meta_combo = ttk.Combobox(top, textvariable=self.meta_source_var,
                                         values=meta_values, width=12,
-                                        state="readonly", font=("Segoe UI", 9), style="Custom.TCombobox")
+                                        state="readonly", font=(self.ui_family, 9), style="Custom.TCombobox")
         self.meta_combo.pack(side=tk.LEFT, padx=(0, 8))
         self.meta_combo.bind("<<ComboboxSelected>>", self._on_meta_source_change)
         saved_meta = self.config.get("metadata", {}).get("source", "auto")
@@ -478,7 +480,7 @@ class MusicPlayer:
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", self._on_search_change)
         self.search_entry = tk.Entry(top, textvariable=self.search_var, bg=COLORS["bg_tertiary"],
-                                     fg=COLORS["fg"], insertbackground=COLORS["fg"], font=("Segoe UI", 11),
+                                     fg=COLORS["fg"], insertbackground=COLORS["fg"], font=(self.ui_family, 11),
                                      relief=tk.FLAT, highlightthickness=1, highlightcolor=COLORS["accent"],
                                      highlightbackground=COLORS["border"])
         self.search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=5)
@@ -545,7 +547,7 @@ class MusicPlayer:
         self._add_tooltip(self.clear_fav_btn, "tooltip_clear")
 
         self.fav_count_label = tk.Label(fav_top, text="", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                        font=("Segoe UI", 9))
+                                        font=(self.ui_family, 9))
         self.fav_count_label.pack(side=tk.RIGHT)
 
         fav_list_frame = tk.Frame(fav_tab, bg=COLORS["bg_secondary"])
@@ -589,26 +591,26 @@ class MusicPlayer:
         head = tk.Frame(info, bg=COLORS["bg_secondary"])
         head.pack(fill=tk.X)
         self.track_label = tk.Label(head, text=self.t("nothing_playing"), bg=COLORS["bg_secondary"],
-                                    fg=COLORS["fg"], font=("Segoe UI", 12, "bold"), anchor=tk.W)
+                                    fg=COLORS["fg"], font=(self.ui_family, 12, "bold"), anchor=tk.W)
         self.track_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.meta_src_label = tk.Label(head, text="", bg=COLORS["bg_tertiary"], fg=COLORS["fg_secondary"],
-                                       font=("Segoe UI", 8, "bold"), padx=8, pady=2)
+                                       font=(self.ui_family, 8, "bold"), padx=8, pady=2)
         self.meta_src_label.pack(side=tk.RIGHT)
 
         self.artist_label = tk.Label(info, text=self.t("dash"), bg=COLORS["bg_secondary"],
-                                     fg=COLORS["fg_secondary"], font=("Segoe UI", 10), anchor=tk.W)
+                                     fg=COLORS["fg_secondary"], font=(self.ui_family, 10), anchor=tk.W)
         self.artist_label.pack(fill=tk.X)
 
         self.meta_album_label = tk.Label(info, text="", bg=COLORS["bg_secondary"],
-                                         fg=COLORS["fg_secondary"], font=("Segoe UI", 9), anchor=tk.W)
+                                         fg=COLORS["fg_secondary"], font=(self.ui_family, 9), anchor=tk.W)
         self.meta_album_label.pack(fill=tk.X)
 
         self.meta_genre_label = tk.Label(info, text="", bg=COLORS["bg_secondary"],
-                                         fg=COLORS["accent_dz"], font=("Segoe UI", 9, "bold"), anchor=tk.W)
+                                         fg=COLORS["accent_dz"], font=(self.ui_family, 9, "bold"), anchor=tk.W)
         self.meta_genre_label.pack(fill=tk.X)
 
         self.meta_bio_label = tk.Label(info, text="", bg=COLORS["bg_secondary"],
-                                       fg=COLORS["fg_secondary"], font=("Segoe UI", 8),
+                                       fg=COLORS["fg_secondary"], font=(self.ui_family, 8),
                                        anchor=tk.W, wraplength=640, justify=tk.LEFT)
         self.meta_bio_label.pack(fill=tk.X)
 
@@ -623,7 +625,7 @@ class MusicPlayer:
         prog = tk.Frame(right, bg=COLORS["bg"])
         prog.pack(fill=tk.X)
         self.progress_label = tk.Label(prog, text="0:00 / 0:00", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                       font=("Segoe UI", 8), width=12)
+                                       font=(self.ui_family, 8), width=12)
         self.progress_label.pack(side=tk.LEFT)
         self.progress_bar = ClickableProgressbar(prog, height=8, bg_color=COLORS["progress_bg"],
                                                   fill_color=COLORS["accent"], command=self._on_progress_click)
@@ -666,7 +668,7 @@ class MusicPlayer:
         self.eq_preset_var = tk.StringVar(value="Off")
         self.eq_preset_combo = ttk.Combobox(eq_frame, textvariable=self.eq_preset_var,
                                             values=["Off", "Light", "Medium", "Heavy", "V-Shape", "Custom"],
-                                            width=10, state="readonly", font=("Segoe UI", 8),
+                                            width=10, state="readonly", font=(self.ui_family, 8),
                                             style="Custom.TCombobox")
         self.eq_preset_combo.pack(side=tk.LEFT, padx=(0, 6))
         self.eq_preset_combo.bind("<<ComboboxSelected>>", self._on_eq_preset)
@@ -680,7 +682,7 @@ class MusicPlayer:
                                       length=60, sliderlength=10, width=10,
                                       command=self._on_eq_param)
         self.eq_bass_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="B", bg=COLORS["bg"], fg=COLORS["accent"], font=("Segoe UI", 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
+        tk.Label(eq_frame, text="B", bg=COLORS["bg"], fg=COLORS["accent"], font=(self.ui_family, 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
 
         # Bass Freq
         self.eq_bass_freq_var = tk.DoubleVar(value=80)
@@ -691,7 +693,7 @@ class MusicPlayer:
                                            length=60, sliderlength=10, width=10,
                                            command=self._on_eq_param)
         self.eq_bass_freq_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="Hz", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=("Segoe UI", 7)).pack(side=tk.LEFT, padx=(0, 4))
+        tk.Label(eq_frame, text="Hz", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=(self.ui_family, 7)).pack(side=tk.LEFT, padx=(0, 4))
 
         # Bass Width
         self.eq_bass_w_var = tk.DoubleVar(value=80)
@@ -702,7 +704,7 @@ class MusicPlayer:
                                         length=50, sliderlength=10, width=10,
                                         command=self._on_eq_param)
         self.eq_bass_w_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="W", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=("Segoe UI", 7)).pack(side=tk.LEFT, padx=(0, 6))
+        tk.Label(eq_frame, text="W", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=(self.ui_family, 7)).pack(side=tk.LEFT, padx=(0, 6))
 
         # Mid Gain
         self.eq_mid_var = tk.DoubleVar(value=0)
@@ -713,7 +715,7 @@ class MusicPlayer:
                                      length=60, sliderlength=10, width=10,
                                      command=self._on_eq_param)
         self.eq_mid_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="M", bg=COLORS["bg"], fg="#c2f950", font=("Segoe UI", 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
+        tk.Label(eq_frame, text="M", bg=COLORS["bg"], fg="#c2f950", font=(self.ui_family, 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
 
         # Treble Gain
         self.eq_treble_var = tk.DoubleVar(value=2)
@@ -724,11 +726,11 @@ class MusicPlayer:
                                         length=60, sliderlength=10, width=10,
                                         command=self._on_eq_param)
         self.eq_treble_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="T", bg=COLORS["bg"], fg="#fa57c1", font=("Segoe UI", 7, "bold")).pack(side=tk.LEFT)
+        tk.Label(eq_frame, text="T", bg=COLORS["bg"], fg="#fa57c1", font=(self.ui_family, 7, "bold")).pack(side=tk.LEFT)
 
 
         self.status_label = tk.Label(self.root, text=self.t("ready"), bg=COLORS["bg_secondary"],
-                                     fg=COLORS["fg_secondary"], font=("Segoe UI", 8),
+                                     fg=COLORS["fg_secondary"], font=(self.ui_family, 8),
                                      anchor=tk.W, padx=12, pady=3)
 
         # ===== РАСКЛАДКА =====
@@ -785,7 +787,7 @@ class MusicPlayer:
             tw.wm_geometry(f"+{x}+{y}")
             tk.Label(tw, text=self.t(getattr(widget, "_tooltip_key", "")),
                      bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
-                     font=("Segoe UI", 9), padx=6, pady=3).pack()
+                     font=(self.ui_family, 9), padx=6, pady=3).pack()
             self._tooltip_win = tw
         self._tooltip_after = self.root.after(600, _show)
 
@@ -811,7 +813,7 @@ class MusicPlayer:
             tw.wm_overrideredirect(True)
             tw.wm_geometry(f"+{x}+{y}")
             tk.Label(tw, text=text, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
-                     font=("Segoe UI", 8), padx=8, pady=4, justify=tk.LEFT).pack()
+                     font=(self.ui_family, 8), padx=8, pady=4, justify=tk.LEFT).pack()
             self._tooltip_win = tw
         except Exception as e:
             log_error("Tooltip", e)
@@ -1780,37 +1782,37 @@ class MusicPlayer:
         txts = tk.Frame(top, bg=COLORS["bg"])
         txts.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         tk.Label(txts, text=track.get("title", ""), bg=COLORS["bg"], fg=COLORS["fg"],
-                 font=("Segoe UI", 13, "bold"), anchor=tk.W, wraplength=430,
+                 font=(self.ui_family, 13, "bold"), anchor=tk.W, wraplength=430,
                  justify=tk.LEFT).pack(fill=tk.X)
         tk.Label(txts, text=track.get("artist", ""), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=("Segoe UI", 10), anchor=tk.W, wraplength=430,
+                 font=(self.ui_family, 10), anchor=tk.W, wraplength=430,
                  justify=tk.LEFT).pack(fill=tk.X)
         badge_name = SRC_BADGES.get(track.get("source", ""),
                                     (track.get("source", "").upper() or "?",))[0]
         tk.Label(txts, text=badge_name, bg=COLORS["bg_tertiary"], fg=COLORS["fg_secondary"],
-                 font=("Segoe UI", 8, "bold"), padx=8, pady=2).pack(anchor=tk.W, pady=(6, 0))
+                 font=(self.ui_family, 8, "bold"), padx=8, pady=2).pack(anchor=tk.W, pady=(6, 0))
 
         fields = tk.Frame(win, bg=COLORS["bg"])
         fields.pack(fill=tk.X, padx=16, pady=(2, 4))
         lbl_album = tk.Label(fields, text="", bg=COLORS["bg"], fg=COLORS["fg"],
-                             font=("Segoe UI", 9), anchor=tk.W)
+                             font=(self.ui_family, 9), anchor=tk.W)
         lbl_album.pack(fill=tk.X)
         lbl_year = tk.Label(fields, text="", bg=COLORS["bg"], fg=COLORS["fg"],
-                            font=("Segoe UI", 9), anchor=tk.W)
+                            font=(self.ui_family, 9), anchor=tk.W)
         lbl_year.pack(fill=tk.X)
         lbl_genre = tk.Label(fields, text="", bg=COLORS["bg"], fg=COLORS["fg"],
-                             font=("Segoe UI", 9), anchor=tk.W)
+                             font=(self.ui_family, 9), anchor=tk.W)
         lbl_genre.pack(fill=tk.X)
         lbl_duration = tk.Label(fields, text="", bg=COLORS["bg"], fg=COLORS["fg"],
-                                font=("Segoe UI", 9), anchor=tk.W)
+                                font=(self.ui_family, 9), anchor=tk.W)
         lbl_duration.pack(fill=tk.X)
 
         tk.Label(win, text=self.t("info_about"), bg=COLORS["bg"], fg=COLORS["accent"],
-                 font=("Segoe UI", 10, "bold"), anchor=tk.W).pack(fill=tk.X, padx=16, pady=(8, 2))
+                 font=(self.ui_family, 10, "bold"), anchor=tk.W).pack(fill=tk.X, padx=16, pady=(8, 2))
         bio_frame = tk.Frame(win, bg=COLORS["bg"])
         bio_frame.pack(fill=tk.X, padx=16)
         bio_text = tk.Text(bio_frame, height=7, wrap=tk.WORD, bg=COLORS["bg_secondary"],
-                           fg=COLORS["fg"], font=("Segoe UI", 9), relief=tk.FLAT,
+                           fg=COLORS["fg"], font=(self.ui_family, 9), relief=tk.FLAT,
                            highlightthickness=1, highlightbackground=COLORS["border"],
                            insertbackground=COLORS["fg"])
         bio_sb = ttk.Scrollbar(bio_frame, orient=tk.VERTICAL, command=bio_text.yview,
@@ -1822,17 +1824,17 @@ class MusicPlayer:
         bio_text.configure(state=tk.DISABLED)
 
         info_status = tk.Label(win, text=self.t("info_loading"), bg=COLORS["bg"],
-                               fg=COLORS["fg_secondary"], font=("Segoe UI", 8), anchor=tk.W)
+                               fg=COLORS["fg_secondary"], font=(self.ui_family, 8), anchor=tk.W)
         info_status.pack(fill=tk.X, padx=16, pady=(4, 0))
 
         btns = tk.Frame(win, bg=COLORS["bg"])
         btns.pack(fill=tk.X, padx=16, pady=12)
         tk.Button(btns, text=self.t("context_play"), command=lambda: self._play_track_ref(track),
                   bg=COLORS["accent"], fg="#ffffff", relief=tk.FLAT, cursor="hand2",
-                  font=("Segoe UI", 9, "bold"), padx=14, pady=4).pack(side=tk.RIGHT)
+                  font=(self.ui_family, 9, "bold"), padx=14, pady=4).pack(side=tk.RIGHT)
         tk.Button(btns, text=self.t("info_close"), command=win.destroy,
                   bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
-                  font=("Segoe UI", 9), padx=14, pady=4).pack(side=tk.RIGHT, padx=(0, 8))
+                  font=(self.ui_family, 9), padx=14, pady=4).pack(side=tk.RIGHT, padx=(0, 8))
 
         # Центрируем окно над главным
         win.update_idletasks()
@@ -2172,7 +2174,7 @@ class MusicPlayer:
         win.resizable(False, False)
 
         tk.Label(win, text=self.t("settings_queue"), bg=COLORS["bg"], fg=COLORS["accent"],
-                 font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(14, 4))
+                 font=(self.ui_family, 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(14, 4))
 
         var_loop = tk.BooleanVar(value=self.loop_enabled)
         var_rec = tk.BooleanVar(value=self.recommend_on_end)
@@ -2183,54 +2185,54 @@ class MusicPlayer:
             tk.Checkbutton(win, text=label, variable=var, bg=COLORS["bg"], fg=COLORS["fg"],
                            selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
                            activeforeground=COLORS["fg"], highlightthickness=0,
-                           font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=2)
+                           font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=2)
 
         row = tk.Frame(win, bg=COLORS["bg"])
         row.pack(fill="x", padx=16, pady=(4, 6))
         tk.Label(row, text=self.t("set_fb_limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=("Segoe UI", 9)).pack(side=tk.LEFT, padx=(0, 6))
+                 font=(self.ui_family, 9)).pack(side=tk.LEFT, padx=(0, 6))
         var_limit = tk.IntVar(value=self.fallback_limit)
         tk.Spinbox(row, from_=1, to=10, textvariable=var_limit, width=4,
                    bg=COLORS["bg_tertiary"], fg=COLORS["fg"], buttonbackground=COLORS["bg_tertiary"],
                    insertbackground=COLORS["fg"], relief=tk.FLAT,
-                   font=("Segoe UI", 9)).pack(side=tk.LEFT)
+                   font=(self.ui_family, 9)).pack(side=tk.LEFT)
 
         # ===== YouTube и 18+ =====
         tk.Label(win, text=self.t("set_yt_header"), bg=COLORS["bg"], fg=COLORS["accent_yt"],
-                 font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
+                 font=(self.ui_family, 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
         var_yt18 = tk.BooleanVar(value=self.yt18_enabled)
         tk.Checkbutton(win, text=self.t("set_yt18"), variable=var_yt18, bg=COLORS["bg"], fg=COLORS["fg"],
                        selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
                        activeforeground=COLORS["fg"], highlightthickness=0,
-                       font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=2)
+                       font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=2)
         tk.Label(win, text=self.t("set_yt_cookies"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=(4, 1))
+                 font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=(4, 1))
         var_cookies = tk.StringVar(value=self.yt_cookies)
         tk.Entry(win, textvariable=var_cookies, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
-                 insertbackground=COLORS["fg"], font=("Segoe UI", 9), relief=tk.FLAT,
+                 insertbackground=COLORS["fg"], font=(self.ui_family, 9), relief=tk.FLAT,
                  highlightthickness=1, highlightcolor=COLORS["accent_yt"],
                  highlightbackground=COLORS["border"]).pack(fill="x", padx=16, ipady=3)
 
         # ===== SoundCloud =====
         tk.Label(win, text=self.t("set_sc_header"), bg=COLORS["bg"], fg=COLORS["accent_bc"],
-                 font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
+                 font=(self.ui_family, 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
         tk.Label(win, text=self.t("set_sc_cid"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=(4, 1))
+                 font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=(4, 1))
         var_sc_cid = tk.StringVar(value=self.sc_cid_manual)
         tk.Entry(win, textvariable=var_sc_cid, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
-                 insertbackground=COLORS["fg"], font=("Segoe UI", 9), relief=tk.FLAT,
+                 insertbackground=COLORS["fg"], font=(self.ui_family, 9), relief=tk.FLAT,
                  highlightthickness=1, highlightcolor=COLORS["accent_bc"],
                  highlightbackground=COLORS["border"]).pack(fill="x", padx=16, ipady=3)
         tk.Label(win, text=self.t("set_sc_cid_hint"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=("Segoe UI", 8), anchor="w").pack(fill="x", padx=16, pady=(1, 0))
+                 font=(self.ui_family, 8), anchor="w").pack(fill="x", padx=16, pady=(1, 0))
 
         tk.Label(win, text=self.t("set_ui"), bg=COLORS["bg"], fg=COLORS["accent"],
-                 font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
+                 font=(self.ui_family, 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
         var_icons = tk.BooleanVar(value=self.icon_mode == "emoji")
         tk.Checkbutton(win, text=self.t("set_icons"), variable=var_icons, bg=COLORS["bg"], fg=COLORS["fg"],
                        selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
                        activeforeground=COLORS["fg"], highlightthickness=0,
-                       font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=2)
+                       font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=2)
 
         btns = tk.Frame(win, bg=COLORS["bg"])
         btns.pack(fill="x", padx=16, pady=(10, 14))
@@ -2273,10 +2275,10 @@ class MusicPlayer:
 
         tk.Button(btns, text=self.t("set_save"), command=_save,
                   bg=COLORS["accent"], fg="#ffffff", relief=tk.FLAT, cursor="hand2",
-                  font=("Segoe UI", 9, "bold"), padx=14, pady=4).pack(side=tk.RIGHT)
+                  font=(self.ui_family, 9, "bold"), padx=14, pady=4).pack(side=tk.RIGHT)
         tk.Button(btns, text=self.t("set_cancel"), command=win.destroy,
                   bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
-                  font=("Segoe UI", 9), padx=14, pady=4).pack(side=tk.RIGHT, padx=(0, 8))
+                  font=(self.ui_family, 9), padx=14, pady=4).pack(side=tk.RIGHT, padx=(0, 8))
 
         # Центрируем окно настроек над главным окном
         win.update_idletasks()
