@@ -34,8 +34,14 @@ AGE_BYPASS_CLIENTS = [
     ["web_embedded"],
     ["android"],
 ]
-# Дополнительный клиент против «Sign in to confirm you're not a bot»
-BOT_RETRY_CLIENT = ["ios"]
+# Дополнительные клиенты против «Sign in to confirm you're not a bot»:
+# у каждого клиента другая fingerprint — один из них обычно проходит
+BOT_RETRY_CLIENTS = [
+    ["ios"],
+    ["android"],
+    ["tv"],
+    ["web_embedded"],
+]
 
 KNOWN_BROWSERS = {"chrome", "chromium", "firefox", "edge", "opera", "brave",
                   "vivaldi", "safari", "whale"}
@@ -83,14 +89,18 @@ class YouTubeAPI:
         """Список (метка, opts) для download_track.
         base-opts уже содержат cookies (если заданы).
         Клиенты обхода age-gate добавляются ТОЛЬКО при allow_explicit=True.
-        Последней всегда идёт ios-попытка против bot-проверки."""
+        В конце — цепочка клиентов против bot-проверки (без дублей)."""
         base = dict(self.ydl_base_opts)
         base.update(self._cookie_opts(cookies))
         attempts = [("default", {})]
         if allow_explicit:
             for clients in AGE_BYPASS_CLIENTS:
                 attempts.append((clients[0], {"extractor_args": {"youtube": {"player_client": list(clients)}}}))
-        attempts.append(("ios", {"extractor_args": {"youtube": {"player_client": list(BOT_RETRY_CLIENT)}}}))
+        seen = {label for label, _ in attempts}
+        for clients in BOT_RETRY_CLIENTS:
+            if clients[0] not in seen:
+                attempts.append((clients[0], {"extractor_args": {"youtube": {"player_client": list(clients)}}}))
+                seen.add(clients[0])
         return [(label, opts) for label, opts in attempts]
 
     @staticmethod

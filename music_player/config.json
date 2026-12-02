@@ -18,8 +18,8 @@
     "fallback_limit": 6
   },
   "youtube": {
-    "allow_explicit": false,
-    "cookies": ""
+    "allow_explicit": true,
+    "cookies": "chrome"
   },
   "ui": {
     "icon_mode": "emoji"

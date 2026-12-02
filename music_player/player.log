@@ -132,3 +132,547 @@
 2026-12-02 17:50:14,469 [INFO] [FALLBACK] depth=1 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
 2026-12-02 17:50:15,277 [INFO] Results: 1 from YouTube
 2026-12-02 17:50:15,278 [INFO] [FALLBACK] depth=0 reason=18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.
+2026-12-02 17:59:46,688 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен.
+2026-12-02 17:59:46,761 [ERROR] BC: ошибка поиска: Expecting value: line 1 column 1 (char 0)
+2026-12-02 17:59:47,365 [INFO] YT: поиск 'ambient study 1 minute' (limit=5)...
+2026-12-02 17:59:48,074 [INFO] YT: найдено 5 треков
+2026-12-02 17:59:48,075 [INFO] YT: скачивание https://www.youtube.com/watch?v=F7PxEy5IyV4...
+2026-12-02 17:59:48,075 [INFO] YT: попытка клиента 'default' (из 2)
+2026-12-02 17:59:49,320 [ERROR] YT: клиент 'default': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 17:59:49,320 [INFO] YT: попытка клиента 'ios' (из 2)
+2026-12-02 17:59:50,501 [ERROR] YT: клиент 'ios': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 17:59:50,538 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 17:59:50,973 [INFO] iTunes: найдено 5 треков
+2026-12-02 17:59:51,522 [ERROR] Audius: ни один endpoint не ответил, используем fallback
+2026-12-02 17:59:52,596 [INFO] Audius: найдено 5 треков
+2026-12-02 17:59:53,512 [ERROR] Audius: ошибка stream Y96Ry: HTTP Error 503: Service Unavailable
+2026-12-02 18:05:17,165 [ERROR] SC: ошибка stream URL: 'FakeResp' object has no attribute 'status_code'
+2026-12-02 18:05:17,165 [ERROR] SC: ошибка stream URL: 'FakeResp' object has no attribute 'status_code'
+2026-12-02 18:05:17,165 [ERROR] SC: ошибка stream URL: 'FakeResp' object has no attribute 'status_code'
+2026-12-02 18:05:17,166 [INFO] BC: найдено 2 треков (elastic)
+2026-12-02 18:05:17,167 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:05:17,167 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:05:17,167 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:05:17,167 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:05:17,167 [INFO] BC: MP3 из ld+json
+2026-12-02 18:05:17,168 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 503: Service Unavailable
+2026-12-02 18:05:17,168 [ERROR] Audius: stream abc123 через https://host-b.example: Object of type bytes is not JSON serializable
+2026-12-02 18:05:17,168 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 404: Not Found
+2026-12-02 18:05:17,168 [ERROR] Audius: stream abc123 через https://host-b.example: HTTP Error 404: Not Found
+2026-12-02 18:05:17,168 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:05:17,168 [ERROR] iTunes: у трека 1739659144 нет preview
+2026-12-02 18:06:27,421 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 18:06:27,421 [INFO] SC: реальный URL из JSON: https://cf-media.sndcdn.com/audio128.mp3?Policy=xx...
+2026-12-02 18:06:27,421 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 18:06:27,421 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 18:06:27,422 [INFO] BC: найдено 2 треков (elastic)
+2026-12-02 18:06:27,422 [INFO] BC: MP3 из data-tralbum
+2026-12-02 18:06:27,423 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:06:27,423 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:06:27,423 [INFO] BC: MP3 из ld+json
+2026-12-02 18:06:27,423 [ERROR] Audius: stream abc123 через https://host-a.example: name 'urllib' is not defined
+2026-12-02 18:06:27,423 [INFO] Audius: stream URL для abc123 (host https://host-b.example)
+2026-12-02 18:06:27,423 [ERROR] Audius: host https://host-a.example вернул 200 application/json для abc123
+2026-12-02 18:06:27,423 [ERROR] Audius: host https://host-b.example вернул 200 application/json для abc123
+2026-12-02 18:06:27,423 [ERROR] Audius: stream abc123 через https://host-a.example: name 'urllib' is not defined
+2026-12-02 18:06:27,423 [ERROR] Audius: stream abc123 через https://host-b.example: name 'urllib' is not defined
+2026-12-02 18:06:27,423 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:06:27,423 [ERROR] iTunes: у трека 1739659144 нет preview
+2026-12-02 18:06:45,802 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 18:06:45,802 [INFO] SC: реальный URL из JSON: https://cf-media.sndcdn.com/audio128.mp3?Policy=xx...
+2026-12-02 18:06:45,802 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 18:06:45,803 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 18:06:45,803 [ERROR] SC: stream API вернул JSON без url
+2026-12-02 18:06:45,803 [INFO] BC: найдено 2 треков (elastic)
+2026-12-02 18:06:45,804 [INFO] BC: MP3 из data-tralbum
+2026-12-02 18:06:45,804 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:06:45,804 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:06:45,804 [INFO] BC: MP3 из ld+json
+2026-12-02 18:06:45,804 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 503: Service Unavailable
+2026-12-02 18:06:45,804 [INFO] Audius: stream URL для abc123 (host https://host-b.example)
+2026-12-02 18:06:45,804 [ERROR] Audius: host https://host-a.example вернул 200 application/json для abc123
+2026-12-02 18:06:45,805 [ERROR] Audius: host https://host-b.example вернул 200 application/json для abc123
+2026-12-02 18:06:45,805 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 404: Not Found
+2026-12-02 18:06:45,805 [ERROR] Audius: stream abc123 через https://host-b.example: HTTP Error 404: Not Found
+2026-12-02 18:06:45,805 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:06:45,805 [ERROR] iTunes: у трека 1739659144 нет preview
+2026-12-02 18:06:56,321 [INFO] AudioPlayer инициализирован
+2026-12-02 18:06:56,323 [ERROR] [PLAY] pygame не смог загрузить sine.m4a: Failed loading libmodplug.so.1: libmodplug.so.1: cannot open shared object file: No such file or directory
+2026-12-02 18:06:56,323 [INFO] [CONVERT] sine.m4a -> MP3
+2026-12-02 18:06:56,344 [INFO] [CONVERT] Готово: sine_c.mp3
+2026-12-02 18:06:56,348 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:06:56,350 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:06:56,954 [INFO] [DOWNLOAD] Отменено (выбран другой трек)
+2026-12-02 18:06:56,955 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:06:57,004 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:06:57,609 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:06:57,609 [INFO] [PLAY] Загружаем: /tmp/tmpr09sak87/soundcloud_cancel_test.mp3
+2026-12-02 18:06:57,610 [INFO] [PLAY] ▶  - t
+2026-12-02 18:06:57,657 [INFO] [DOWNLOAD] Unknown | Source: deezer
+2026-12-02 18:06:57,659 [INFO] [DOWNLOAD] HTTP 200, Type=text/html, Length=20
+2026-12-02 18:06:57,659 [ERROR] [ERROR] Сервер вернул text/html вместо аудио!
+2026-12-02 18:06:58,160 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:06:58,162 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:06:58,771 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:06:58,771 [INFO] [PLAY] Загружаем: /tmp/tmpr09sak87/soundcloud_cache_keep.mp3
+2026-12-02 18:06:58,772 [INFO] [PLAY] ▶  - t
+2026-12-02 18:06:58,773 [INFO] [DOWNLOAD] t2 | Source: soundcloud
+2026-12-02 18:06:58,815 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:06:59,424 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:06:59,424 [INFO] [PLAY] Загружаем: /tmp/tmpr09sak87/soundcloud_cache_keep2.mp3
+2026-12-02 18:06:59,425 [INFO] [PLAY] ▶  - t2
+2026-12-02 18:06:59,925 [INFO] [PLAY] Трек завершен
+2026-12-02 18:07:09,669 [ERROR] YT: cookies 'not-a-browser' не распознаны (браузер ['brave', 'chrome', 'chromium', 'edge', 'firefox', 'opera', 'safari', 'vivaldi', 'whale'] или путь к файлу)
+2026-12-02 18:07:09,669 [INFO] Избранное: новый пустой список
+2026-12-02 18:07:09,670 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:07:09,670 [INFO] Избранное сохранено: 2 треков
+2026-12-02 18:07:09,670 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:07:09,671 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 18:07:10,550 [INFO] [INFO] Launch v1.3.9-playback | Lang:ru
+2026-12-02 18:07:10,551 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:07:10,553 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 18:07:10,713 [INFO] [DEEZER] ▶ Artist 1 - Track 1
+2026-12-02 18:07:10,879 [INFO] [FALLBACK] depth=0 reason=test reason
+2026-12-02 18:07:10,900 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 18:07:11,046 [INFO] [FALLBACK] depth=0 reason=r
+2026-12-02 18:07:11,088 [INFO] [DEEZER] ▶ Artist 3 - Track 3
+2026-12-02 18:07:11,214 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 18:07:11,381 [INFO] [AUDIUS] ▶ Artist 100 - Track 100
+2026-12-02 18:07:11,993 [INFO] [PLAY] End of playlist
+2026-12-02 18:07:12,155 [INFO] [FALLBACK] depth=0 reason=boom
+2026-12-02 18:07:12,317 [INFO] [FALLBACK] depth=2 reason=deep
+2026-12-02 18:07:12,481 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:07:12,648 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:07:12,816 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:07:12,982 [INFO] [FALLBACK] depth=0 reason=broken fav
+2026-12-02 18:07:13,004 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:07:13,150 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:07:13,481 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:07:13,648 [INFO] Results: 6 from Deezer
+2026-12-02 18:07:13,648 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 18:07:13,882 [INFO] [FALLBACK] depth=0 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 18:07:13,883 [INFO] [FALLBACK] depth=1 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 18:07:14,490 [INFO] Results: 2 from YouTube
+2026-12-02 18:07:14,490 [INFO] [FALLBACK] depth=0 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 18:07:14,491 [INFO] [FALLBACK] depth=1 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 18:07:15,300 [INFO] Results: 1 from YouTube
+2026-12-02 18:07:15,301 [INFO] [FALLBACK] depth=0 reason=18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.
+2026-12-02 18:07:27,303 [INFO] AudioPlayer инициализирован
+2026-12-02 18:07:27,305 [ERROR] [PLAY] pygame не смог загрузить sine.m4a: Failed loading libmodplug.so.1: libmodplug.so.1: cannot open shared object file: No such file or directory
+2026-12-02 18:07:27,305 [INFO] [CONVERT] sine.m4a -> MP3
+2026-12-02 18:07:27,326 [INFO] [CONVERT] Готово: sine_c.mp3
+2026-12-02 18:07:27,330 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:07:27,333 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:07:27,936 [INFO] [DOWNLOAD] Отменено (выбран другой трек)
+2026-12-02 18:07:27,937 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:07:27,986 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:07:28,591 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:07:28,592 [INFO] [PLAY] Загружаем: /tmp/tmp711y70f2/soundcloud_cancel_test.mp3
+2026-12-02 18:07:28,593 [INFO] [PLAY] ▶  - t
+2026-12-02 18:07:28,640 [INFO] [DOWNLOAD] Unknown | Source: deezer
+2026-12-02 18:07:28,642 [INFO] [DOWNLOAD] HTTP 200, Type=text/html, Length=20
+2026-12-02 18:07:28,642 [ERROR] [ERROR] Сервер вернул text/html вместо аудио!
+2026-12-02 18:07:29,143 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:07:29,145 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:07:29,753 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:07:29,753 [INFO] [PLAY] Загружаем: /tmp/tmp711y70f2/soundcloud_cache_keep.mp3
+2026-12-02 18:07:29,755 [INFO] [PLAY] ▶  - t
+2026-12-02 18:07:29,755 [INFO] [DOWNLOAD] t2 | Source: soundcloud
+2026-12-02 18:07:29,799 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:07:30,406 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:07:30,407 [INFO] [PLAY] Загружаем: /tmp/tmp711y70f2/soundcloud_cache_keep2.mp3
+2026-12-02 18:07:30,408 [INFO] [PLAY] ▶  - t2
+2026-12-02 18:07:30,909 [INFO] [PLAY] Трек завершен
+2026-12-02 18:07:40,653 [ERROR] YT: cookies 'not-a-browser' не распознаны (браузер ['brave', 'chrome', 'chromium', 'edge', 'firefox', 'opera', 'safari', 'vivaldi', 'whale'] или путь к файлу)
+2026-12-02 18:07:40,654 [INFO] Избранное: новый пустой список
+2026-12-02 18:07:40,654 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:07:40,654 [INFO] Избранное сохранено: 2 треков
+2026-12-02 18:07:40,655 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:07:40,655 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 18:07:41,545 [INFO] [INFO] Launch v1.3.9-playback | Lang:ru
+2026-12-02 18:07:41,545 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:07:41,548 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 18:07:41,708 [INFO] [DEEZER] ▶ Artist 1 - Track 1
+2026-12-02 18:07:41,874 [INFO] [FALLBACK] depth=0 reason=test reason
+2026-12-02 18:07:41,895 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 18:07:42,041 [INFO] [FALLBACK] depth=0 reason=r
+2026-12-02 18:07:42,082 [INFO] [DEEZER] ▶ Artist 3 - Track 3
+2026-12-02 18:07:42,208 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 18:07:42,375 [INFO] [AUDIUS] ▶ Artist 100 - Track 100
+2026-12-02 18:07:42,988 [INFO] [PLAY] End of playlist
+2026-12-02 18:07:43,150 [INFO] [FALLBACK] depth=0 reason=boom
+2026-12-02 18:07:43,312 [INFO] [FALLBACK] depth=2 reason=deep
+2026-12-02 18:07:43,476 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:07:43,643 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:07:43,810 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:07:43,977 [INFO] [FALLBACK] depth=0 reason=broken fav
+2026-12-02 18:07:43,998 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:07:44,145 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:07:44,473 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:07:44,641 [INFO] Results: 6 from Deezer
+2026-12-02 18:07:44,642 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 18:07:44,874 [INFO] [FALLBACK] depth=0 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 18:07:44,874 [INFO] [FALLBACK] depth=1 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 18:07:45,481 [INFO] Results: 2 from YouTube
+2026-12-02 18:07:45,482 [INFO] [FALLBACK] depth=0 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 18:07:45,482 [INFO] [FALLBACK] depth=1 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 18:07:46,291 [INFO] Results: 1 from YouTube
+2026-12-02 18:07:46,291 [INFO] [FALLBACK] depth=0 reason=18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.
+2026-12-02 18:07:52,911 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:07:53,280 [INFO] BC: найдено 5 треков (elastic)
+2026-12-02 18:07:53,363 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:07:53,363 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:07:54,031 [INFO] YT: поиск 'ambient study 1 minute' (limit=5)...
+2026-12-02 18:07:54,739 [INFO] YT: найдено 5 треков
+2026-12-02 18:07:54,739 [INFO] YT: скачивание https://www.youtube.com/watch?v=F7PxEy5IyV4...
+2026-12-02 18:07:54,740 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:07:55,865 [ERROR] YT: клиент 'default': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:07:55,865 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 18:07:57,170 [ERROR] YT: клиент 'ios': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:07:57,171 [INFO] YT: попытка клиента 'android' (из 5)
+2026-12-02 18:07:57,995 [ERROR] YT: клиент 'android': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:07:57,996 [INFO] YT: попытка клиента 'tv' (из 5)
+2026-12-02 18:07:59,241 [ERROR] YT: клиент 'tv': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:07:59,243 [INFO] YT: попытка клиента 'web_embedded' (из 5)
+2026-12-02 18:08:00,410 [ERROR] YT: клиент 'web_embedded': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-
+2026-12-02 18:08:00,463 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 18:08:00,614 [INFO] iTunes: найдено 5 треков
+2026-12-02 18:08:00,638 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:08:01,810 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:08:02,700 [INFO] Audius: найдено 5 треков
+2026-12-02 18:08:03,629 [ERROR] Audius: stream Y96Ry через https://api.audius.co: HTTP Error 503: Service Unavailable
+2026-12-02 18:08:47,289 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:08:47,615 [INFO] BC: найдено 5 треков (elastic)
+2026-12-02 18:08:47,695 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:08:47,695 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:08:48,306 [INFO] YT: поиск 'ambient study 1 minute' (limit=5)...
+2026-12-02 18:08:49,064 [INFO] YT: найдено 5 треков
+2026-12-02 18:08:49,065 [INFO] YT: скачивание https://www.youtube.com/watch?v=F7PxEy5IyV4...
+2026-12-02 18:08:49,065 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:08:49,999 [ERROR] YT: клиент 'default': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:08:49,999 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 18:08:51,184 [ERROR] YT: клиент 'ios': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:08:51,184 [INFO] YT: попытка клиента 'android' (из 5)
+2026-12-02 18:08:52,363 [ERROR] YT: клиент 'android': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:08:52,364 [INFO] YT: попытка клиента 'tv' (из 5)
+2026-12-02 18:08:53,641 [ERROR] YT: клиент 'tv': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:08:53,642 [INFO] YT: попытка клиента 'web_embedded' (из 5)
+2026-12-02 18:08:54,478 [ERROR] YT: клиент 'web_embedded': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-
+2026-12-02 18:08:54,683 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 18:08:54,782 [INFO] iTunes: найдено 5 треков
+2026-12-02 18:08:54,814 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:08:55,153 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:08:55,191 [INFO] Audius: найдено 5 треков
+2026-12-02 18:08:55,515 [ERROR] Audius: stream Y96Ry через https://api.audius.co: HTTP Error 503: Service Unavailable
+2026-12-02 18:08:55,699 [INFO] AudioPlayer инициализирован
+2026-12-02 18:08:55,930 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:09:06,839 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:09:07,155 [INFO] BC: найдено 5 треков (elastic)
+2026-12-02 18:09:07,234 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:09:07,234 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:09:07,850 [INFO] YT: поиск 'ambient study 1 minute' (limit=5)...
+2026-12-02 18:09:08,681 [INFO] YT: найдено 5 треков
+2026-12-02 18:09:08,682 [INFO] YT: скачивание https://www.youtube.com/watch?v=MkBZIfSyeD0...
+2026-12-02 18:09:08,682 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:09:09,890 [ERROR] YT: клиент 'default': ERROR: [youtube] MkBZIfSyeD0: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:09:09,890 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 18:09:10,619 [ERROR] YT: клиент 'ios': ERROR: [youtube] MkBZIfSyeD0: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:09:10,620 [INFO] YT: попытка клиента 'android' (из 5)
+2026-12-02 18:09:11,351 [ERROR] YT: клиент 'android': ERROR: [youtube] MkBZIfSyeD0: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:09:11,352 [INFO] YT: попытка клиента 'tv' (из 5)
+2026-12-02 18:09:12,639 [ERROR] YT: клиент 'tv': ERROR: [youtube] MkBZIfSyeD0: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:09:12,640 [INFO] YT: попытка клиента 'web_embedded' (из 5)
+2026-12-02 18:09:13,829 [ERROR] YT: клиент 'web_embedded': ERROR: [youtube] MkBZIfSyeD0: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-
+2026-12-02 18:09:13,869 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 18:09:13,941 [INFO] iTunes: найдено 5 треков
+2026-12-02 18:09:13,965 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:09:14,728 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:09:15,288 [INFO] Audius: найдено 5 треков
+2026-12-02 18:09:15,590 [ERROR] Audius: stream Y96Ry через https://api.audius.co: HTTP Error 503: Service Unavailable
+2026-12-02 18:09:15,756 [INFO] AudioPlayer инициализирован
+2026-12-02 18:09:15,785 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:09:16,052 [INFO] iTunes: preview URL для 697195462
+2026-12-02 18:09:16,052 [INFO] [DOWNLOAD] One More Time | Source: itunes
+2026-12-02 18:09:16,076 [INFO] [DOWNLOAD] HTTP 206, Type=audio/x-m4p, Length=1003902
+2026-12-02 18:09:16,076 [ERROR] [ERROR] Content-Length=1003902 байт (< 1048576). Блокировка.
+2026-12-02 18:09:45,241 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:09:45,521 [INFO] BC: найдено 5 треков (elastic)
+2026-12-02 18:09:45,595 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:09:45,595 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:09:46,266 [INFO] YT: поиск 'ambient study 1 minute' (limit=5)...
+2026-12-02 18:09:46,952 [INFO] YT: найдено 5 треков
+2026-12-02 18:09:46,953 [INFO] YT: скачивание https://www.youtube.com/watch?v=F7PxEy5IyV4...
+2026-12-02 18:09:46,953 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:09:47,930 [ERROR] YT: клиент 'default': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:09:47,931 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 18:09:48,971 [ERROR] YT: клиент 'ios': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:09:48,972 [INFO] YT: попытка клиента 'android' (из 5)
+2026-12-02 18:09:49,973 [ERROR] YT: клиент 'android': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:09:49,974 [INFO] YT: попытка клиента 'tv' (из 5)
+2026-12-02 18:09:50,905 [ERROR] YT: клиент 'tv': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-
+2026-12-02 18:09:50,906 [INFO] YT: попытка клиента 'web_embedded' (из 5)
+2026-12-02 18:09:52,161 [ERROR] YT: клиент 'web_embedded': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-
+2026-12-02 18:09:52,204 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 18:09:52,272 [INFO] iTunes: найдено 5 треков
+2026-12-02 18:09:52,315 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:09:52,658 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:09:52,697 [INFO] Audius: найдено 5 треков
+2026-12-02 18:09:52,980 [ERROR] Audius: stream Y96Ry через https://api.audius.co: HTTP Error 503: Service Unavailable
+2026-12-02 18:09:53,153 [INFO] AudioPlayer инициализирован
+2026-12-02 18:09:53,183 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:09:53,219 [INFO] iTunes: preview URL для 697195462
+2026-12-02 18:09:53,220 [INFO] [DOWNLOAD] One More Time | Source: itunes
+2026-12-02 18:09:53,244 [INFO] [DOWNLOAD] HTTP 206, Type=audio/x-m4p, Length=1003902
+2026-12-02 18:09:53,276 [INFO] [SAVE] На диске: 0.96 MB
+2026-12-02 18:09:53,276 [INFO] [PLAY] Загружаем: /tmp/tmppd0n6agn/itunes_697195462.mp3
+2026-12-02 18:09:53,278 [ERROR] [PLAY] pygame не смог загрузить itunes_697195462.mp3: mpg123_getformat: Failed to find valid MPEG data within limit on resync. (code 28)
+2026-12-02 18:09:53,278 [INFO] [CONVERT] itunes_697195462.mp3 -> MP3
+2026-12-02 18:09:53,729 [INFO] [CONVERT] Готово: itunes_697195462_c.mp3
+2026-12-02 18:09:53,729 [INFO] [PLAY] ▶ Daft Punk - One More Time
+2026-12-02 18:09:53,729 [INFO] [PLAY] Остановлено
+2026-12-02 18:09:54,703 [INFO] Audius: найдено 3 треков
+2026-12-02 18:09:55,653 [ERROR] Audius: stream ZlwB7 через https://api.audius.co: HTTP Error 503: Service Unavailable
+2026-12-02 18:10:19,475 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:10:19,738 [INFO] BC: найдено 5 треков (elastic)
+2026-12-02 18:10:19,817 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:10:19,817 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:10:20,414 [INFO] YT: поиск 'ambient study 1 minute' (limit=5)...
+2026-12-02 18:10:21,104 [INFO] YT: найдено 5 треков
+2026-12-02 18:10:21,105 [INFO] YT: скачивание https://www.youtube.com/watch?v=F7PxEy5IyV4...
+2026-12-02 18:10:21,105 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:10:22,067 [ERROR] YT: клиент 'default': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:10:22,067 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 18:10:22,960 [ERROR] YT: клиент 'ios': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:10:22,961 [INFO] YT: попытка клиента 'android' (из 5)
+2026-12-02 18:10:23,932 [ERROR] YT: клиент 'android': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:10:23,932 [INFO] YT: попытка клиента 'tv' (из 5)
+2026-12-02 18:10:25,162 [ERROR] YT: клиент 'tv': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:10:25,163 [INFO] YT: попытка клиента 'web_embedded' (из 5)
+2026-12-02 18:10:26,210 [ERROR] YT: клиент 'web_embedded': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-
+2026-12-02 18:10:26,245 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 18:10:26,311 [INFO] iTunes: найдено 5 треков
+2026-12-02 18:10:26,331 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:10:27,091 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:10:27,639 [INFO] Audius: найдено 5 треков
+2026-12-02 18:10:27,943 [ERROR] Audius: stream Y96Ry через https://api.audius.co: HTTP Error 503: Service Unavailable
+2026-12-02 18:10:28,128 [INFO] AudioPlayer инициализирован
+2026-12-02 18:10:28,153 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:10:28,181 [INFO] iTunes: preview URL для 697195462
+2026-12-02 18:10:28,181 [INFO] [DOWNLOAD] One More Time | Source: itunes
+2026-12-02 18:10:28,206 [INFO] [DOWNLOAD] HTTP 206, Type=audio/x-m4p, Length=1003902
+2026-12-02 18:10:28,235 [INFO] [SAVE] На диске: 0.96 MB
+2026-12-02 18:10:28,235 [INFO] [PLAY] Загружаем: /tmp/tmp7ygodh91/itunes_697195462.mp3
+2026-12-02 18:10:28,237 [ERROR] [PLAY] pygame не смог загрузить itunes_697195462.mp3: mpg123_getformat: Failed to find valid MPEG data within limit on resync. (code 28)
+2026-12-02 18:10:28,237 [INFO] [CONVERT] itunes_697195462.mp3 -> MP3
+2026-12-02 18:10:28,701 [INFO] [CONVERT] Готово: itunes_697195462_c.mp3
+2026-12-02 18:10:28,702 [INFO] [PLAY] ▶ Daft Punk - One More Time
+2026-12-02 18:10:28,702 [INFO] [PLAY] Остановлено
+2026-12-02 18:10:28,738 [INFO] Audius: найдено 3 треков
+2026-12-02 18:10:29,019 [ERROR] Audius: stream ZlwB7 через https://api.audius.co: HTTP Error 503: Service Unavailable
+2026-12-02 18:11:02,089 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:11:02,880 [INFO] BC: найдено 5 треков (elastic)
+2026-12-02 18:11:02,963 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:11:02,963 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:11:03,978 [INFO] YT: поиск 'ambient study 1 minute' (limit=5)...
+2026-12-02 18:11:04,704 [INFO] AudioPlayer инициализирован
+2026-12-02 18:11:04,706 [ERROR] [PLAY] pygame не смог загрузить sine.m4a: Failed loading libmodplug.so.1: libmodplug.so.1: cannot open shared object file: No such file or directory
+2026-12-02 18:11:04,706 [INFO] [CONVERT] sine.m4a -> MP3
+2026-12-02 18:11:04,728 [INFO] [CONVERT] Готово: sine_c.mp3
+2026-12-02 18:11:04,732 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:11:04,735 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:11:04,771 [INFO] YT: найдено 5 треков
+2026-12-02 18:11:04,771 [INFO] YT: скачивание https://www.youtube.com/watch?v=F7PxEy5IyV4...
+2026-12-02 18:11:04,771 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:11:05,340 [INFO] [DOWNLOAD] Отменено (выбран другой трек)
+2026-12-02 18:11:05,341 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:11:05,389 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:11:05,742 [ERROR] YT: клиент 'default': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:11:05,743 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 18:11:05,996 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:11:05,996 [INFO] [PLAY] Загружаем: /tmp/tmp71or7fp3/soundcloud_cancel_test.mp3
+2026-12-02 18:11:05,997 [INFO] [PLAY] ▶  - t
+2026-12-02 18:11:06,043 [INFO] [DOWNLOAD] Unknown | Source: deezer
+2026-12-02 18:11:06,044 [INFO] [DOWNLOAD] HTTP 200, Type=text/html, Length=20
+2026-12-02 18:11:06,044 [ERROR] [ERROR] Сервер вернул text/html вместо аудио!
+2026-12-02 18:11:06,545 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:11:06,547 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:11:06,923 [ERROR] YT: клиент 'ios': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:11:06,923 [INFO] YT: попытка клиента 'android' (из 5)
+2026-12-02 18:11:07,159 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:11:07,159 [INFO] [PLAY] Загружаем: /tmp/tmp71or7fp3/soundcloud_cache_keep.mp3
+2026-12-02 18:11:07,161 [INFO] [PLAY] ▶  - t
+2026-12-02 18:11:07,161 [INFO] [DOWNLOAD] t2 | Source: soundcloud
+2026-12-02 18:11:07,202 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:11:07,810 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:11:07,811 [INFO] [PLAY] Загружаем: /tmp/tmp71or7fp3/soundcloud_cache_keep2.mp3
+2026-12-02 18:11:07,812 [INFO] [PLAY] ▶  - t2
+2026-12-02 18:11:07,934 [ERROR] YT: клиент 'android': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:11:07,935 [INFO] YT: попытка клиента 'tv' (из 5)
+2026-12-02 18:11:08,312 [INFO] [PLAY] Трек завершен
+2026-12-02 18:11:09,156 [ERROR] YT: клиент 'tv': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 18:11:09,157 [INFO] YT: попытка клиента 'web_embedded' (из 5)
+2026-12-02 18:11:10,486 [ERROR] YT: клиент 'web_embedded': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-
+2026-12-02 18:11:10,527 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 18:11:10,594 [INFO] iTunes: найдено 5 треков
+2026-12-02 18:11:10,631 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:11:10,976 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:11:11,013 [INFO] Audius: найдено 5 треков
+2026-12-02 18:11:11,302 [ERROR] Audius: stream Y96Ry через https://api.audius.co: HTTP Error 503: Service Unavailable
+2026-12-02 18:11:11,485 [INFO] AudioPlayer инициализирован
+2026-12-02 18:11:11,510 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:11:11,534 [INFO] iTunes: preview URL для 697195462
+2026-12-02 18:11:11,534 [INFO] [DOWNLOAD] One More Time | Source: itunes
+2026-12-02 18:11:11,564 [INFO] [DOWNLOAD] HTTP 206, Type=audio/x-m4p, Length=1003902
+2026-12-02 18:11:11,594 [INFO] [SAVE] На диске: 0.96 MB
+2026-12-02 18:11:11,594 [INFO] [PLAY] Загружаем: /tmp/tmpd3kjnkhm/itunes_697195462.mp3
+2026-12-02 18:11:11,596 [ERROR] [PLAY] pygame не смог загрузить itunes_697195462.mp3: mpg123_getformat: Failed to find valid MPEG data within limit on resync. (code 28)
+2026-12-02 18:11:11,596 [INFO] [CONVERT] itunes_697195462.mp3 -> MP3
+2026-12-02 18:11:12,080 [INFO] [CONVERT] Готово: itunes_697195462_c.mp3
+2026-12-02 18:11:12,087 [INFO] [PLAY] ▶ Daft Punk - One More Time
+2026-12-02 18:11:12,087 [INFO] [PLAY] Остановлено
+2026-12-02 18:11:12,597 [INFO] Audius: найдено 3 треков
+2026-12-02 18:11:12,906 [ERROR] Audius: stream ZlwB7 через https://api.audius.co: HTTP Error 503: Service Unavailable
+2026-12-02 18:11:18,056 [ERROR] YT: cookies 'not-a-browser' не распознаны (браузер ['brave', 'chrome', 'chromium', 'edge', 'firefox', 'opera', 'safari', 'vivaldi', 'whale'] или путь к файлу)
+2026-12-02 18:11:18,057 [INFO] Избранное: новый пустой список
+2026-12-02 18:11:18,057 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:11:18,057 [INFO] Избранное сохранено: 2 треков
+2026-12-02 18:11:18,058 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:11:18,058 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 18:11:18,943 [INFO] [INFO] Launch v1.3.9-playback | Lang:ru
+2026-12-02 18:11:18,943 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:11:18,946 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 18:11:19,107 [INFO] [DEEZER] ▶ Artist 1 - Track 1
+2026-12-02 18:11:19,272 [INFO] [FALLBACK] depth=0 reason=test reason
+2026-12-02 18:11:19,294 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 18:11:19,440 [INFO] [FALLBACK] depth=0 reason=r
+2026-12-02 18:11:19,482 [INFO] [DEEZER] ▶ Artist 3 - Track 3
+2026-12-02 18:11:19,608 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 18:11:19,776 [INFO] [AUDIUS] ▶ Artist 100 - Track 100
+2026-12-02 18:11:20,387 [INFO] [PLAY] End of playlist
+2026-12-02 18:11:20,549 [INFO] [FALLBACK] depth=0 reason=boom
+2026-12-02 18:11:20,711 [INFO] [FALLBACK] depth=2 reason=deep
+2026-12-02 18:11:20,874 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:11:21,042 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:11:21,209 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:11:21,375 [INFO] [FALLBACK] depth=0 reason=broken fav
+2026-12-02 18:11:21,397 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:11:21,544 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:11:21,874 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:11:22,041 [INFO] Results: 6 from Deezer
+2026-12-02 18:11:22,042 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 18:11:22,275 [INFO] [FALLBACK] depth=0 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 18:11:22,276 [INFO] [FALLBACK] depth=1 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 18:11:22,884 [INFO] Results: 2 from YouTube
+2026-12-02 18:11:22,884 [INFO] [FALLBACK] depth=0 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 18:11:22,885 [INFO] [FALLBACK] depth=1 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 18:11:23,695 [INFO] Results: 1 from YouTube
+2026-12-02 18:11:23,695 [INFO] [FALLBACK] depth=0 reason=18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.
+2026-12-02 18:12:56,784 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:12:58,315 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:12:58,319 [INFO] AudioPlayer инициализирован
+2026-12-02 18:12:58,319 [INFO] Избранное: новый пустой список
+2026-12-02 18:12:59,063 [INFO] [INFO] Launch v1.3.10-sources | Lang:ru
+2026-12-02 18:12:59,063 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:13:11,008 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:13:11,280 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:13:11,285 [INFO] AudioPlayer инициализирован
+2026-12-02 18:13:11,286 [INFO] Избранное: новый пустой список
+2026-12-02 18:13:12,131 [INFO] [INFO] Launch v1.3.10-sources | Lang:ru
+2026-12-02 18:13:12,131 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:13:12,343 [INFO] [SETTINGS] loop=True rec=True fb=True limit=6 icons=emoji yt18=True cookies=да
+2026-12-02 18:13:12,369 [ERROR] SC: ручной client_id не прошёл проверку — пробуем авто
+2026-12-02 18:13:29,943 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 18:13:29,943 [INFO] SC: реальный URL из JSON: https://cf-media.sndcdn.com/audio128.mp3?Policy=xx...
+2026-12-02 18:13:29,943 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 18:13:29,943 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 18:13:29,943 [ERROR] SC: stream API вернул JSON без url
+2026-12-02 18:13:29,944 [INFO] BC: найдено 2 треков (elastic)
+2026-12-02 18:13:29,944 [INFO] BC: MP3 из data-tralbum
+2026-12-02 18:13:29,944 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 18:13:29,944 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 18:13:29,944 [INFO] BC: MP3 из ld+json
+2026-12-02 18:13:29,945 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 503: Service Unavailable
+2026-12-02 18:13:29,945 [INFO] Audius: stream URL для abc123 (host https://host-b.example)
+2026-12-02 18:13:29,945 [ERROR] Audius: host https://host-a.example вернул 200 application/json для abc123
+2026-12-02 18:13:29,945 [ERROR] Audius: host https://host-b.example вернул 200 application/json для abc123
+2026-12-02 18:13:29,945 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 404: Not Found
+2026-12-02 18:13:29,945 [ERROR] Audius: stream abc123 через https://host-b.example: HTTP Error 404: Not Found
+2026-12-02 18:13:29,945 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 18:13:29,945 [ERROR] iTunes: у трека 1739659144 нет preview
+2026-12-02 18:13:32,240 [INFO] AudioPlayer инициализирован
+2026-12-02 18:13:32,241 [ERROR] [PLAY] pygame не смог загрузить sine.m4a: Failed loading libmodplug.so.1: libmodplug.so.1: cannot open shared object file: No such file or directory
+2026-12-02 18:13:32,242 [INFO] [CONVERT] sine.m4a -> MP3
+2026-12-02 18:13:32,262 [INFO] [CONVERT] Готово: sine_c.mp3
+2026-12-02 18:13:32,265 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:13:32,268 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:13:32,872 [INFO] [DOWNLOAD] Отменено (выбран другой трек)
+2026-12-02 18:13:32,873 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:13:32,922 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:13:33,529 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:13:33,529 [INFO] [PLAY] Загружаем: /tmp/tmpkv3rnexs/soundcloud_cancel_test.mp3
+2026-12-02 18:13:33,530 [INFO] [PLAY] ▶  - t
+2026-12-02 18:13:33,577 [INFO] [DOWNLOAD] Unknown | Source: deezer
+2026-12-02 18:13:33,578 [INFO] [DOWNLOAD] HTTP 200, Type=text/html, Length=20
+2026-12-02 18:13:33,579 [ERROR] [ERROR] Сервер вернул text/html вместо аудио!
+2026-12-02 18:13:34,080 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:13:34,082 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:13:34,687 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:13:34,687 [INFO] [PLAY] Загружаем: /tmp/tmpkv3rnexs/soundcloud_cache_keep.mp3
+2026-12-02 18:13:34,688 [INFO] [PLAY] ▶  - t
+2026-12-02 18:13:34,689 [INFO] [DOWNLOAD] t2 | Source: soundcloud
+2026-12-02 18:13:34,735 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:13:35,340 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:13:35,340 [INFO] [PLAY] Загружаем: /tmp/tmpkv3rnexs/soundcloud_cache_keep2.mp3
+2026-12-02 18:13:35,341 [INFO] [PLAY] ▶  - t2
+2026-12-02 18:13:35,842 [INFO] [PLAY] Трек завершен
+2026-12-02 18:13:45,589 [ERROR] YT: cookies 'not-a-browser' не распознаны (браузер ['brave', 'chrome', 'chromium', 'edge', 'firefox', 'opera', 'safari', 'vivaldi', 'whale'] или путь к файлу)
+2026-12-02 18:13:45,589 [INFO] Избранное: новый пустой список
+2026-12-02 18:13:45,589 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:13:45,590 [INFO] Избранное сохранено: 2 треков
+2026-12-02 18:13:45,590 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:13:45,590 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 18:13:46,471 [INFO] [INFO] Launch v1.3.10-sources | Lang:ru
+2026-12-02 18:13:46,471 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:13:46,474 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 18:13:46,637 [INFO] [DEEZER] ▶ Artist 1 - Track 1
+2026-12-02 18:13:46,803 [INFO] [FALLBACK] depth=0 reason=test reason
+2026-12-02 18:13:46,824 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 18:13:46,970 [INFO] [FALLBACK] depth=0 reason=r
+2026-12-02 18:13:47,011 [INFO] [DEEZER] ▶ Artist 3 - Track 3
+2026-12-02 18:13:47,138 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 18:13:47,305 [INFO] [AUDIUS] ▶ Artist 100 - Track 100
+2026-12-02 18:13:47,915 [INFO] [PLAY] End of playlist
+2026-12-02 18:13:48,077 [INFO] [FALLBACK] depth=0 reason=boom
+2026-12-02 18:13:48,239 [INFO] [FALLBACK] depth=2 reason=deep
+2026-12-02 18:13:48,402 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:13:48,568 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:13:48,736 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:13:48,902 [INFO] [FALLBACK] depth=0 reason=broken fav
+2026-12-02 18:13:48,923 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 18:13:49,070 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:13:49,400 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 18:13:49,567 [INFO] Results: 6 from Deezer
+2026-12-02 18:13:49,568 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 18:13:49,800 [INFO] [FALLBACK] depth=0 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 18:13:49,801 [INFO] [FALLBACK] depth=1 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 18:13:50,408 [INFO] Results: 2 from YouTube
+2026-12-02 18:13:50,408 [INFO] [FALLBACK] depth=0 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 18:13:50,409 [INFO] [FALLBACK] depth=1 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 18:13:51,219 [INFO] Results: 1 from YouTube
+2026-12-02 18:13:51,219 [INFO] [FALLBACK] depth=0 reason=18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.
+2026-12-02 18:13:53,160 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:13:53,451 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:13:53,462 [INFO] AudioPlayer инициализирован
+2026-12-02 18:13:53,462 [INFO] Избранное: новый пустой список
+2026-12-02 18:13:54,217 [INFO] [INFO] Launch v1.3.10-sources | Lang:ru
+2026-12-02 18:13:54,217 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:13:54,417 [INFO] [SETTINGS] loop=True rec=True fb=True limit=6 icons=emoji yt18=True cookies=да
+2026-12-02 18:13:54,457 [ERROR] SC: ручной client_id не прошёл проверку — пробуем авто
+2026-12-02 18:14:01,853 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:14:02,588 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:14:02,592 [INFO] AudioPlayer инициализирован
+2026-12-02 18:14:02,592 [INFO] Избранное: новый пустой список
+2026-12-02 18:14:03,374 [INFO] [INFO] Launch v1.3.10-sources | Lang:ru
+2026-12-02 18:14:03,374 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:14:03,569 [INFO] [SETTINGS] loop=True rec=True fb=True limit=6 icons=emoji yt18=True cookies=да
+2026-12-02 18:14:03,615 [ERROR] SC: ручной client_id не прошёл проверку — пробуем авто

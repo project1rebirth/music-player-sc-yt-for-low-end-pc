@@ -1,31 +1,70 @@
 """
-SoundCloud API — динамический парсинг client_id из JS sndcdn
+SoundCloud API — динамический парсинг client_id из JS sndcdn.
+
+v1.3.10:
+- Парсинг client_id стал надёжным: все JS-бандлы со страницы качаются ПАРАЛЛЕЛЬНО
+  (было: максимум 10 скриптов подряд — часто не доходил до нужного бандла).
+- Regex ловит и JSON-вид client_id:"...", и параметр в URL client_id=...
+- Ручной client_id из настроек (⚙ -> SoundCloud) перекрывает авто-парсинг:
+  если SoundCloud заблокировал провайдера, пользователь вставляет свой id.
+- get_stream_url: media-API progressive отвечает JSON {"url": ...} — парсим
+  явно, вместо опоры на редирект (раньше мог вернуться URL JSON-ответа).
 """
 import re
 import requests
-from utils import log_info, log_error, save_to_cache, load_from_cache
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from utils import log_info, log_error, save_to_cache, load_from_cache, load_config
 
 class SoundCloudAPI:
     BASE = "https://api-v2.soundcloud.com"
     WEB = "https://soundcloud.com"
 
+    # Regex на client_id: JSON-формат и формат параметра URL
+    CID_RE = [
+        re.compile(r'client_id["\']?\s*[:=]\s*["\']([a-zA-Z0-9_\-]{20,})["\']'),
+        re.compile(r'client_id=([a-zA-Z0-9]{25,})'),
+    ]
+
     def __init__(self):
         self.client_id = None
         self.s = requests.Session()
         self.s.headers.update({
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "Accept": "application/json, text/plain, */*",
             "Accept-Language": "en-US,en;q=0.9",
             "Referer": "https://soundcloud.com/",
         })
         self._init_client_id()
 
+    # ============================================================
+    # client_id
+    # ============================================================
+    def _manual_client_id(self):
+        """Ручной client_id из настроек (config.json -> soundcloud.client_id)."""
+        try:
+            v = (load_config().get("soundcloud", {}) or {}).get("client_id")
+            return str(v).strip() if v else None
+        except Exception:
+            return None
+
     def _init_client_id(self):
+        # 0) Ручной client_id из настроек — приоритет
+        manual = self._manual_client_id()
+        if manual and self._test(manual):
+            self.client_id = manual
+            log_info(f"SC client_id из настроек: {self.client_id[:16]}...")
+            return
+        if manual:
+            log_error("SC: ручной client_id из настроек не прошёл проверку — пробуем авто")
+
+        # 1) Кэш
         cached = load_from_cache("sc_cid_v5", "covers", binary=False)
         if cached and self._test(cached):
             self.client_id = cached
             log_info(f"SC client_id из кэша: {self.client_id[:16]}...")
             return
+
+        # 2) Авто-парсинг
         try:
             cid = self._parse_cid()
             if cid and self._test(cid):
@@ -35,39 +74,83 @@ class SoundCloudAPI:
                 return
         except Exception as e:
             log_error("SC: ошибка парсинга client_id", e)
-        log_error("SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен.")
+        log_error("SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. "
+                  "Вставьте client_id в настройках (⚙ -> SoundCloud).")
         self.client_id = None
 
     def _parse_cid(self):
-        html = self.s.get(self.WEB, timeout=15).text
-        m = re.search(r'client_id["\']?\s*[:=]\s*["\']([a-zA-Z0-9_\-]{20,})["\']', html)
-        if m:
-            return m.group(1)
-        scripts = re.findall(r'<script[^>]+src="(https://[^"]*sndcdn[^"]*\.js)"', html)
-        scripts += re.findall(r'<script[^>]+src="(https://[^"]*assets[^"]*\.js)"', html)
-        for url in scripts[:10]:
-            try:
-                js = self.s.get(url, timeout=10).text
-                m = re.search(r'client_id["\']?\s*[:=]\s*["\']([a-zA-Z0-9_\-]{20,})["\']', js)
-                if m:
-                    return m.group(1)
-            except:
-                continue
+        """client_id из HTML главной + параллельная выкачка JS-бандлов."""
+        try:
+            html = self.s.get(self.WEB, timeout=15).text
+        except Exception as e:
+            log_error("SC: главная страница недоступна", e)
+            return None
+
+        for rex in self.CID_RE:
+            m = rex.search(html)
+            if m:
+                return m.group(1)
+
+        # Все скрипты со страницы (sndcdn-бандлы и прочие assets)
+        scripts = set(re.findall(r'<script[^>]+src="(https://[^"]+\.js)"', html))
+        scripts |= set(re.findall(r'(https://a-v2\.sndcdn\.com/assets/[^"\'\s<>]+\.js)', html))
+        scripts = list(scripts)[:30]
+        if not scripts:
+            return None
+
+        log_info(f"SC: сканируем {len(scripts)} JS-бандлов параллельно...")
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futs = {pool.submit(self._cid_from_url, u): u for u in scripts}
+            for fut in as_completed(futs):
+                try:
+                    cid = fut.result()
+                except Exception:
+                    continue
+                if cid:
+                    return cid
+        return None
+
+    def _cid_from_url(self, url):
+        js = self.s.get(url, timeout=10).text
+        for rex in self.CID_RE:
+            m = rex.search(js)
+            if m:
+                return m.group(1)
         return None
 
     def _test(self, cid):
         try:
-            r = self.s.get(f"{self.BASE}/search/tracks", params={"q":"test","client_id":cid,"limit":1}, timeout=10)
+            r = self.s.get(f"{self.BASE}/search/tracks", params={"q": "test", "client_id": cid, "limit": 1}, timeout=10)
             return r.status_code == 200 and "collection" in r.text
         except:
             return False
 
+    def reinit_client_id(self, manual=None):
+        """Перечитать client_id (после смены настроек или сетевых проблем).
+
+        manual — значение из настроек: если задано и проходит проверку,
+        используем его; иначе полный авто-поиск заново.
+        """
+        self.client_id = None
+        if manual:
+            manual = str(manual).strip()
+            if self._test(manual):
+                self.client_id = manual
+                save_to_cache("sc_cid_v5", manual, "covers")
+                log_info(f"SC client_id из настроек: {manual[:16]}...")
+                return
+            log_error("SC: ручной client_id не прошёл проверку — пробуем авто")
+        self._init_client_id()
+
+    # ============================================================
+    # Поиск
+    # ============================================================
     def search(self, query, limit=20):
         if not self.client_id:
             return []
         try:
-            r = self.s.get(f"{self.BASE}/search/tracks", 
-                          params={"q":query,"client_id":self.client_id,"limit":limit,"offset":0}, timeout=15)
+            r = self.s.get(f"{self.BASE}/search/tracks",
+                           params={"q": query, "client_id": self.client_id, "limit": limit, "offset": 0}, timeout=15)
             r.raise_for_status()
             tracks = []
             for item in r.json().get("collection", []):
@@ -88,12 +171,18 @@ class SoundCloudAPI:
             log_error("SC: ошибка поиска", e)
             return []
 
+    # ============================================================
+    # Stream
+    # ============================================================
     def get_stream_url(self, track_id):
-        """Получает прямой stream URL для трека SoundCloud"""
+        """Прямой stream URL трека SoundCloud.
+
+        progressive media-API отвечает JSON {"url": "<аудио>"} — парсим его
+        явно; на случай другого ответа остаётся редирект-вариант.
+        """
         if not self.client_id:
             return None
         try:
-            # Получаем данные трека
             r = self.s.get(f"{self.BASE}/tracks/{track_id}", params={"client_id": self.client_id}, timeout=15)
             if r.status_code != 200:
                 log_error(f"SC: HTTP {r.status_code} при получении трека {track_id}")
@@ -104,7 +193,6 @@ class SoundCloudAPI:
                 log_error(f"SC: трек {track_id} не streamable")
                 return None
 
-            # Ищем progressive transcoding
             transcodings = data.get("media", {}).get("transcodings", [])
             progressive_url = None
             for t in transcodings:
@@ -117,18 +205,29 @@ class SoundCloudAPI:
                 log_error(f"SC: нет progressive transcoding для {track_id}")
                 return None
 
-            # Запрашиваем реальный URL с client_id
             sep = "&" if "?" in progressive_url else "?"
             api_url = f"{progressive_url}{sep}client_id={self.client_id}"
 
             log_info(f"SC: запрос stream API: {api_url[:80]}...")
+            stream_r = self.s.get(api_url, timeout=15, allow_redirects=True)
 
-            # Делаем запрос и следуем редиректам
-            stream_r = self.s.get(api_url, timeout=15, allow_redirects=True, stream=True)
-            final_url = stream_r.url
+            ctype = stream_r.headers.get("Content-Type", "").lower()
+            if "json" in ctype:
+                try:
+                    real = stream_r.json().get("url")
+                    if real:
+                        log_info(f"SC: реальный URL из JSON: {real[:80]}...")
+                        return real
+                except Exception:
+                    pass
+                # JSON без url — ответ не про аудио (ошибка/лимиты)
+                log_error(f"SC: stream API вернул JSON без url")
+                return None
+            if "audio" in ctype or "mpeg" in ctype:
+                return stream_r.url
 
-            log_info(f"SC: финальный URL: {final_url[:80]}...")
-            return final_url
+            log_error(f"SC: stream API вернул {ctype[:40] or 'неизвестный тип'}")
+            return None
 
         except Exception as e:
             log_error("SC: ошибка stream URL", e)

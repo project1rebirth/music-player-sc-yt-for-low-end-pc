@@ -1,63 +1,98 @@
 """
 Audius API — децентрализованная музыкальная платформа.
 Публичный API без ключа. Поиск + ПОЛНЫЙ stream (не preview!).
+
+v1.3.10:
+- Список живых discovery-хостов берём с api.audius.co (официальный реестр),
+  проверяем реальным запросом поиска, а не мёртвым health_check (стал 404).
+- Stream: GET с редиректами по всем хостам (HEAD на отдельных хостах
+  отвечал 503, а реальный stream при этом работал).
 """
 import urllib.request
 import urllib.parse
 import json
 from utils import log_info, log_error, save_to_cache, load_from_cache, cache_exists, get_cache_path
 
+# Резервный список на случай, если api.audius.co не ответит
+FALLBACK_HOSTS = [
+    "https://api.audius.co",
+    "https://discoveryprovider.audius.co",
+    "https://discoveryprovider2.audius.co",
+    "https://discoveryprovider3.audius.co",
+]
+
+_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36"
+
 class AudiusAPI:
     """Audius — полноценный аудио-источник без API-ключа."""
 
     def __init__(self):
-        # Несколько discovery endpoints на случай отказа одного
-        self.endpoints = [
-            "https://discoveryprovider.audius.co",
-            "https://discoveryprovider2.audius.co",
-            "https://discoveryprovider3.audius.co",
-            "https://audius-dp.amsterdam.creatorseed.com",
-        ]
         self._active_endpoint = None
         self._select_endpoint()
 
+    def _fetch_hosts(self):
+        """Официальный реестр хостов Audius."""
+        try:
+            req = urllib.request.Request("https://api.audius.co", headers={"User-Agent": _UA})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            hosts = [h for h in (data.get("data") or []) if isinstance(h, str) and h.startswith("http")]
+            return hosts or []
+        except Exception as e:
+            log_error("Audius: реестр api.audius.co недоступен", e)
+            return []
+
     def _select_endpoint(self):
-        """Выбирает рабочий discovery provider."""
-        for ep in self.endpoints:
-            try:
-                req = urllib.request.Request(f"{ep}/v1/health_check", timeout=8, method="GET")
-                req.add_header("User-Agent", "Mozilla/5.0")
-                with urllib.request.urlopen(req) as resp:
-                    if resp.status == 200:
-                        self._active_endpoint = ep
-                        log_info(f"Audius endpoint: {ep}")
-                        return
-            except:
-                continue
-        self._active_endpoint = self.endpoints[0]  # fallback
-        log_error("Audius: ни один endpoint не ответил, используем fallback")
+        """Выбирает рабочий discovery provider реальным поисковым запросом."""
+        hosts = self._fetch_hosts() or FALLBACK_HOSTS
+        for ep in hosts:
+            if self._probe(ep):
+                self._active_endpoint = ep
+                log_info(f"Audius endpoint: {ep}")
+                return
+        # Ни один не прошёл пробу — берём первый из реестра и всё равно пробуем в работе
+        self._active_endpoint = hosts[0]
+        log_error("Audius: проба провалилась у всех хостов, оставляем первый")
+
+    def _probe(self, ep):
+        """Проверка хоста живым поисковым запросом (health_check стал 404 на шлюзе)."""
+        try:
+            data = self._raw_request(ep, "/v1/tracks/search",
+                                     {"query": "test", "limit": 1, "app_name": "MusicPlayer"},
+                                     timeout=8)
+            return isinstance(data, dict) and bool(data.get("data"))
+        except Exception:
+            return False
+
+    def _raw_request(self, endpoint, path, params=None, timeout=15):
+        url = f"{endpoint}{path}"
+        if params:
+            url += "?" + urllib.parse.urlencode(params)
+        req = urllib.request.Request(url, headers={"User-Agent": _UA})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
 
     def _request(self, path, params=None):
         if not self._active_endpoint:
             self._select_endpoint()
-        url = f"{self._active_endpoint}{path}"
-        if params:
-            url += "?" + urllib.parse.urlencode(params)
         try:
-            req = urllib.request.Request(url, headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            })
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+            data = self._raw_request(self._active_endpoint, path, params)
+            return data
         except Exception as e:
             log_error(f"Audius {path}: {e}")
             # Пробуем другой endpoint
+            old = self._active_endpoint
             self._select_endpoint()
+            if self._active_endpoint != old:
+                try:
+                    return self._raw_request(self._active_endpoint, path, params)
+                except Exception as e2:
+                    log_error(f"Audius {path}: повтор тоже упал", e2)
             return None
 
     def search(self, query, limit=20):
         try:
-            data = self._request("/v1/tracks/search", {"query": query, "limit": limit})
+            data = self._request("/v1/tracks/search", {"query": query, "limit": limit, "app_name": "MusicPlayer"})
             if not data or not data.get("data"):
                 return []
             tracks = []
@@ -65,12 +100,12 @@ class AudiusAPI:
                 art = ""
                 if t.get("artwork"):
                     art = t["artwork"].get("480x480") or t["artwork"].get("150x150", "")
-                dur = int(t.get("duration", 0))
+                dur = int(t.get("duration", 0) or 0)
                 tracks.append({
                     "id": str(t.get("id", "")),
                     "title": t.get("title", "Unknown"),
                     "artist": t.get("user", {}).get("name", "Unknown"),
-                    "album": "",   # Audius не всегда имеет альбом
+                    "album": "",
                     "duration": dur * 1000,
                     "duration_str": self._fmt(dur),
                     "artwork_url": art,
@@ -83,21 +118,37 @@ class AudiusAPI:
             return []
 
     def get_stream_url(self, track_id):
-        """Полный stream трека (не preview!)."""
+        """Полный stream трека (не preview!).
+
+        Пробует все известные хосты GET-запросом с редиректами:
+        первый, чей редирект-таргет отвечает 200 аудио, побеждает.
+        Возвращает прямой URL потока или None (дальше сработает fallback очереди).
+        """
         if not track_id:
             return None
-        try:
-            url = f"{self._active_endpoint}/v1/tracks/{track_id}/stream"
-            req = urllib.request.Request(url, method="HEAD", headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            })
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                final = resp.geturl()
-                log_info(f"Audius: stream URL для {track_id}")
-                return final
-        except Exception as e:
-            log_error(f"Audius: ошибка stream {track_id}", e)
-            return None
+        hosts = []
+        if self._active_endpoint:
+            hosts.append(self._active_endpoint)
+        for h in self._fetch_hosts() or FALLBACK_HOSTS:
+            if h not in hosts:
+                hosts.append(h)
+
+        for ep in hosts[:4]:
+            try:
+                url = f"{ep}/v1/tracks/{track_id}/stream?app_name=MusicPlayer"
+                req = urllib.request.Request(url, headers={"User-Agent": _UA})
+                # urlopen сам следует редиректам; нам важен финальный URL
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    final = resp.geturl()
+                    ctype = resp.headers.get("Content-Type", "")
+                    # 200 с JSON = ошибка сервиса (404/503 json), не аудио
+                    if resp.status == 200 and "json" not in ctype.lower():
+                        log_info(f"Audius: stream URL для {track_id} (host {ep})")
+                        return final
+                    log_error(f"Audius: host {ep} вернул {resp.status} {ctype[:40]} для {track_id}")
+            except Exception as e:
+                log_error(f"Audius: stream {track_id} через {ep}", e)
+        return None
 
     def download_cover(self, url):
         if not url:
@@ -105,9 +156,7 @@ class AudiusAPI:
         if cache_exists(url, "covers"):
             return str(get_cache_path(url, "covers"))
         try:
-            req = urllib.request.Request(url, headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            })
+            req = urllib.request.Request(url, headers={"User-Agent": _UA})
             with urllib.request.urlopen(req, timeout=10) as resp:
                 return save_to_cache(url, resp.read(), "covers")
         except Exception as e:

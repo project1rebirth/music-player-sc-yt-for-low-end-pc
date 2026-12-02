@@ -208,11 +208,12 @@ check("CANCELLED един для всех модулей", AP.CANCELLED == U.CAN
 
 yt = YT.YouTubeAPI()
 a_off = yt._build_attempts(allow_explicit=False, cookies=None)
-check("YT: 18+ выкл — только default+ios", [l for l, _ in a_off] == ["default", "ios"],
+check("YT: 18+ выкл — default + bot-цепочка",
+      [l for l, _ in a_off] == ["default", "ios", "android", "tv", "web_embedded"],
       f"got {[l for l, _ in a_off]}")
 a_on = yt._build_attempts(allow_explicit=True, cookies=None)
 check("YT: 18+ вкл — обходчики на месте",
-      [l for l, _ in a_on] == ["default", "tv_embedded", "web_embedded", "android", "ios"],
+      [l for l, _ in a_on] == ["default", "tv_embedded", "web_embedded", "android", "ios", "tv"],
       f"got {[l for l, _ in a_on]}")
 defopt = a_off[0][1]
 check("YT: базовые opts безопасны", defopt == {} and "extractor_args" not in defopt)

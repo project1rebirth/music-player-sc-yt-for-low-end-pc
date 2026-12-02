@@ -2,6 +2,10 @@
 iTunes Search API — публичный, без ключа.
 Поиск треков + 30-секундные превью (M4A/MP3).
 Высококачественные обложки (1000x1000).
+
+v1.3.10:
+- get_stream_url использует /lookup?id=<trackId> (было: поиск по id как по
+  текстовому запросу — возвращал превью ЧУЖОГО трека или ничего).
 """
 import urllib.request
 import urllib.parse
@@ -10,6 +14,7 @@ from utils import log_info, log_error, save_to_cache, cache_exists, get_cache_pa
 
 class iTunesAPI:
     BASE = "https://itunes.apple.com/search"
+    LOOKUP = "https://itunes.apple.com/lookup"
 
     def _fetch(self, params):
         try:
@@ -53,17 +58,24 @@ class iTunesAPI:
             return []
 
     def get_stream_url(self, track_id):
-        """Возвращает previewUrl (30-секундный трек)."""
+        """Возвращает previewUrl (30-секундный трек) — точный lookup по id."""
         if not track_id:
             return None
         try:
-            data = self._fetch({"term": track_id, "entity": "song", "limit": 1})
-            if not data or not data.get("results"):
-                return None
-            preview = data["results"][0].get("previewUrl", "")
-            if preview:
-                log_info(f"iTunes: preview URL для {track_id}")
-                return preview
+            # /lookup?id= возвращает именно этот трек (поиск по тексту мог дать чужой)
+            url = self.LOOKUP + "?" + urllib.parse.urlencode({"id": track_id})
+            req = urllib.request.Request(url, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            })
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            for r in data.get("results", []):
+                if str(r.get("trackId")) == str(track_id):
+                    preview = r.get("previewUrl", "")
+                    if preview:
+                        log_info(f"iTunes: preview URL для {track_id}")
+                        return preview
+            log_error(f"iTunes: у трека {track_id} нет preview")
             return None
         except Exception as e:
             log_error(f"iTunes: ошибка stream {track_id}", e)

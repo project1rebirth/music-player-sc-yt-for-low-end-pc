@@ -1,5 +1,5 @@
 """
-Music Player v1.3.9-playback (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.10-sources (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
 """
 import os
@@ -25,7 +25,7 @@ from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
 from icons import load_font, build_icons
 
-VERSION = "1.3.9-playback"
+VERSION = "1.3.10-sources"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -106,6 +106,9 @@ I18N = {
         "set_yt_header": "YouTube и 18+",
         "set_yt18": "Разрешить треки 18+ (обход возрастного ограничения)",
         "set_yt_cookies": "Cookies (chrome/firefox/edge или путь к cookies.txt):",
+        "set_sc_header": "SoundCloud",
+        "set_sc_cid": "client_id (если SoundCloud недоступен — вставьте свой, см. README):",
+        "set_sc_cid_hint": "Оставьте пустым, чтобы использовать авто-поиск.",
     },
     "en": {
         "search_tab": "Search", "fav_tab": "Favorites",
@@ -168,6 +171,9 @@ I18N = {
         "set_yt_header": "YouTube & 18+",
         "set_yt18": "Allow 18+ tracks (age-gate bypass)",
         "set_yt_cookies": "Cookies (chrome/firefox/edge or path to cookies.txt):",
+        "set_sc_header": "SoundCloud",
+        "set_sc_cid": "client_id (if SoundCloud is unavailable — paste yours, see README):",
+        "set_sc_cid_hint": "Leave empty to use automatic discovery.",
     }
 }
 
@@ -249,6 +255,8 @@ class MusicPlayer:
         ycfg = self.config.get("youtube", {})
         self.yt18_enabled = bool(ycfg.get("allow_explicit", False))
         self.yt_cookies = str(ycfg.get("cookies", "") or "")
+        # SoundCloud: ручной client_id из настроек (внутри SoundCloudAPI читает сам)
+        self.sc_cid_manual = str(self.config.get("soundcloud", {}).get("client_id") or "")
 
         self.fa_font = load_font(self.root, size=14, emoji=emoji_font)
         self.fa_font_big = load_font(self.root, size=18, emoji=emoji_font)
@@ -1230,7 +1238,16 @@ class MusicPlayer:
                 if source == "soundcloud":
                     stream_url = self.sc_api.get_stream_url(track["id"])
                 else:
-                    stream_url = self.bc_api.get_stream_url(track.get("url", ""))
+                    res_bc = self.bc_api.get_stream_url(track.get("url", ""))
+                    if isinstance(res_bc, tuple):
+                        stream_url, bc_duration = res_bc
+                    else:
+                        stream_url, bc_duration = res_bc, None
+                    # elastic-поиск не даёт длительности — добираем со страницы трека
+                    if stream_url and bc_duration and not track.get("duration"):
+                        track["duration"] = int(bc_duration * 1000)
+                        track["duration_str"] = self._fmt_time(bc_duration)
+                        self._refresh_track_row(track)
                 if seq != self._play_seq:
                     return
                 if not stream_url:
@@ -1381,6 +1398,34 @@ class MusicPlayer:
             return (track.get("source"), str(track.get("id")))
         except Exception:
             return None
+
+    def _refresh_track_row(self, track):
+        """Обновляет строку трека в списке (например, когда Bandcamp-поиск
+        не дал длительность и мы её добрали со страницы трека)."""
+        if not track or not track.get("duration_str"):
+            return
+        key = self._track_key(track)
+
+        def _upd(tree, results):
+            try:
+                for item in tree.get_children():
+                    tags = tree.item(item, "tags") or ()
+                    if not tags:
+                        continue
+                    try:
+                        idx = int(tags[0])
+                    except Exception:
+                        continue
+                    if 0 <= idx < len(results) and self._track_key(results[idx]) == key:
+                        vals = list(tree.item(item, "values"))
+                        if len(vals) >= 4:
+                            vals[3] = track["duration_str"]
+                            tree.item(item, values=vals)
+            except Exception as e:
+                log_error("Refresh track row", e)
+
+        self._ui(lambda: (_upd(self.tree, self.current_results),
+                          _upd(self.fav_tree, self._fav_results)))
 
     def _get_recommended(self, track):
         """Подбирает рекомендованный трек. Без API-ключей, легковесно."""
@@ -1766,6 +1811,19 @@ class MusicPlayer:
                  highlightthickness=1, highlightcolor=COLORS["accent_yt"],
                  highlightbackground=COLORS["border"]).pack(fill="x", padx=16, ipady=3)
 
+        # ===== SoundCloud =====
+        tk.Label(win, text=self.t("set_sc_header"), bg=COLORS["bg"], fg=COLORS["accent_bc"],
+                 font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
+        tk.Label(win, text=self.t("set_sc_cid"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=(4, 1))
+        var_sc_cid = tk.StringVar(value=self.sc_cid_manual)
+        tk.Entry(win, textvariable=var_sc_cid, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+                 insertbackground=COLORS["fg"], font=("Segoe UI", 9), relief=tk.FLAT,
+                 highlightthickness=1, highlightcolor=COLORS["accent_bc"],
+                 highlightbackground=COLORS["border"]).pack(fill="x", padx=16, ipady=3)
+        tk.Label(win, text=self.t("set_sc_cid_hint"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=("Segoe UI", 8), anchor="w").pack(fill="x", padx=16, pady=(1, 0))
+
         tk.Label(win, text=self.t("set_ui"), bg=COLORS["bg"], fg=COLORS["accent"],
                  font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
         var_icons = tk.BooleanVar(value=self.icon_mode == "emoji")
@@ -1800,7 +1858,13 @@ class MusicPlayer:
             }
             self.icon_mode = "emoji" if var_icons.get() else "plain"
             self.config.setdefault("ui", {})["icon_mode"] = self.icon_mode
+            self.config.setdefault("soundcloud", {})["client_id"] = var_sc_cid.get().strip() or None
             save_config(self.config)
+            # SoundCloud client_id — перепроверяем в фоне ПОСЛЕ сохранения конфига
+            sc_cid = var_sc_cid.get().strip()
+            if sc_cid != self.sc_cid_manual:
+                self.sc_cid_manual = sc_cid
+                threading.Thread(target=self._sc_reinit_worker, args=(sc_cid or None,), daemon=True).start()
             self._apply_icon_mode()
             log_info(f"[SETTINGS] loop={self.loop_enabled} rec={self.recommend_on_end} "
                      f"fb={self.fallback_enabled} limit={self.fallback_limit} icons={self.icon_mode} "
@@ -1823,6 +1887,15 @@ class MusicPlayer:
             win.geometry(f"+{x}+{y}")
         except Exception:
             pass
+
+    def _sc_reinit_worker(self, manual):
+        """Перечитывает SoundCloud client_id в фоне (настройки)."""
+        try:
+            self.sc_api.reinit_client_id(manual)
+            ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
+            self._ui_set_status(f"SC:{ok} | {self.t('ready')}")
+        except Exception as e:
+            log_error("SC reinit", e)
 
     def _apply_icon_mode(self):
         """Перерисовывает все иконки после смены набора (emoji <-> plain)."""

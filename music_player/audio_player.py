@@ -5,6 +5,7 @@ v1.3.9: кэш больше не удаляется после каждого т
 «конец трека + ручное переключение», LRU-подрезка кэша после скачивания.
 """
 import os
+import re
 import time
 import threading
 import json
@@ -15,7 +16,7 @@ from pygame import mixer
 from imageio_ffmpeg import get_ffmpeg_exe
 from utils import log_info, log_error, cleanup_cache, CANCELLED
 
-MIN_SIZE = 1 * 1024 * 1024
+MIN_SIZE = 100 * 1024  # 30-сек превью (iTunes/Deezer) весят 200-950 KB — порог в 1 MB отбраковывал их легально!
 CHUNK_SIZE = 4 * 1024 * 1024
 # Файлы больше этого размера не проверяем через mixer.Sound (берегём ОЗУ low-end ПК)
 MAX_SOUND_DURATION_BYTES = 15 * 1024 * 1024
@@ -222,9 +223,46 @@ class AudioPlayer:
             log_error(f"[PLAY] Конвертированный файл тоже не загрузился: {e}")
             return False
 
+    def _probe_duration_ffmpeg(self, path):
+        """Точная длительность из контейнера через ffmpeg (без перекодирования):
+        парсит 'Duration: 00:03:20.36' из stderr. Работает для m4a/aac/webm/ogg,
+        которые mixer.Sound не умеет."""
+        try:
+            result = subprocess.run(
+                [self._ffmpeg, "-i", str(path)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20
+            )
+            m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)",
+                          result.stderr.decode("utf-8", errors="replace"))
+            if m:
+                h, mn, s = int(m.group(1)), int(m.group(2)), float(m.group(3))
+                return h * 3600 + mn * 60 + s
+        except Exception as e:
+            log_error("[DURATION] ffmpeg probe", e)
+        return None
+
     def _get_duration(self, file_path, track_info):
         """Длительность трека: сначала метаданные API (быстро, без ОЗУ),
-        mixer.Sound — только для небольших файлов (30-сек превью и т.п.)."""
+        mixer.Sound — только для небольших файлов (30-сек превью и т.п.).
+
+        Для превью-источников (deezer/itunes) наоборот: реальная длина файла
+        точнее метаданных — API возвращает длительность ПОЛНОГО трека,
+        а качаем 30-секундный отрезок (прогресс-бар врал на 90%)."""
+        source = (track_info or {}).get("source", "")
+        if source in ("deezer", "itunes"):
+            # 1) точный проб файла (m4a Sound не грузит)
+            d = self._probe_duration_ffmpeg(file_path)
+            if d and d > 0:
+                return d
+            # 2) Sound для маленьких mp3-превью
+            try:
+                if os.path.exists(file_path) and os.path.getsize(file_path) <= MAX_SOUND_DURATION_BYTES:
+                    snd = mixer.Sound(file_path)
+                    length = snd.get_length()
+                    del snd
+                    return length
+            except Exception:
+                pass
         dur = 0
         try:
             dur = int((track_info or {}).get("duration", 0) or 0)
@@ -243,7 +281,8 @@ class AudioPlayer:
                 return length
         except Exception:
             pass
-        return 0
+        # Последний шанс — точный проб через ffmpeg
+        return self._probe_duration_ffmpeg(file_path) or 0
 
     # ============================================================
     # ВОСПРОИЗВЕДЕНИЕ

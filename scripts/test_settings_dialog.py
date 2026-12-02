@@ -51,5 +51,55 @@ checkboxes_on = [s for s in states if s]
 print(f"SETTINGS OK #2: checkbuttons={len(cbs)}, включённых={len(checkboxes_on)}")
 assert len(cbs) >= 4, "мало чекбоксов в настройках"
 assert any(states), "ни один чекбокс не включён (yt18=True не применился)"
+
+# ===== v1.3.10: секция SoundCloud с полем client_id =====
+mp._open_settings()
+root.update()
+tops3 = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+win3 = tops3[-1]
+texts3 = []
+entries3 = []
+for ch in win3.winfo_children():
+    try:
+        texts3.append(str(ch.cget("text")))
+    except Exception:
+        pass
+    if isinstance(ch, tk.Entry):
+        entries3.append(ch)
+joined3 = " | ".join(texts3)
+assert "SoundCloud" in joined3, f"нет секции SoundCloud: {joined3}"
+assert "client_id" in joined3, f"нет подписи client_id: {joined3}"
+# полей Entry должно быть минимум два: cookies + sc client_id
+assert len(entries3) >= 2, f"мало полей ввода: {len(entries3)}"
+# в одном из Entry прописан текущий (пустой) client_id
+sc_entry_val = entries3[-1].get()
+assert sc_entry_val == mp.sc_cid_manual, f"Entry не отражает config: {sc_entry_val!r} vs {mp.sc_cid_manual!r}"
+print("SETTINGS OK #3: секция SoundCloud + поле client_id на месте")
+
+# Сохранение: значение поля попадает в config.json и sc_cid_manual
+entries3[-1].delete(0, tk.END)
+entries3[-1].insert(0, "test_cid_1234567890abcdef")
+
+def all_descendants(w):
+    out = []
+    for c in w.winfo_children():
+        out.append(c)
+        out.extend(all_descendants(c))
+    return out
+
+btns = [ch for ch in all_descendants(win3) if isinstance(ch, tk.Button)]
+save_btn = next(b for b in btns if str(b.cget("text")) == mp.t("set_save"))
+save_btn.invoke()
+root.update()
+cfg = M.load_config()
+assert cfg.get("soundcloud", {}).get("client_id") == "test_cid_1234567890abcdef", \
+    f"config не сохранился: {cfg.get('soundcloud')}"
+assert mp.sc_cid_manual == "test_cid_1234567890abcdef"
+# подчистить
+cfg["soundcloud"]["client_id"] = None
+M.save_config(cfg)
+mp.sc_cid_manual = ""
+print("SETTINGS OK #4: client_id сохраняется в config.json")
+
 root.destroy()
 print("ALL SETTINGS SMOKE TESTS PASSED")
