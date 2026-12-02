@@ -1,5 +1,5 @@
 """
-Music Player v1.3.8-queue (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.9-playback (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
 """
 import os
@@ -25,7 +25,7 @@ from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
 from icons import load_font, build_icons
 
-VERSION = "1.3.8-queue"
+VERSION = "1.3.9-playback"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -69,9 +69,12 @@ I18N = {
         "error_download": "[{}] Ошибка: не удалось скачать",
         "error_link": "[{}] Ошибка: ссылка недоступна",
         "error_playback": "[{}] Ошибка воспроизведения",
-        "age_restricted": "[Предупреждение] Трек 18+, выберите другой.",
+        "age_restricted": "Трек 18+ — пропущен (можно разрешить в ⚙ настройках).",
         "age_title": "18+", "age_msg": "Этот трек требует авторизации 18+ на YouTube.",
+        "yt18_fail": "18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.",
+        "queue_searching": "Подбираем рекомендацию...",
         "downloading": "[{}] Скачано: {:.1f} MB...",
+        "downloading_of": "[{}] Скачано: {:.1f} / {:.1f} MB...",
         "genre": "Жанр: {}", "album": "Альбом: {}", "year": "Год: {}",
         "status_ok": "OK", "status_no": "НЕТ",
         "lang_ru": "Русский", "lang_en": "English",
@@ -100,6 +103,9 @@ I18N = {
         "set_save": "Сохранить",
         "set_cancel": "Отмена",
         "tooltip_settings": "Настройки плеера",
+        "set_yt_header": "YouTube и 18+",
+        "set_yt18": "Разрешить треки 18+ (обход возрастного ограничения)",
+        "set_yt_cookies": "Cookies (chrome/firefox/edge или путь к cookies.txt):",
     },
     "en": {
         "search_tab": "Search", "fav_tab": "Favorites",
@@ -125,9 +131,12 @@ I18N = {
         "error_download": "[{}] Error: download failed",
         "error_link": "[{}] Error: link unavailable",
         "error_playback": "[{}] Playback error",
-        "age_restricted": "[Warning] Track is 18+, choose another.",
+        "age_restricted": "18+ track skipped (can be allowed in ⚙ settings).",
         "age_title": "18+", "age_msg": "This track requires 18+ authorization on YouTube.",
+        "yt18_fail": "18+ bypass failed — add cookies in ⚙ settings or pick another track.",
+        "queue_searching": "Picking a recommendation...",
         "downloading": "[{}] Downloaded: {:.1f} MB...",
+        "downloading_of": "[{}] Downloaded: {:.1f} / {:.1f} MB...",
         "genre": "Genre: {}", "album": "Album: {}", "year": "Year: {}",
         "status_ok": "OK", "status_no": "NO",
         "lang_ru": "Russian", "lang_en": "English",
@@ -156,6 +165,9 @@ I18N = {
         "set_save": "Save",
         "set_cancel": "Cancel",
         "tooltip_settings": "Player settings",
+        "set_yt_header": "YouTube & 18+",
+        "set_yt18": "Allow 18+ tracks (age-gate bypass)",
+        "set_yt_cookies": "Cookies (chrome/firefox/edge or path to cookies.txt):",
     }
 }
 
@@ -232,6 +244,11 @@ class MusicPlayer:
             self.icon_mode = "emoji"
         FA.update(build_icons(self.icon_mode))
         emoji_font = self.icon_mode == "emoji"
+
+        # YouTube 18+: разрешение обхода age-gate + cookies (⚙ -> config.json -> youtube)
+        ycfg = self.config.get("youtube", {})
+        self.yt18_enabled = bool(ycfg.get("allow_explicit", False))
+        self.yt_cookies = str(ycfg.get("cookies", "") or "")
 
         self.fa_font = load_font(self.root, size=14, emoji=emoji_font)
         self.fa_font_big = load_font(self.root, size=18, emoji=emoji_font)
@@ -1013,14 +1030,33 @@ class MusicPlayer:
             self.play_track(0)
             return
         if self.current_results and self.recommend_on_end:
-            rec = self._recommend_for_current()
-            if rec:
-                self.current_results.append(rec)
-                self._ui_set_status(self.t("queue_end_rec", rec.get("title", "?")[:35]))
-                self.play_track(len(self.current_results) - 1)
-                return
+            # Подбор рекомендации — сетевые запросы. В фоне, чтобы GUI не фризил.
+            self._ui_set_status(self.t("queue_searching"))
+            base = self.current_results[self.current_track_idx] \
+                if 0 <= self.current_track_idx < len(self.current_results) else None
+            threading.Thread(target=self._recommend_worker_async, args=(base,), daemon=True).start()
+            return
         log_info("[PLAY] End of playlist")
         self.stop()
+
+    def _recommend_worker_async(self, base_track):
+        """Фоновый подбор рекомендации после конца очереди (без фриза GUI).
+        При успехе сам запускает воспроизведение; при неудаче — stop."""
+        rec = None
+        try:
+            if base_track:
+                cand = self._get_recommended(base_track)
+                if cand and self._track_key(cand) not in self._failed_keys:
+                    rec = cand
+        except Exception as e:
+            log_error("Recommend worker", e)
+        if rec is None:
+            self._ui(self.stop)
+            return
+        # Список мог замениться новым поиском — проверяем и добавляем аккуратно
+        self.current_results.append(rec)
+        self._ui_set_status(self.t("queue_end_rec", rec.get("title", "?")[:35]))
+        self.play_track(len(self.current_results) - 1)
 
     # ============================================================
     # SEARCH
@@ -1142,13 +1178,28 @@ class MusicPlayer:
                     file_path = cached_file
                 else:
                     self._ui_set_status("[YT] Downloading via yt-dlp...")
-                    result = self.yt_api.download_track(track["url"], file_path)
+                    result = self.yt_api.download_track(
+                        track["url"], file_path,
+                        progress_callback=self._download_progress_safe,
+                        cancel_check=lambda s=seq: s != self._play_seq,
+                        allow_explicit=self.yt18_enabled,
+                        cookies=self.yt_cookies,
+                    )
                     if seq != self._play_seq:
                         return
+                    if result == CANCELLED:
+                        return
                     if result == "AGE_RESTRICTED":
-                        # Очередь не умирает: идём к следующему треку
+                        # 18+ запрещён в настройках: помечаем трек и идём дальше по очереди
+                        self._mark_age_restricted(track)
                         self._ui_set_status(self.t("age_restricted"))
                         self._request_fallback(track, depth, self.t("age_restricted"))
+                        return
+                    if result == "AGE_FAILED":
+                        # 18+ разрешён, но клиенты-обходчики не помогли
+                        self._mark_age_restricted(track)
+                        self._ui_set_status(self.t("yt18_fail"))
+                        self._request_fallback(track, depth, self.t("yt18_fail"))
                         return
                     if not result:
                         self._request_fallback(track, depth, self.t("error_download", "YT"))
@@ -1366,14 +1417,6 @@ class MusicPlayer:
 
         return None
 
-    def _recommend_for_current(self):
-        """Рекомендация для текущего трека очереди (или None)."""
-        if 0 <= self.current_track_idx < len(self.current_results):
-            rec = self._get_recommended(self.current_results[self.current_track_idx])
-            if rec and self._track_key(rec) not in self._failed_keys:
-                return rec
-        return None
-
     def _set_cover_photo(self, photo):
         self.cover_photo = photo
         self.cover_label.configure(image=self.cover_photo)
@@ -1386,17 +1429,44 @@ class MusicPlayer:
         except Exception as e:
             log_error("Cover apply", e)
 
-    def _download_progress_safe(self, downloaded):
-        """Thread-safe callback для прогресса скачивания."""
+    def _download_progress_safe(self, downloaded, total=0):
+        """Thread-safe callback для прогресса скачивания (audio_player и yt-dlp)."""
         try:
             mb = downloaded / (1024 * 1024)
             if 0 <= self.current_track_idx < len(self.current_results):
                 src = self.current_results[self.current_track_idx].get("source", "?").upper()
             else:
                 src = "?"
-            self._ui_set_status(self.t("downloading", src, mb))
+            if total and total > 0:
+                self._ui_set_status(self.t("downloading_of", src, mb, total / (1024 * 1024)))
+            else:
+                self._ui_set_status(self.t("downloading", src, mb))
         except Exception:
             pass
+
+    def _mark_age_restricted(self, track):
+        """Помечает трек значком 🔞 в списке поиска и в избранном (если он там есть)."""
+        key = self._track_key(track)
+
+        def _mark(tree, results):
+            try:
+                for item in tree.get_children():
+                    tags = tree.item(item, "tags") or ()
+                    if not tags:
+                        continue
+                    try:
+                        idx = int(tags[0])
+                    except Exception:
+                        continue
+                    if 0 <= idx < len(results) and self._track_key(results[idx]) == key:
+                        title = str(tree.set(item, "title"))
+                        if not title.startswith("🔞"):
+                            tree.set(item, "title", "🔞 " + title)
+            except Exception as e:
+                log_error("Mark age-restricted", e)
+
+        self._ui(lambda: (_mark(self.tree, self.current_results),
+                          _mark(self.fav_tree, self._fav_results)))
 
     def _apply_metadata(self, meta):
         try:
@@ -1479,6 +1549,7 @@ class MusicPlayer:
 
     def stop(self):
         self._play_seq += 1  # отменяем все ещё висящие воркеры загрузки
+        self._failed_keys.clear()  # битые из прошлой сессии очереди не должны портить новую
         self.player.stop()
         self.play_btn.configure(text=FA["play"])
         self.progress_bar.set_value(0)
@@ -1497,20 +1568,8 @@ class MusicPlayer:
         if 0 <= nxt < len(self.current_results):
             self.play_track(nxt)
             return
-        # Конец очереди: цикл / рекомендации (настройки в ⚙)
-        if self.current_results and self.loop_enabled:
-            self._ui_set_status(self.t("loop_start"))
-            self.play_track(0)
-            return
-        if self.current_results and self.recommend_on_end:
-            rec = self._recommend_for_current()
-            if rec:
-                self.current_results.append(rec)
-                self._ui_set_status(self.t("queue_end_rec", rec.get("title", "?")[:35]))
-                self.play_track(len(self.current_results) - 1)
-                return
-        log_info("[PLAY] End of playlist")
-        self.stop()
+        # Конец очереди — та же логика, что и при естественном конце трека
+        self._advance_queue()
 
     def play_prev(self):
         if self.current_track_idx > 0:
@@ -1691,6 +1750,22 @@ class MusicPlayer:
                    insertbackground=COLORS["fg"], relief=tk.FLAT,
                    font=("Segoe UI", 9)).pack(side=tk.LEFT)
 
+        # ===== YouTube и 18+ =====
+        tk.Label(win, text=self.t("set_yt_header"), bg=COLORS["bg"], fg=COLORS["accent_yt"],
+                 font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
+        var_yt18 = tk.BooleanVar(value=self.yt18_enabled)
+        tk.Checkbutton(win, text=self.t("set_yt18"), variable=var_yt18, bg=COLORS["bg"], fg=COLORS["fg"],
+                       selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
+                       activeforeground=COLORS["fg"], highlightthickness=0,
+                       font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=2)
+        tk.Label(win, text=self.t("set_yt_cookies"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=(4, 1))
+        var_cookies = tk.StringVar(value=self.yt_cookies)
+        tk.Entry(win, textvariable=var_cookies, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+                 insertbackground=COLORS["fg"], font=("Segoe UI", 9), relief=tk.FLAT,
+                 highlightthickness=1, highlightcolor=COLORS["accent_yt"],
+                 highlightbackground=COLORS["border"]).pack(fill="x", padx=16, ipady=3)
+
         tk.Label(win, text=self.t("set_ui"), bg=COLORS["bg"], fg=COLORS["accent"],
                  font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
         var_icons = tk.BooleanVar(value=self.icon_mode == "emoji")
@@ -1716,12 +1791,20 @@ class MusicPlayer:
                 "fallback_enabled": self.fallback_enabled,
                 "fallback_limit": self.fallback_limit,
             }
+            # YouTube 18+ и cookies — применяются сразу к следующему треку
+            self.yt18_enabled = bool(var_yt18.get())
+            self.yt_cookies = var_cookies.get().strip()
+            self.config["youtube"] = {
+                "allow_explicit": self.yt18_enabled,
+                "cookies": self.yt_cookies,
+            }
             self.icon_mode = "emoji" if var_icons.get() else "plain"
             self.config.setdefault("ui", {})["icon_mode"] = self.icon_mode
             save_config(self.config)
             self._apply_icon_mode()
             log_info(f"[SETTINGS] loop={self.loop_enabled} rec={self.recommend_on_end} "
-                     f"fb={self.fallback_enabled} limit={self.fallback_limit} icons={self.icon_mode}")
+                     f"fb={self.fallback_enabled} limit={self.fallback_limit} icons={self.icon_mode} "
+                     f"yt18={self.yt18_enabled} cookies={'да' if self.yt_cookies else 'нет'}")
             win.destroy()
 
         tk.Button(btns, text=self.t("set_save"), command=_save,

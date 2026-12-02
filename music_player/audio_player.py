@@ -1,8 +1,8 @@
 """
-Аудио плеер — скачивание с маскировкой + JSON-редирект + автоочистка + 3-полосный EQ
-v1.3.8: поддержка M4A/WebM/OGG/FLAC (iTunes/Audius/YT кэш), ffmpeg-конвертация как
-fallback, отменяемая загрузка (для мгновенного переключения треков) и длина трека
-без загрузки файла в ОЗУ.
+Аудио плеер — скачивание с маскировкой + JSON-редирект + кэш + 3-полосный EQ
+v1.3.9: кэш больше не удаляется после каждого трека (повтор избранного/повтор трека
+мгновенный, без повторной скачки), guard от ложного on_track_end при гонке
+«конец трека + ручное переключение», LRU-подрезка кэша после скачивания.
 """
 import os
 import time
@@ -13,7 +13,7 @@ import subprocess
 import pygame
 from pygame import mixer
 from imageio_ffmpeg import get_ffmpeg_exe
-from utils import log_info, log_error
+from utils import log_info, log_error, cleanup_cache, CANCELLED
 
 MIN_SIZE = 1 * 1024 * 1024
 CHUNK_SIZE = 4 * 1024 * 1024
@@ -46,9 +46,6 @@ SOUNDCLOUD_HEADERS = {
     "Origin": "https://soundcloud.com",
     "Sec-Fetch-Site": "same-site",
 }
-
-CANCELLED = "cancelled"  # sentinel: загрузка отменена (пользователь выбрал другой трек)
-
 
 def sniff_audio_format(header):
     """Определяет аудиоформат по магическим байтам.
@@ -93,6 +90,10 @@ class AudioPlayer:
         self.eq_mid_gain = 0.0
         self.eq_treble_gain = 2.0
         self._ffmpeg = get_ffmpeg_exe()
+        # Поколение воспроизведения: растёт на каждый play_file/play_url.
+        # Старый поток прогресса не должен вызывать on_track_end, если уже
+        # начали играть другой трек (гонка «конец трека + ручной клик»).
+        self._gen = 0
 
         self.cache_dir = os.path.join(os.path.dirname(__file__), "cache", "audio")
         os.makedirs(self.cache_dir, exist_ok=True)
@@ -182,6 +183,10 @@ class AudioPlayer:
             return None
 
     def _cleanup_current_file(self):
+        """Останавливает текущий трек. ФАЙЛ НЕ УДАЛЯЕМ — он остаётся в кэше,
+        чтобы повторное включение (избранное, повтор трека, перемотка списка)
+        не качало заново. Размер кэша подрезает LRU (utils.cleanup_cache),
+        а полная очистка происходит при выходе (cleanup_all)."""
         try:
             self._stop_progress.set()
             mixer.music.stop()
@@ -191,15 +196,6 @@ class AudioPlayer:
             self.position = 0
         except:
             pass
-
-        if self._current_file and os.path.exists(self._current_file):
-            try:
-                size = os.path.getsize(self._current_file)
-                os.remove(self._current_file)
-                log_info(f"[CLEANUP] Удален старый файл: {os.path.basename(self._current_file)} ({size/1024/1024:.2f} MB)")
-                print(f"[AUDIO] Удален старый файл: {os.path.basename(self._current_file)} ({size/1024/1024:.2f} MB)")
-            except Exception as e:
-                log_error(f"[CLEANUP] Ошибка удаления: {e}")
         self._current_file = None
 
     def _load_and_play(self, file_path):
@@ -255,6 +251,7 @@ class AudioPlayer:
     def play_file(self, file_path, track_info=None):
         """Локальный файл (YouTube кэш). Возвращает True/False."""
         try:
+            self._gen += 1  # инвалидируем колбэки от предыдущего трека
             self._cleanup_current_file()
             if not file_path or not os.path.exists(file_path):
                 log_error("[ERROR] Локальный файл не найден")
@@ -302,6 +299,7 @@ class AudioPlayer:
         это позволяет мгновенно переключиться на другой трек, не дожидаясь конца."""
         file_path = None
         try:
+            self._gen += 1  # инвалидируем колбэки от предыдущего трека
             self._cleanup_current_file()
             if not url:
                 log_error("Пустой URL")
@@ -452,11 +450,17 @@ class AudioPlayer:
                     return False
                 print(f"[AUDIO] ✅ Аудио ({fmt}): {actual_size/1024/1024:.2f} MB")
                 print(f"[AUDIO] === СКАЧИВАНИЕ ЗАВЕРШЕНО ===\n")
+                # Файл остаётся в кэше — подрезаем кэш по LRU (лимит MAX_CACHE_MB)
+                try:
+                    cleanup_cache()
+                except Exception:
+                    pass
 
+            # EQ-версию кладём рядом, но исходник НЕ удаляем:
+            # смена пресета EQ не должна заставлять перекачивать трек из сети.
             if self.eq_enabled:
                 eq_file = self.apply_eq(file_path)
                 if eq_file and eq_file != file_path:
-                    self._safe_remove(file_path)
                     file_path = eq_file
                     self._current_file = file_path
 
@@ -492,10 +496,10 @@ class AudioPlayer:
 
     def _start_progress(self):
         self._stop_progress.clear()
-        self._progress_thread = threading.Thread(target=self._track_progress, daemon=True)
+        self._progress_thread = threading.Thread(target=self._track_progress, args=(self._gen,), daemon=True)
         self._progress_thread.start()
 
-    def _track_progress(self):
+    def _track_progress(self, gen):
         self._was_busy = False
         ended_naturally = False
         while not self._stop_progress.is_set():
@@ -515,8 +519,10 @@ class AudioPlayer:
                         break
             time.sleep(0.5)
 
-        # Уведомляем GUI о завершении трека (автопереход к следующему)
-        if ended_naturally and callable(getattr(self, "on_track_end", None)):
+        # Уведомляем GUI о завершении трека (автопереход к следующему).
+        # gen-проверка: если после естественного конца уже начали другой трек
+        # (гонка «конец + ручной клик»), старый колбэк должен молчать.
+        if ended_naturally and gen == self._gen and callable(getattr(self, "on_track_end", None)):
             try:
                 self.on_track_end()
             except Exception as e:

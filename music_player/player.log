@@ -1,0 +1,134 @@
+2026-12-02 17:48:00,291 [INFO] AudioPlayer инициализирован
+2026-12-02 17:48:00,293 [ERROR] [PLAY] pygame не смог загрузить sine.m4a: Failed loading libmodplug.so.1: libmodplug.so.1: cannot open shared object file: No such file or directory
+2026-12-02 17:48:00,293 [INFO] [CONVERT] sine.m4a -> MP3
+2026-12-02 17:48:00,314 [INFO] [CONVERT] Готово: sine_c.mp3
+2026-12-02 17:48:00,318 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 17:48:00,321 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 17:48:00,925 [INFO] [DOWNLOAD] Отменено (выбран другой трек)
+2026-12-02 17:48:00,926 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 17:48:00,975 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 17:48:01,580 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 17:48:01,580 [INFO] [PLAY] Загружаем: /tmp/tmpu311om30/soundcloud_cancel_test.mp3
+2026-12-02 17:48:01,581 [INFO] [PLAY] ▶  - t
+2026-12-02 17:48:01,629 [INFO] [DOWNLOAD] Unknown | Source: deezer
+2026-12-02 17:48:01,630 [INFO] [DOWNLOAD] HTTP 200, Type=text/html, Length=20
+2026-12-02 17:48:01,631 [ERROR] [ERROR] Сервер вернул text/html вместо аудио!
+2026-12-02 17:48:02,132 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 17:48:02,133 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 17:48:02,742 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 17:48:02,742 [INFO] [PLAY] Загружаем: /tmp/tmpu311om30/soundcloud_cache_keep.mp3
+2026-12-02 17:48:02,744 [INFO] [PLAY] ▶  - t
+2026-12-02 17:48:02,744 [INFO] [DOWNLOAD] t2 | Source: soundcloud
+2026-12-02 17:48:02,787 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 17:48:03,394 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 17:48:03,394 [INFO] [PLAY] Загружаем: /tmp/tmpu311om30/soundcloud_cache_keep2.mp3
+2026-12-02 17:48:03,396 [INFO] [PLAY] ▶  - t2
+2026-12-02 17:48:03,896 [INFO] [PLAY] Трек завершен
+2026-12-02 17:48:13,641 [ERROR] YT: cookies 'not-a-browser' не распознаны (браузер ['brave', 'chrome', 'chromium', 'edge', 'firefox', 'opera', 'safari', 'vivaldi', 'whale'] или путь к файлу)
+2026-12-02 17:48:13,641 [INFO] Избранное: новый пустой список
+2026-12-02 17:48:13,641 [INFO] Избранное сохранено: 1 треков
+2026-12-02 17:48:13,642 [INFO] Избранное сохранено: 2 треков
+2026-12-02 17:48:13,642 [INFO] Избранное сохранено: 1 треков
+2026-12-02 17:48:13,642 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 17:48:14,536 [INFO] [INFO] Launch v1.3.9-playback | Lang:ru
+2026-12-02 17:48:14,536 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 17:48:14,541 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 17:48:14,703 [INFO] [DEEZER] ▶ Artist 1 - Track 1
+2026-12-02 17:48:14,870 [INFO] [FALLBACK] depth=0 reason=test reason
+2026-12-02 17:48:14,891 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 17:48:15,038 [INFO] [FALLBACK] depth=0 reason=r
+2026-12-02 17:48:15,079 [INFO] [DEEZER] ▶ Artist 3 - Track 3
+2026-12-02 17:48:15,206 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 17:48:15,374 [INFO] [AUDIUS] ▶ Artist 100 - Track 100
+2026-12-02 17:48:15,985 [INFO] [PLAY] End of playlist
+2026-12-02 17:48:16,147 [INFO] [FALLBACK] depth=0 reason=boom
+2026-12-02 17:48:16,309 [INFO] [FALLBACK] depth=2 reason=deep
+2026-12-02 17:48:16,472 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 17:48:16,639 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 17:48:16,806 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 17:48:16,972 [INFO] [FALLBACK] depth=0 reason=broken fav
+2026-12-02 17:48:16,994 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 17:48:17,140 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 17:48:17,470 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 17:48:17,638 [INFO] Results: 6 from Deezer
+2026-12-02 17:48:17,638 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 17:48:17,872 [INFO] [FALLBACK] depth=0 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 17:48:17,873 [INFO] [FALLBACK] depth=1 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 17:48:18,481 [INFO] Results: 2 from YouTube
+2026-12-02 17:48:18,481 [INFO] [FALLBACK] depth=0 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 17:48:18,482 [INFO] [FALLBACK] depth=1 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 17:48:19,291 [INFO] Results: 1 from YouTube
+2026-12-02 17:48:19,292 [INFO] [FALLBACK] depth=0 reason=18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.
+2026-12-02 17:48:49,683 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен.
+2026-12-02 17:48:49,684 [ERROR] Audius: ни один endpoint не ответил, используем fallback
+2026-12-02 17:48:49,687 [INFO] AudioPlayer инициализирован
+2026-12-02 17:48:49,687 [INFO] Избранное: новый пустой список
+2026-12-02 17:48:50,419 [INFO] [INFO] Launch v1.3.9-playback | Lang:ru
+2026-12-02 17:48:50,419 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 17:49:02,475 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен.
+2026-12-02 17:49:02,475 [ERROR] Audius: ни один endpoint не ответил, используем fallback
+2026-12-02 17:49:02,479 [INFO] AudioPlayer инициализирован
+2026-12-02 17:49:02,479 [INFO] Избранное: новый пустой список
+2026-12-02 17:49:03,248 [INFO] [INFO] Launch v1.3.9-playback | Lang:ru
+2026-12-02 17:49:03,248 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 17:49:56,305 [INFO] AudioPlayer инициализирован
+2026-12-02 17:49:56,306 [ERROR] [PLAY] pygame не смог загрузить sine.m4a: Failed loading libmodplug.so.1: libmodplug.so.1: cannot open shared object file: No such file or directory
+2026-12-02 17:49:56,307 [INFO] [CONVERT] sine.m4a -> MP3
+2026-12-02 17:49:56,328 [INFO] [CONVERT] Готово: sine_c.mp3
+2026-12-02 17:49:56,331 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 17:49:56,334 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 17:49:56,938 [INFO] [DOWNLOAD] Отменено (выбран другой трек)
+2026-12-02 17:49:56,939 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 17:49:56,988 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 17:49:57,593 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 17:49:57,593 [INFO] [PLAY] Загружаем: /tmp/tmpp8k9ugzt/soundcloud_cancel_test.mp3
+2026-12-02 17:49:57,595 [INFO] [PLAY] ▶  - t
+2026-12-02 17:49:57,641 [INFO] [DOWNLOAD] Unknown | Source: deezer
+2026-12-02 17:49:57,643 [INFO] [DOWNLOAD] HTTP 200, Type=text/html, Length=20
+2026-12-02 17:49:57,643 [ERROR] [ERROR] Сервер вернул text/html вместо аудио!
+2026-12-02 17:49:58,144 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 17:49:58,146 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 17:49:58,755 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 17:49:58,755 [INFO] [PLAY] Загружаем: /tmp/tmpp8k9ugzt/soundcloud_cache_keep.mp3
+2026-12-02 17:49:58,756 [INFO] [PLAY] ▶  - t
+2026-12-02 17:49:58,757 [INFO] [DOWNLOAD] t2 | Source: soundcloud
+2026-12-02 17:49:58,799 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 17:49:59,408 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 17:49:59,408 [INFO] [PLAY] Загружаем: /tmp/tmpp8k9ugzt/soundcloud_cache_keep2.mp3
+2026-12-02 17:49:59,411 [INFO] [PLAY] ▶  - t2
+2026-12-02 17:49:59,911 [INFO] [PLAY] Трек завершен
+2026-12-02 17:50:09,654 [ERROR] YT: cookies 'not-a-browser' не распознаны (браузер ['brave', 'chrome', 'chromium', 'edge', 'firefox', 'opera', 'safari', 'vivaldi', 'whale'] или путь к файлу)
+2026-12-02 17:50:09,654 [INFO] Избранное: новый пустой список
+2026-12-02 17:50:09,655 [INFO] Избранное сохранено: 1 треков
+2026-12-02 17:50:09,655 [INFO] Избранное сохранено: 2 треков
+2026-12-02 17:50:09,655 [INFO] Избранное сохранено: 1 треков
+2026-12-02 17:50:09,656 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 17:50:10,530 [INFO] [INFO] Launch v1.3.9-playback | Lang:ru
+2026-12-02 17:50:10,530 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 17:50:10,532 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 17:50:10,693 [INFO] [DEEZER] ▶ Artist 1 - Track 1
+2026-12-02 17:50:10,859 [INFO] [FALLBACK] depth=0 reason=test reason
+2026-12-02 17:50:10,880 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 17:50:11,025 [INFO] [FALLBACK] depth=0 reason=r
+2026-12-02 17:50:11,066 [INFO] [DEEZER] ▶ Artist 3 - Track 3
+2026-12-02 17:50:11,192 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 17:50:11,359 [INFO] [AUDIUS] ▶ Artist 100 - Track 100
+2026-12-02 17:50:11,970 [INFO] [PLAY] End of playlist
+2026-12-02 17:50:12,132 [INFO] [FALLBACK] depth=0 reason=boom
+2026-12-02 17:50:12,294 [INFO] [FALLBACK] depth=2 reason=deep
+2026-12-02 17:50:12,457 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 17:50:12,624 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 17:50:12,792 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 17:50:12,959 [INFO] [FALLBACK] depth=0 reason=broken fav
+2026-12-02 17:50:12,980 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 17:50:13,127 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 17:50:13,458 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 17:50:13,626 [INFO] Results: 6 from Deezer
+2026-12-02 17:50:13,627 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 17:50:13,860 [INFO] [FALLBACK] depth=0 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 17:50:13,861 [INFO] [FALLBACK] depth=1 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 17:50:14,468 [INFO] Results: 2 from YouTube
+2026-12-02 17:50:14,468 [INFO] [FALLBACK] depth=0 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 17:50:14,469 [INFO] [FALLBACK] depth=1 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 17:50:15,277 [INFO] Results: 1 from YouTube
+2026-12-02 17:50:15,278 [INFO] [FALLBACK] depth=0 reason=18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.

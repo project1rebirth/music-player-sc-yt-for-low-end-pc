@@ -17,6 +17,10 @@ LOG_FILE = APP_DIR / "player.log"
 
 MAX_CACHE_MB = 500
 
+# Sentinel: загрузка отменена (пользователь выбрал другой трек).
+# Живёт здесь, чтобы audio_player и youtube_api использовали один и тот же.
+CANCELLED = "cancelled"
+
 for d in [CACHE_DIR, COVERS_CACHE, AUDIO_CACHE]:
     d.mkdir(parents=True, exist_ok=True)
 
@@ -56,6 +60,10 @@ def load_config():
             "recommend_on_end": True, # рекомендации, когда список закончился
             "fallback_enabled": True, # автопереход при ошибке трека
             "fallback_limit": 6       # макс. попыток подряд
+        },
+        "youtube": {
+            "allow_explicit": False,  # разрешить треки 18+ (обход age-gate)
+            "cookies": ""             # браузер (chrome/firefox/edge) или путь к cookies.txt
         },
         "ui": {
             "icon_mode": "emoji"      # emoji | plain

@@ -1,0 +1,1796 @@
+     1→"""
+     2→Music Player v1.3.8-queue (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+     3→SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
+     4→"""
+     5→import os
+     6→import sys
+     7→import queue
+     8→import urllib.request
+     9→import threading
+    10→import tkinter as tk
+    11→from tkinter import ttk, messagebox
+    12→from PIL import Image, ImageTk
+    13→
+    14→sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    15→
+    16→from utils import log_info, log_error, load_config, save_config, get_cache_size_mb
+    17→from soundcloud_api import SoundCloudAPI
+    18→from bandcamp_api import BandcampAPI
+    19→from youtube_api import YouTubeAPI
+    20→from deezer_api import DeezerAPI
+    21→from itunes_api import iTunesAPI
+    22→from audius_api import AudiusAPI
+    23→from audio_player import AudioPlayer, CANCELLED
+    24→from metadata_api import MetadataFetcher
+    25→from favorites_manager import FavoritesManager
+    26→from icons import load_font, build_icons
+    27→
+    28→VERSION = "1.3.8-queue"
+    29→
+    30→# Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
+    31→# Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
+    32→MAX_FALLBACK_DEPTH = 6
+    33→
+    34→COLORS = {
+    35→    "bg": "#0f0f0f", "bg_secondary": "#1a1a1a", "bg_tertiary": "#272727",
+    36→    "fg": "#f1f1f1", "fg_secondary": "#aaaaaa",
+    37→    "accent": "#ff5500", "accent_bc": "#1da0c3", "accent_yt": "#ff0000",
+    38→    "accent_dz": "#c2f950", "accent_it": "#fa57c1", "accent_au": "#7b61ff",
+    39→    "border": "#3f3f3f", "hover": "#3d3d3d", "selection": "#4d4d4d",
+    40→    "btn_bg": "#1a1a1a", "btn_hover": "#2a2a2a", "btn_active": "#3a3a3a",
+    41→    "progress_bg": "#272727", "progress_fill": "#ff5500",
+    42→}
+    43→
+    44→# Активный набор иконок (emoji | plain). Обновляется через build_icons() из настроек.
+    45→FA = build_icons("emoji")
+    46→
+    47→I18N = {
+    48→    "ru": {
+    49→        "search_tab": "Поиск", "fav_tab": "Избранное",
+    50→        "search_placeholder": "Поиск...", "limit": "Лимит:", "meta": "Мета:",
+    51→        "meta_auto": "Авто", "meta_off": "Выкл",
+    52→        "col_num": "#", "col_artist": "ИСПОЛНИТЕЛЬ", "col_title": "ТРЕК",
+    53→        "col_dur": "⏱", "col_src": "📡", "col_fav": "♥",
+    54→        "nothing_playing": "Ничего не воспроизводится", "dash": "—",
+    55→        "ready": "Готов", "stopped": "Остановлено", "paused": "Пауза",
+    56→        "seek_fwd": "+10 сек", "seek_bwd": "-10 сек",
+    57→        "fav_play_all": "Воспроизвести всё", "fav_del_sel": "Удалить выбранное",
+    58→        "fav_clear": "Очистить список", "fav_count": "Всего: {}",
+    59→        "fav_empty": "Избранное пусто", "fav_added": "Добавлено: {}",
+    60→        "fav_removed": "Удалено: {}", "fav_already": "Уже в избранном: {}",
+    61→        "fav_cleared": "Избранное очищено",
+    62→        "confirm_clear": "Очистить весь список избранного?",
+    63→        "confirm_title": "Подтверждение",
+    64→        "searching": "Поиск {}: {} (limit={})...",
+    65→        "results": "{}: {} треков | ♥:{} | Кэш: {} MB",
+    66→        "error_search": "Ошибка поиска {}",
+    67→        "error_source": "Неизвестный источник: {}",
+    68→        "error_play": "Не удалось воспроизвести трек.\nФайл битый или заблокирован.",
+    69→        "error_download": "[{}] Ошибка: не удалось скачать",
+    70→        "error_link": "[{}] Ошибка: ссылка недоступна",
+    71→        "error_playback": "[{}] Ошибка воспроизведения",
+    72→        "age_restricted": "[Предупреждение] Трек 18+, выберите другой.",
+    73→        "age_title": "18+", "age_msg": "Этот трек требует авторизации 18+ на YouTube.",
+    74→        "downloading": "[{}] Скачано: {:.1f} MB...",
+    75→        "genre": "Жанр: {}", "album": "Альбом: {}", "year": "Год: {}",
+    76→        "status_ok": "OK", "status_no": "НЕТ",
+    77→        "lang_ru": "Русский", "lang_en": "English",
+    78→        "tray_show": "Показать", "tray_exit": "Выход",
+    79→        "context_add": "Добавить в избранное",
+    80→        "context_remove": "Удалить из избранного",
+    81→        "context_play": "Воспроизвести",
+    82→        "tooltip_play_all": "Воспроизвести всё избранное",
+    83→        "tooltip_del": "Удалить выбранный трек",
+    84→        "tooltip_clear": "Очистить избранное",
+    85→        "fallback_next": "⤼ Следующий трек: {}",
+    86→        "fallback_rec": "⤼ Рекомендация: {}",
+    87→        "fallback_wrap": "⤼ Избранное с начала: {}",
+    88→        "fallback_limit": "[FALLBACK] Лимит попыток исчерпан",
+    89→        "queue_end_rec": "⤼ Очередь закончилась — рекомендация: {}",
+    90→        "loop_start": "⟲ Список по кругу — с начала",
+    91→        "no_results": "Ничего не найдено: {}",
+    92→        "settings_title": "Настройки",
+    93→        "settings_queue": "Очередь и воспроизведение",
+    94→        "set_loop": "Зацикливать список по кругу",
+    95→        "set_rec": "Продолжать рекомендациями после конца списка",
+    96→        "set_fb": "Автопереход на следующий трек при ошибке (fallback)",
+    97→        "set_fb_limit": "Лимит fallback-попыток подряд:",
+    98→        "set_ui": "Интерфейс",
+    99→        "set_icons": "Эмодзи-иконки (выкл. — простые символы)",
+   100→        "set_save": "Сохранить",
+   101→        "set_cancel": "Отмена",
+   102→        "tooltip_settings": "Настройки плеера",
+   103→    },
+   104→    "en": {
+   105→        "search_tab": "Search", "fav_tab": "Favorites",
+   106→        "search_placeholder": "Search...", "limit": "Limit:", "meta": "Meta:",
+   107→        "meta_auto": "Auto", "meta_off": "Off",
+   108→        "col_num": "#", "col_artist": "ARTIST", "col_title": "TRACK",
+   109→        "col_dur": "⏱", "col_src": "📡", "col_fav": "♥",
+   110→        "nothing_playing": "Nothing playing", "dash": "—",
+   111→        "ready": "Ready", "stopped": "Stopped", "paused": "Paused",
+   112→        "seek_fwd": "+10 sec", "seek_bwd": "-10 sec",
+   113→        "fav_play_all": "Play all", "fav_del_sel": "Remove selected",
+   114→        "fav_clear": "Clear list", "fav_count": "Total: {}",
+   115→        "fav_empty": "Favorites is empty", "fav_added": "Added: {}",
+   116→        "fav_removed": "Removed: {}", "fav_already": "Already in favorites: {}",
+   117→        "fav_cleared": "Favorites cleared",
+   118→        "confirm_clear": "Clear all favorites?",
+   119→        "confirm_title": "Confirm",
+   120→        "searching": "Searching {}: {} (limit={})...",
+   121→        "results": "{}: {} tracks | ♥:{} | Cache: {} MB",
+   122→        "error_search": "Search error {}",
+   123→        "error_source": "Unknown source: {}",
+   124→        "error_play": "Failed to play track.\nFile is corrupted or blocked.",
+   125→        "error_download": "[{}] Error: download failed",
+   126→        "error_link": "[{}] Error: link unavailable",
+   127→        "error_playback": "[{}] Playback error",
+   128→        "age_restricted": "[Warning] Track is 18+, choose another.",
+   129→        "age_title": "18+", "age_msg": "This track requires 18+ authorization on YouTube.",
+   130→        "downloading": "[{}] Downloaded: {:.1f} MB...",
+   131→        "genre": "Genre: {}", "album": "Album: {}", "year": "Year: {}",
+   132→        "status_ok": "OK", "status_no": "NO",
+   133→        "lang_ru": "Russian", "lang_en": "English",
+   134→        "tray_show": "Show", "tray_exit": "Exit",
+   135→        "context_add": "Add to favorites",
+   136→        "context_remove": "Remove from favorites",
+   137→        "context_play": "Play",
+   138→        "tooltip_play_all": "Play all favorites",
+   139→        "tooltip_del": "Remove selected track",
+   140→        "tooltip_clear": "Clear favorites",
+   141→        "fallback_next": "⤼ Next track: {}",
+   142→        "fallback_rec": "⤼ Recommended: {}",
+   143→        "fallback_wrap": "⤼ Favorites from start: {}",
+   144→        "fallback_limit": "[FALLBACK] Attempt limit reached",
+   145→        "queue_end_rec": "⤼ Queue ended — recommendation: {}",
+   146→        "loop_start": "⟲ Looping list from the start",
+   147→        "no_results": "Nothing found: {}",
+   148→        "settings_title": "Settings",
+   149→        "settings_queue": "Queue & playback",
+   150→        "set_loop": "Loop the list",
+   151→        "set_rec": "Continue with recommendations after the list ends",
+   152→        "set_fb": "Auto-skip to next track on error (fallback)",
+   153→        "set_fb_limit": "Fallback attempts in a row:",
+   154→        "set_ui": "Interface",
+   155→        "set_icons": "Emoji icons (off — plain symbols)",
+   156→        "set_save": "Save",
+   157→        "set_cancel": "Cancel",
+   158→        "tooltip_settings": "Player settings",
+   159→    }
+   160→}
+   161→
+   162→
+   163→class ClickableProgressbar(tk.Canvas):
+   164→    """Кликабельный прогресс-бар."""
+   165→    def __init__(self, parent, height=8, bg_color=None, fill_color=None, command=None, **kwargs):
+   166→        self._bg_color = bg_color or COLORS["progress_bg"]
+   167→        self._fill_color = fill_color or COLORS["accent"]
+   168→        self._command = command
+   169→        self._value = 0.0
+   170→        self._width = kwargs.pop("width", 200)
+   171→        super().__init__(parent, height=height, bg=self._bg_color,
+   172→                         highlightthickness=0, bd=0, **kwargs)
+   173→        self.bind("<Configure>", self._on_resize)
+   174→        self.bind("<Button-1>", self._on_click)
+   175→        self._draw()
+   176→
+   177→    def _on_resize(self, event):
+   178→        self._width = event.width
+   179→        self._draw()
+   180→
+   181→    def _draw(self):
+   182→        self.delete("all")
+   183→        w = self._width
+   184→        h = int(self["height"])
+   185→        self.create_rectangle(0, 0, w, h, fill=self._bg_color, outline="")
+   186→        fill_w = max(0, int(w * self._value))
+   187→        if fill_w > 0:
+   188→            self.create_rectangle(0, 0, fill_w, h, fill=self._fill_color, outline="")
+   189→
+   190→    def _on_click(self, event):
+   191→        if self._width <= 0:
+   192→            return
+   193→        ratio = max(0.0, min(1.0, event.x / self._width))
+   194→        if self._command:
+   195→            self._command(ratio)
+   196→
+   197→    def set_value(self, value):
+   198→        self._value = max(0.0, min(1.0, value))
+   199→        self._draw()
+   200→
+   201→
+   202→class MusicPlayer:
+   203→    def __init__(self, root):
+   204→        self.root = root
+   205→        self.root.title(f"Music Player v{VERSION}")
+   206→        self.root.geometry("960x780")
+   207→        self.root.configure(bg=COLORS["bg"])
+   208→        self.root.minsize(820, 620)
+   209→        try:
+   210→            self.root.iconbitmap(default="")
+   211→        except:
+   212→            pass
+   213→
+   214→        self.config = load_config()
+   215→        self.lang = self.config.get("lang", "ru")
+   216→        if self.lang not in I18N:
+   217→            self.lang = "ru"
+   218→
+   219→        # Настройки очереди/fallback (шестерёнка ⚙ -> config.json -> queue)
+   220→        qcfg = self.config.get("queue", {})
+   221→        self.loop_enabled = bool(qcfg.get("loop", True))
+   222→        self.recommend_on_end = bool(qcfg.get("recommend_on_end", True))
+   223→        self.fallback_enabled = bool(qcfg.get("fallback_enabled", True))
+   224→        try:
+   225→            self.fallback_limit = max(1, min(10, int(qcfg.get("fallback_limit", MAX_FALLBACK_DEPTH))))
+   226→        except Exception:
+   227→            self.fallback_limit = MAX_FALLBACK_DEPTH
+   228→
+   229→        # Набор иконок: emoji или plain (меняется в настройках)
+   230→        self.icon_mode = self.config.get("ui", {}).get("icon_mode", "emoji")
+   231→        if self.icon_mode not in ("emoji", "plain"):
+   232→            self.icon_mode = "emoji"
+   233→        FA.update(build_icons(self.icon_mode))
+   234→        emoji_font = self.icon_mode == "emoji"
+   235→
+   236→        self.fa_font = load_font(self.root, size=14, emoji=emoji_font)
+   237→        self.fa_font_big = load_font(self.root, size=18, emoji=emoji_font)
+   238→        self.fa_font_small = load_font(self.root, size=11, emoji=emoji_font)
+   239→
+   240→        self.sc_api = SoundCloudAPI()
+   241→        self.bc_api = BandcampAPI()
+   242→        self.yt_api = YouTubeAPI()
+   243→        self.dz_api = DeezerAPI()
+   244→        self.it_api = iTunesAPI()
+   245→        self.au_api = AudiusAPI()
+   246→        self.player = AudioPlayer()
+   247→        self.meta_fetcher = MetadataFetcher()
+   248→        self.fav_mgr = FavoritesManager()
+   249→
+   250→        self.current_results = []
+   251→        self.current_track_idx = -1
+   252→        self.cover_photo = None
+   253→        self._update_job = None
+   254→        self._search_after_id = None
+   255→        self.tray_icon = None
+   256→        self._fav_results = []
+   257→        self.playlist_context = "search"  # "search" | "favorites"
+   258→        # Потокобезопасная очередь вызовов UI (worker-потоки не трогают Tk напрямую)
+   259→        self._ui_queue = queue.Queue()
+   260→        # Очередь: поколение запуска (мгновенная отмена устаревших загрузок) и
+   261→        # ключи битых треков в текущей цепочке fallback
+   262→        self._play_seq = 0
+   263→        self._failed_keys = set()
+   264→        self._last_placeholder = self.t("search_placeholder")
+   265→        # Зеркало выбора мета-источника (чтобы worker-потоки не читали Tk-переменные)
+   266→        self._meta_source_key = self.config.get("metadata", {}).get("source", "auto")
+   267→        # Тултип: одно окно на все виджеты
+   268→        self._tooltip_win = None
+   269→        self._tooltip_after = None
+   270→        self._vol_save_id = None
+   271→
+   272→        self._init_tray()
+   273→        self._init_hotkeys()
+   274→        self._setup_styles()
+   275→        self._build_ui()
+   276→        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+   277→        self._pump_ui_queue()
+   278→        self._schedule_ui_update()
+   279→
+   280→        self.player.on_track_end = self._on_track_end
+   281→
+   282→        sc_ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
+   283→        log_info(f"[INFO] Launch v{VERSION} | Lang:{self.lang}")
+   284→        log_info(f"[INFO] SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:{len(self.fav_mgr.get_all())}")
+   285→        self._ui_set_status(
+   286→            f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | Cache:{get_cache_size_mb()}MB"
+   287→        )
+   288→
+   289→    def t(self, key, *args):
+   290→        s = I18N.get(self.lang, I18N["ru"]).get(key, key)
+   291→        if args:
+   292→            return s.format(*args)
+   293→        return s
+   294→
+   295→    def _ui(self, func):
+   296→        """Выполняет функцию в главном потоке GUI (thread-safe через очередь).
+   297→        Вызовы Tk/Tkinter из worker-потоков на некоторых сборках Tcl зависают или
+   298→        падают — поэтому всё идёт через очередь, которую разгребает главный поток."""
+   299→        self._ui_queue.put(func)
+   300→
+   301→    def _pump_ui_queue(self):
+   302→        """Разгребает очередь UI-задач (вызывается в главном потоке каждые 50 мс)."""
+   303→        try:
+   304→            while True:
+   305→                func = self._ui_queue.get_nowait()
+   306→                try:
+   307→                    func()
+   308→                except Exception as e:
+   309→                    log_error("UI queue task", e)
+   310→        except queue.Empty:
+   311→            pass
+   312→        try:
+   313→            self.root.after(50, self._pump_ui_queue)
+   314→        except Exception:
+   315→            pass  # окно уже уничтожено
+   316→
+   317→    def _ui_set_status(self, text):
+   318→        self._ui(lambda: self.status_label.configure(text=text))
+   319→
+   320→    def _ui_show_error(self, title, msg):
+   321→        self._ui(lambda: messagebox.showerror(title, msg))
+   322→
+   323→    def _ui_show_warning(self, title, msg):
+   324→        self._ui(lambda: messagebox.showwarning(title, msg))
+   325→
+   326→    def _setup_styles(self):
+   327→        style = ttk.Style()
+   328→        style.theme_use("clam")
+   329→        style.configure(".", background=COLORS["bg_secondary"], foreground=COLORS["fg"],
+   330→                       fieldbackground=COLORS["bg_tertiary"], bordercolor=COLORS["border"])
+   331→        style.configure("Custom.Treeview", background=COLORS["bg_secondary"], foreground=COLORS["fg"],
+   332→                       fieldbackground=COLORS["bg_secondary"], rowheight=34, borderwidth=0)
+   333→        style.configure("Custom.Treeview.Heading", background=COLORS["bg_tertiary"], foreground=COLORS["fg"],
+   334→                       font=("Segoe UI", 9, "bold"), borderwidth=0)
+   335→        style.map("Custom.Treeview", background=[("selected", COLORS["selection"])],
+   336→                  foreground=[("selected", COLORS["fg"])])
+   337→        style.configure("Custom.Vertical.TScrollbar", background=COLORS["bg_tertiary"],
+   338→                       troughcolor=COLORS["bg_secondary"], borderwidth=0, arrowsize=12)
+   339→        style.configure("Custom.TCombobox", fieldbackground=COLORS["bg_tertiary"],
+   340→                       background=COLORS["bg_tertiary"], foreground=COLORS["fg"], arrowcolor=COLORS["fg"])
+   341→        style.map("Custom.TCombobox", fieldbackground=[("readonly", COLORS["bg_tertiary"])],
+   342→                  selectbackground=[("readonly", COLORS["selection"])])
+   343→        style.configure("Custom.TNotebook", background=COLORS["bg"], tabmargins=[2, 5, 2, 0])
+   344→        style.configure("Custom.TNotebook.Tab", background=COLORS["bg_tertiary"], foreground=COLORS["fg"],
+   345→                        font=("Segoe UI", 10), padding=[10, 4])
+   346→        style.map("Custom.TNotebook.Tab", background=[("selected", COLORS["accent"])],
+   347→                  foreground=[("selected", "#ffffff")], expand=[("selected", [1, 1, 1, 0])])
+   348→
+   349→    def _build_ui(self):
+   350→        lang_bar = tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=4)
+   351→        lang_bar.pack(fill=tk.X)
+   352→
+   353→        self.settings_btn = self._make_fa_btn(lang_bar, FA["settings"], self._open_settings,
+   354→                                              font=self.fa_font_small, padx=6)
+   355→        self.settings_btn.pack(side=tk.LEFT)
+   356→        self._add_tooltip(self.settings_btn, "tooltip_settings")
+   357→
+   358→        self.lang_ru_btn = tk.Button(lang_bar, text=FA["flag_ru"], bg=COLORS["bg_tertiary"],
+   359→                                     fg=COLORS["fg"], relief=tk.FLAT, font=("Segoe UI", 14),
+   360→                                     cursor="hand2", width=3, command=lambda: self._set_lang("ru"))
+   361→        self.lang_ru_btn.pack(side=tk.RIGHT, padx=(4, 0))
+   362→        self.lang_ru_btn.bind("<Enter>", lambda e: self.lang_ru_btn.configure(bg=COLORS["hover"]))
+   363→        self.lang_ru_btn.bind("<Leave>", lambda e: self.lang_ru_btn.configure(bg=COLORS["bg_tertiary"]))
+   364→
+   365→        self.lang_en_btn = tk.Button(lang_bar, text=FA["flag_us"], bg=COLORS["bg_tertiary"],
+   366→                                     fg=COLORS["fg"], relief=tk.FLAT, font=("Segoe UI", 14),
+   367→                                     cursor="hand2", width=3, command=lambda: self._set_lang("en"))
+   368→        self.lang_en_btn.pack(side=tk.RIGHT, padx=(0, 4))
+   369→        self.lang_en_btn.bind("<Enter>", lambda e: self.lang_en_btn.configure(bg=COLORS["hover"]))
+   370→        self.lang_en_btn.bind("<Leave>", lambda e: self.lang_en_btn.configure(bg=COLORS["bg_tertiary"]))
+   371→
+   372→        self._update_lang_buttons()
+   373→
+   374→        self.notebook = ttk.Notebook(self.root, style="Custom.TNotebook")
+   375→        self.notebook.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
+   376→
+   377→        # ===== SEARCH TAB =====
+   378→        search_tab = tk.Frame(self.notebook, bg=COLORS["bg"])
+   379→        self.notebook.add(search_tab, text=self.t("search_tab"))
+   380→
+   381→        top = tk.Frame(search_tab, bg=COLORS["bg"], padx=12, pady=10)
+   382→        top.pack(fill=tk.X)
+   383→
+   384→        self.source_var = tk.StringVar(value="SoundCloud")
+   385→        self.source_combo = ttk.Combobox(top, textvariable=self.source_var,
+   386→                                         values=["SoundCloud", "Bandcamp", "YouTube", "Deezer", "iTunes", "Audius"],
+   387→                                         width=12, state="readonly", font=("Segoe UI", 10), style="Custom.TCombobox")
+   388→        self.source_combo.pack(side=tk.LEFT, padx=(0, 6))
+   389→        self.source_combo.bind("<<ComboboxSelected>>", self._on_source_change)
+   390→
+   391→        self.limit_label = tk.Label(top, text=self.t("limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   392→                                    font=("Segoe UI", 9))
+   393→        self.limit_label.pack(side=tk.LEFT, padx=(4, 2))
+   394→        self.limit_var = tk.StringVar(value="15")
+   395→        self.limit_entry = tk.Entry(top, textvariable=self.limit_var, bg=COLORS["bg_tertiary"],
+   396→                                    fg=COLORS["fg"], insertbackground=COLORS["fg"], font=("Segoe UI", 10),
+   397→                                    relief=tk.FLAT, highlightthickness=1, highlightcolor=COLORS["accent"],
+   398→                                    highlightbackground=COLORS["border"], width=5, justify=tk.CENTER)
+   399→        self.limit_entry.pack(side=tk.LEFT, padx=(0, 8), ipady=3)
+   400→        self.limit_entry.bind("<Return>", lambda e: self.do_search())
+   401→
+   402→        self.meta_label = tk.Label(top, text=self.t("meta"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   403→                                   font=("Segoe UI", 9))
+   404→        self.meta_label.pack(side=tk.LEFT, padx=(8, 2))
+   405→        self.meta_source_var = tk.StringVar(value=self.t("meta_auto"))
+   406→        meta_values = [self.t("meta_auto"), "Deezer", "iTunes", "MusicBrainz", self.t("meta_off")]
+   407→        self.meta_combo = ttk.Combobox(top, textvariable=self.meta_source_var,
+   408→                                        values=meta_values, width=12,
+   409→                                        state="readonly", font=("Segoe UI", 9), style="Custom.TCombobox")
+   410→        self.meta_combo.pack(side=tk.LEFT, padx=(0, 8))
+   411→        self.meta_combo.bind("<<ComboboxSelected>>", self._on_meta_source_change)
+   412→        saved_meta = self.config.get("metadata", {}).get("source", "auto")
+   413→        meta_map = {"auto": self.t("meta_auto"), "deezer": "Deezer", "itunes": "iTunes",
+   414→                    "musicbrainz": "MusicBrainz", "off": self.t("meta_off")}
+   415→        self.meta_source_var.set(meta_map.get(saved_meta, self.t("meta_auto")))
+   416→
+   417→        self.search_var = tk.StringVar()
+   418→        self.search_var.trace_add("write", self._on_search_change)
+   419→        self.search_entry = tk.Entry(top, textvariable=self.search_var, bg=COLORS["bg_tertiary"],
+   420→                                     fg=COLORS["fg"], insertbackground=COLORS["fg"], font=("Segoe UI", 11),
+   421→                                     relief=tk.FLAT, highlightthickness=1, highlightcolor=COLORS["accent"],
+   422→                                     highlightbackground=COLORS["border"])
+   423→        self.search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=5)
+   424→        self.search_entry.bind("<Return>", lambda e: self.do_search())
+   425→        self.search_entry.insert(0, self.t("search_placeholder"))
+   426→        self.search_entry.bind("<FocusIn>", lambda e: self._on_search_focus(True))
+   427→        self.search_entry.bind("<FocusOut>", lambda e: self._on_search_focus(False))
+   428→
+   429→        self.search_btn = self._make_fa_btn(top, FA["search"], self.do_search, font=self.fa_font)
+   430→        self.search_btn.pack(side=tk.LEFT, padx=(8, 0))
+   431→
+   432→        list_frame = tk.Frame(search_tab, bg=COLORS["bg_secondary"])
+   433→        list_frame.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 6))
+   434→
+   435→        cols = ("#", "artist", "title", "duration", "src", "fav")
+   436→        self.tree = ttk.Treeview(list_frame, columns=cols, show="headings",
+   437→                                 style="Custom.Treeview", selectmode="browse")
+   438→        self.tree.heading("#", text=self.t("col_num"), anchor=tk.W)
+   439→        self.tree.heading("artist", text=self.t("col_artist"), anchor=tk.W)
+   440→        self.tree.heading("title", text=self.t("col_title"), anchor=tk.W)
+   441→        self.tree.heading("duration", text=self.t("col_dur"), anchor=tk.CENTER)
+   442→        self.tree.heading("src", text=self.t("col_src"), anchor=tk.CENTER)
+   443→        self.tree.heading("fav", text=self.t("col_fav"), anchor=tk.CENTER)
+   444→        self.tree.column("#", width=35, minwidth=35, anchor=tk.W)
+   445→        self.tree.column("artist", width=170, minwidth=120, anchor=tk.W)
+   446→        self.tree.column("title", width=350, minwidth=200, anchor=tk.W)
+   447→        self.tree.column("duration", width=55, minwidth=55, anchor=tk.CENTER)
+   448→        self.tree.column("src", width=45, minwidth=45, anchor=tk.CENTER)
+   449→        self.tree.column("fav", width=40, minwidth=40, anchor=tk.CENTER)
+   450→
+   451→        sb = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.tree.yview,
+   452→                           style="Custom.Vertical.TScrollbar")
+   453→        self.tree.configure(yscrollcommand=sb.set)
+   454→        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+   455→        sb.pack(side=tk.RIGHT, fill=tk.Y)
+   456→
+   457→        self.tree.bind("<Double-1>", self._on_track_double_click)
+   458→        self.tree.bind("<Return>", self._on_track_double_click)
+   459→        self.tree.bind("<Button-1>", self._on_tree_click)
+   460→        self.tree.bind("<Button-3>", self._show_search_context)
+   461→
+   462→        # ===== FAVORITES TAB =====
+   463→        fav_tab = tk.Frame(self.notebook, bg=COLORS["bg"])
+   464→        self.notebook.add(fav_tab, text=self.t("fav_tab"))
+   465→
+   466→        fav_top = tk.Frame(fav_tab, bg=COLORS["bg"], padx=12, pady=10)
+   467→        fav_top.pack(fill=tk.X)
+   468→
+   469→        self.play_all_fav_btn = self._make_fa_btn(fav_top, FA["fav_play_all"], self.play_all_favorites,
+   470→                                                   font=self.fa_font_big, padx=10)
+   471→        self.play_all_fav_btn.pack(side=tk.LEFT, padx=(0, 6))
+   472→        self._add_tooltip(self.play_all_fav_btn, "tooltip_play_all")
+   473→
+   474→        self.del_fav_btn = self._make_fa_btn(fav_top, FA["fav_del"], self.remove_selected_favorite,
+   475→                                              font=self.fa_font_big, padx=10)
+   476→        self.del_fav_btn.pack(side=tk.LEFT, padx=6)
+   477→        self._add_tooltip(self.del_fav_btn, "tooltip_del")
+   478→
+   479→        self.clear_fav_btn = self._make_fa_btn(fav_top, FA["fav_clear"], self.clear_favorites,
+   480→                                                font=self.fa_font_big, padx=10)
+   481→        self.clear_fav_btn.pack(side=tk.LEFT, padx=6)
+   482→        self._add_tooltip(self.clear_fav_btn, "tooltip_clear")
+   483→
+   484→        self.fav_count_label = tk.Label(fav_top, text="", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   485→                                        font=("Segoe UI", 9))
+   486→        self.fav_count_label.pack(side=tk.RIGHT)
+   487→
+   488→        fav_list_frame = tk.Frame(fav_tab, bg=COLORS["bg_secondary"])
+   489→        fav_list_frame.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 6))
+   490→
+   491→        fav_cols = ("#", "artist", "title", "duration", "src")
+   492→        self.fav_tree = ttk.Treeview(fav_list_frame, columns=fav_cols, show="headings",
+   493→                                     style="Custom.Treeview", selectmode="browse")
+   494→        self.fav_tree.heading("#", text=self.t("col_num"), anchor=tk.W)
+   495→        self.fav_tree.heading("artist", text=self.t("col_artist"), anchor=tk.W)
+   496→        self.fav_tree.heading("title", text=self.t("col_title"), anchor=tk.W)
+   497→        self.fav_tree.heading("duration", text=self.t("col_dur"), anchor=tk.CENTER)
+   498→        self.fav_tree.heading("src", text=self.t("col_src"), anchor=tk.CENTER)
+   499→        self.fav_tree.column("#", width=35, minwidth=35, anchor=tk.W)
+   500→        self.fav_tree.column("artist", width=200, minwidth=120, anchor=tk.W)
+   501→        self.fav_tree.column("title", width=400, minwidth=200, anchor=tk.W)
+   502→        self.fav_tree.column("duration", width=55, minwidth=55, anchor=tk.CENTER)
+   503→        self.fav_tree.column("src", width=50, minwidth=50, anchor=tk.CENTER)
+   504→
+   505→        fav_sb = ttk.Scrollbar(fav_list_frame, orient=tk.VERTICAL, command=self.fav_tree.yview,
+   506→                               style="Custom.Vertical.TScrollbar")
+   507→        self.fav_tree.configure(yscrollcommand=fav_sb.set)
+   508→        self.fav_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+   509→        fav_sb.pack(side=tk.RIGHT, fill=tk.Y)
+   510→
+   511→        self.fav_tree.bind("<Double-1>", self._on_fav_double_click)
+   512→        self.fav_tree.bind("<Return>", self._on_fav_double_click)
+   513→
+   514→        # ===== METADATA PANEL =====
+   515→        meta_panel = tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=6)
+   516→        meta_panel.pack(fill=tk.X, padx=12, pady=(0, 6))
+   517→
+   518→        self.meta_genre_label = tk.Label(meta_panel, text="", bg=COLORS["bg_secondary"],
+   519→                                         fg=COLORS["accent_dz"], font=("Segoe UI", 9, "bold"), anchor=tk.W)
+   520→        self.meta_genre_label.pack(fill=tk.X)
+   521→
+   522→        self.meta_album_label = tk.Label(meta_panel, text="", bg=COLORS["bg_secondary"],
+   523→                                         fg=COLORS["fg_secondary"], font=("Segoe UI", 9), anchor=tk.W)
+   524→        self.meta_album_label.pack(fill=tk.X)
+   525→
+   526→        self.meta_bio_label = tk.Label(meta_panel, text="", bg=COLORS["bg_secondary"],
+   527→                                       fg=COLORS["fg_secondary"], font=("Segoe UI", 8),
+   528→                                       anchor=tk.W, wraplength=820, justify=tk.LEFT)
+   529→        self.meta_bio_label.pack(fill=tk.X)
+   530→
+   531→        # ===== PLAYER =====
+   532→        ctrl = tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=10)
+   533→        ctrl.pack(fill=tk.X, side=tk.BOTTOM)
+   534→
+   535→        self.cover_label = tk.Label(ctrl, bg=COLORS["bg_secondary"], width=10, height=5, relief=tk.FLAT)
+   536→        self.cover_label.pack(side=tk.LEFT, padx=(0, 12))
+   537→        self._set_default_cover()
+   538→
+   539→        right = tk.Frame(ctrl, bg=COLORS["bg"])
+   540→        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+   541→
+   542→        self.track_label = tk.Label(right, text=self.t("nothing_playing"), bg=COLORS["bg"],
+   543→                                    fg=COLORS["fg"], font=("Segoe UI", 11, "bold"), anchor=tk.W)
+   544→        self.track_label.pack(fill=tk.X)
+   545→        self.artist_label = tk.Label(right, text=self.t("dash"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   546→                                     font=("Segoe UI", 9), anchor=tk.W)
+   547→        self.artist_label.pack(fill=tk.X)
+   548→
+   549→        prog = tk.Frame(right, bg=COLORS["bg"])
+   550→        prog.pack(fill=tk.X, pady=(6, 0))
+   551→        self.progress_label = tk.Label(prog, text="0:00 / 0:00", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   552→                                       font=("Segoe UI", 8), width=12)
+   553→        self.progress_label.pack(side=tk.LEFT)
+   554→        self.progress_bar = ClickableProgressbar(prog, height=8, bg_color=COLORS["progress_bg"],
+   555→                                                  fill_color=COLORS["accent"], command=self._on_progress_click)
+   556→        self.progress_bar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 0))
+   557→
+   558→        btn_row = tk.Frame(right, bg=COLORS["bg"])
+   559→        btn_row.pack(fill=tk.X, pady=(8, 0))
+   560→
+   561→        self.prev_btn = self._make_fa_btn(btn_row, FA["prev"], self.play_prev, font=self.fa_font_big)
+   562→        self.prev_btn.pack(side=tk.LEFT, padx=(0, 4))
+   563→        self.rewind_btn = self._make_fa_btn(btn_row, FA["rewind"], self.seek_back, font=self.fa_font_big)
+   564→        self.rewind_btn.pack(side=tk.LEFT, padx=4)
+   565→        self.play_btn = self._make_fa_btn(btn_row, FA["play"], self.toggle_play, font=self.fa_font_big, padx=14)
+   566→        self.play_btn.pack(side=tk.LEFT, padx=6)
+   567→        self.forward_btn = self._make_fa_btn(btn_row, FA["forward"], self.seek_forward, font=self.fa_font_big)
+   568→        self.forward_btn.pack(side=tk.LEFT, padx=4)
+   569→        self.next_btn = self._make_fa_btn(btn_row, FA["next"], self.play_next, font=self.fa_font_big)
+   570→        self.next_btn.pack(side=tk.LEFT, padx=4)
+   571→        self.stop_btn = self._make_fa_btn(btn_row, FA["stop"], self.stop, font=self.fa_font_big)
+   572→        self.stop_btn.pack(side=tk.LEFT, padx=(4, 0))
+   573→
+   574→        vol = tk.Frame(btn_row, bg=COLORS["bg"])
+   575→        vol.pack(side=tk.RIGHT)
+   576→        vol_icon = tk.Label(vol, text=FA["volume"], bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   577→                            font=self.fa_font_small)
+   578→        vol_icon.pack(side=tk.LEFT)
+   579→        self.volume_var = tk.DoubleVar(value=self.config.get("volume", 0.7))
+   580→        self.volume_scale = tk.Scale(vol, from_=0, to=1, resolution=0.05, orient=tk.HORIZONTAL,
+   581→                                     variable=self.volume_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   582→                                     highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   583→                                     activebackground=COLORS["accent"], showvalue=False,
+   584→                                     length=90, sliderlength=14, width=14, command=self._on_volume_change)
+   585→        self.volume_scale.pack(side=tk.LEFT, padx=(6, 0))
+   586→
+   587→        # ===== 3-BAND EQUALIZER =====
+   588→        eq_frame = tk.Frame(btn_row, bg=COLORS["bg"])
+   589→        eq_frame.pack(side=tk.RIGHT, padx=(0, 8))
+   590→
+   591→        # Preset
+   592→        self.eq_preset_var = tk.StringVar(value="Off")
+   593→        self.eq_preset_combo = ttk.Combobox(eq_frame, textvariable=self.eq_preset_var,
+   594→                                            values=["Off", "Light", "Medium", "Heavy", "V-Shape", "Custom"],
+   595→                                            width=10, state="readonly", font=("Segoe UI", 8),
+   596→                                            style="Custom.TCombobox")
+   597→        self.eq_preset_combo.pack(side=tk.LEFT, padx=(0, 6))
+   598→        self.eq_preset_combo.bind("<<ComboboxSelected>>", self._on_eq_preset)
+   599→
+   600→        # Bass Gain
+   601→        self.eq_bass_var = tk.DoubleVar(value=5)
+   602→        self.eq_bass_scale = tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
+   603→                                      variable=self.eq_bass_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   604→                                      highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   605→                                      activebackground=COLORS["accent"], showvalue=True,
+   606→                                      length=60, sliderlength=10, width=10,
+   607→                                      command=self._on_eq_param)
+   608→        self.eq_bass_scale.pack(side=tk.LEFT, padx=(0, 2))
+   609→        tk.Label(eq_frame, text="B", bg=COLORS["bg"], fg=COLORS["accent"], font=("Segoe UI", 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
+   610→
+   611→        # Bass Freq
+   612→        self.eq_bass_freq_var = tk.DoubleVar(value=80)
+   613→        self.eq_bass_freq_scale = tk.Scale(eq_frame, from_=20, to=500, resolution=10, orient=tk.HORIZONTAL,
+   614→                                           variable=self.eq_bass_freq_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   615→                                           highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   616→                                           activebackground=COLORS["accent"], showvalue=True,
+   617→                                           length=60, sliderlength=10, width=10,
+   618→                                           command=self._on_eq_param)
+   619→        self.eq_bass_freq_scale.pack(side=tk.LEFT, padx=(0, 2))
+   620→        tk.Label(eq_frame, text="Hz", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=("Segoe UI", 7)).pack(side=tk.LEFT, padx=(0, 4))
+   621→
+   622→        # Bass Width
+   623→        self.eq_bass_w_var = tk.DoubleVar(value=80)
+   624→        self.eq_bass_w_scale = tk.Scale(eq_frame, from_=10, to=300, resolution=10, orient=tk.HORIZONTAL,
+   625→                                        variable=self.eq_bass_w_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   626→                                        highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   627→                                        activebackground=COLORS["accent"], showvalue=True,
+   628→                                        length=50, sliderlength=10, width=10,
+   629→                                        command=self._on_eq_param)
+   630→        self.eq_bass_w_scale.pack(side=tk.LEFT, padx=(0, 2))
+   631→        tk.Label(eq_frame, text="W", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=("Segoe UI", 7)).pack(side=tk.LEFT, padx=(0, 6))
+   632→
+   633→        # Mid Gain
+   634→        self.eq_mid_var = tk.DoubleVar(value=0)
+   635→        self.eq_mid_scale = tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
+   636→                                     variable=self.eq_mid_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   637→                                     highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   638→                                     activebackground=COLORS["accent"], showvalue=True,
+   639→                                     length=60, sliderlength=10, width=10,
+   640→                                     command=self._on_eq_param)
+   641→        self.eq_mid_scale.pack(side=tk.LEFT, padx=(0, 2))
+   642→        tk.Label(eq_frame, text="M", bg=COLORS["bg"], fg="#c2f950", font=("Segoe UI", 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
+   643→
+   644→        # Treble Gain
+   645→        self.eq_treble_var = tk.DoubleVar(value=2)
+   646→        self.eq_treble_scale = tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
+   647→                                        variable=self.eq_treble_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   648→                                        highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   649→                                        activebackground=COLORS["accent"], showvalue=True,
+   650→                                        length=60, sliderlength=10, width=10,
+   651→                                        command=self._on_eq_param)
+   652→        self.eq_treble_scale.pack(side=tk.LEFT, padx=(0, 2))
+   653→        tk.Label(eq_frame, text="T", bg=COLORS["bg"], fg="#fa57c1", font=("Segoe UI", 7, "bold")).pack(side=tk.LEFT)
+   654→
+   655→
+   656→        self.status_label = tk.Label(self.root, text=self.t("ready"), bg=COLORS["bg_secondary"],
+   657→                                     fg=COLORS["fg_secondary"], font=("Segoe UI", 8),
+   658→                                     anchor=tk.W, padx=12, pady=3)
+   659→        self.status_label.pack(fill=tk.X, side=tk.BOTTOM)
+   660→
+   661→        self.search_context = tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
+   662→                                      fg=COLORS["fg"], activebackground=COLORS["hover"],
+   663→                                      activeforeground=COLORS["fg"])
+   664→        self.search_context.add_command(label=self.t("context_add"), command=self._add_selected_to_fav)
+   665→        self.search_context.add_command(label=self.t("context_play"), command=self._play_selected_search)
+   666→
+   667→        self.refresh_favorites()
+   668→
+   669→    def _make_fa_btn(self, parent, text, cmd, font=None, padx=8, pady=4):
+   670→        f = font or self.fa_font
+   671→        btn = tk.Button(parent, text=text, bg=COLORS["btn_bg"], fg=COLORS["fg"],
+   672→                        activebackground=COLORS["btn_active"], activeforeground=COLORS["fg"],
+   673→                        relief=tk.FLAT, font=f, cursor="hand2", padx=padx, pady=pady, command=cmd)
+   674→        btn.bind("<Enter>", lambda e, b=btn: b.configure(bg=COLORS["btn_hover"]))
+   675→        btn.bind("<Leave>", lambda e, b=btn: b.configure(bg=COLORS["btn_bg"]))
+   676→        return btn
+   677→
+   678→    def _add_tooltip(self, widget, key):
+   679→        """Тултип с ленивым текстом (ключ i18n): язык меняется без перепривязки."""
+   680→        widget._tooltip_key = key
+   681→        if getattr(widget, "_tooltip_bound", False):
+   682→            return
+   683→        widget._tooltip_bound = True
+   684→        widget.bind("<Enter>", self._tooltip_show)
+   685→        widget.bind("<Leave>", self._tooltip_hide)
+   686→
+   687→    def _tooltip_show(self, event):
+   688→        widget = event.widget
+   689→        self._tooltip_hide()
+   690→        def _show():
+   691→            tw = tk.Toplevel(widget)
+   692→            tw.wm_overrideredirect(True)
+   693→            x = widget.winfo_rootx() + widget.winfo_width() // 2
+   694→            y = widget.winfo_rooty() + widget.winfo_height() + 5
+   695→            tw.wm_geometry(f"+{x}+{y}")
+   696→            tk.Label(tw, text=self.t(getattr(widget, "_tooltip_key", "")),
+   697→                     bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+   698→                     font=("Segoe UI", 9), padx=6, pady=3).pack()
+   699→            self._tooltip_win = tw
+   700→        self._tooltip_after = self.root.after(600, _show)
+   701→
+   702→    def _tooltip_hide(self, event=None):
+   703→        if self._tooltip_after:
+   704→            try:
+   705→                self.root.after_cancel(self._tooltip_after)
+   706→            except Exception:
+   707→                pass
+   708→            self._tooltip_after = None
+   709→        if self._tooltip_win:
+   710→            try:
+   711→                self._tooltip_win.destroy()
+   712→            except Exception:
+   713→                pass
+   714→            self._tooltip_win = None
+   715→
+   716→    def _update_lang_buttons(self):
+   717→        if self.lang == "ru":
+   718→            self.lang_ru_btn.configure(bg=COLORS["accent"])
+   719→            self.lang_en_btn.configure(bg=COLORS["bg_tertiary"])
+   720→        else:
+   721→            self.lang_en_btn.configure(bg=COLORS["accent"])
+   722→            self.lang_ru_btn.configure(bg=COLORS["bg_tertiary"])
+   723→
+   724→    def _set_lang(self, lang):
+   725→        if self.lang == lang:
+   726→            return
+   727→        self.lang = lang
+   728→        self.config["lang"] = lang
+   729→        save_config(self.config)
+   730→        self._update_lang_buttons()
+   731→        self._rebuild_ui_texts()
+   732→        log_info(f"Language changed: {lang}")
+   733→
+   734→    def _rebuild_ui_texts(self):
+   735→        self.notebook.tab(0, text=self.t("search_tab"))
+   736→        self.notebook.tab(1, text=self.t("fav_tab"))
+   737→        self.limit_label.configure(text=self.t("limit"))
+   738→        self.meta_label.configure(text=self.t("meta"))
+   739→        # Плейсхолдер обновляем, но НЕ стираем введённый пользователем запрос
+   740→        placeholder = self.t("search_placeholder")
+   741→        current = self.search_var.get()
+   742→        if not current.strip() or current == self._last_placeholder:
+   743→            self.search_entry.delete(0, tk.END)
+   744→            self.search_entry.insert(0, placeholder)
+   745→            self.search_entry.configure(fg=COLORS["fg_secondary"])
+   746→        self._last_placeholder = placeholder
+   747→        self.tree.heading("#", text=self.t("col_num"))
+   748→        self.tree.heading("artist", text=self.t("col_artist"))
+   749→        self.tree.heading("title", text=self.t("col_title"))
+   750→        self.tree.heading("duration", text=self.t("col_dur"))
+   751→        self.tree.heading("src", text=self.t("col_src"))
+   752→        self.tree.heading("fav", text=self.t("col_fav"))
+   753→        self.fav_tree.heading("#", text=self.t("col_num"))
+   754→        self.fav_tree.heading("artist", text=self.t("col_artist"))
+   755→        self.fav_tree.heading("title", text=self.t("col_title"))
+   756→        self.fav_tree.heading("duration", text=self.t("col_dur"))
+   757→        self.fav_tree.heading("src", text=self.t("col_src"))
+   758→        self.fav_count_label.configure(text=self.t("fav_count", len(self.fav_mgr.get_all())))
+   759→        # Тултипы обновлять не нужно — текст берётся из ключа в момент наведения
+   760→        self.search_context.entryconfigure(0, label=self.t("context_add"))
+   761→        self.search_context.entryconfigure(1, label=self.t("context_play"))
+   762→        if not self.player.is_playing and not self.player.is_paused:
+   763→            self.track_label.configure(text=self.t("nothing_playing"))
+   764→            self.artist_label.configure(text=self.t("dash"))
+   765→            self.status_label.configure(text=self.t("ready"))
+   766→
+   767→    def _set_default_cover(self):
+   768→        try:
+   769→            img = Image.new("RGB", (80, 80), color=(30, 30, 30))
+   770→            self.cover_photo = ImageTk.PhotoImage(img)
+   771→            self.cover_label.configure(image=self.cover_photo)
+   772→        except Exception as e:
+   773→            log_error("Cover", e)
+   774→
+   775→    def _on_search_focus(self, focused):
+   776→        placeholder = self._last_placeholder
+   777→        if focused:
+   778→            if self.search_entry.get() == placeholder:
+   779→                self.search_entry.delete(0, tk.END)
+   780→                self.search_entry.configure(fg=COLORS["fg"])
+   781→        else:
+   782→            if not self.search_entry.get().strip():
+   783→                self.search_entry.insert(0, placeholder)
+   784→                self.search_entry.configure(fg=COLORS["fg_secondary"])
+   785→
+   786→    def _on_search_change(self, *args):
+   787→        if self._search_after_id:
+   788→            self.root.after_cancel(self._search_after_id)
+   789→        q = self.search_var.get().strip()
+   790→        if len(q) >= 3 and q != self._last_placeholder:
+   791→            self._search_after_id = self.root.after(600, self.do_search)
+   792→
+   793→    def _on_source_change(self, event=None):
+   794→        src = self.source_var.get()
+   795→        cmap = {
+   796→            "SoundCloud": COLORS["accent"],
+   797→            "Bandcamp": COLORS["accent_bc"],
+   798→            "YouTube": COLORS["accent_yt"],
+   799→            "Deezer": COLORS["accent_dz"],
+   800→            "iTunes": COLORS["accent_it"],
+   801→            "Audius": COLORS["accent_au"],
+   802→        }
+   803→        self.search_entry.configure(highlightcolor=cmap.get(src, COLORS["accent"]))
+   804→        log_info(f"Audio source: {src}")
+   805→
+   806→    def _on_meta_source_change(self, event=None):
+   807→        name = self.meta_source_var.get()
+   808→        mapping = {self.t("meta_auto"): "auto", "Deezer": "deezer", "iTunes": "itunes",
+   809→                   "MusicBrainz": "musicbrainz", self.t("meta_off"): "off"}
+   810→        val = mapping.get(name, "auto")
+   811→        self._meta_source_key = val
+   812→        self.config.setdefault("metadata", {})["source"] = val
+   813→        save_config(self.config)
+   814→        log_info(f"Metadata source: {name}")
+   815→
+   816→    def _get_limit(self):
+   817→        try:
+   818→            lim = int(self.limit_var.get().strip())
+   819→            return max(1, min(100, lim))
+   820→        except:
+   821→            return 15
+   822→
+   823→    def _on_progress_click(self, ratio):
+   824→        pos, dur = self.player.get_progress()
+   825→        if dur > 0:
+   826→            new_pos = ratio * dur
+   827→            self.player.seek(new_pos)
+   828→            # Мгновенная синхронизация UI
+   829→            self.progress_bar.set_value(ratio)
+   830→            self.progress_label.configure(text=self._fmt_time(new_pos) + " / " + self._fmt_time(dur))
+   831→            self.status_label.configure(text=f"➤ {self._fmt_time(new_pos)}")
+   832→            self.root.after(1000, lambda: self._restore_status())
+   833→
+   834→    def _fmt_time(self, sec):
+   835→        s = int(sec)
+   836→        return f"{s//60}:{s%60:02d}"
+   837→
+   838→    # ============================================================
+   839→    # FAVORITES
+   840→    # ============================================================
+   841→    def refresh_favorites(self):
+   842→        for item in self.fav_tree.get_children():
+   843→            self.fav_tree.delete(item)
+   844→        tracks = self.fav_mgr.get_all()
+   845→        self._fav_results = tracks
+   846→        lbl_map = {"soundcloud": "SC", "bandcamp": "BC", "youtube": "YT",
+   847→                   "deezer": "DZ", "itunes": "iT", "audius": "AU"}
+   848→        for i, t in enumerate(tracks, 1):
+   849→            lbl = lbl_map.get(t.get("source", ""), "?")
+   850→            self.fav_tree.insert("", tk.END, values=(i, t["artist"], t["title"], t["duration_str"], lbl), tags=(str(i-1),))
+   851→        self.fav_count_label.configure(text=self.t("fav_count", len(tracks)))
+   852→        # Не затираем статус «Сейчас играет» / «Добавлено: ...» при воспроизведении
+   853→        if not (self.player.is_playing or self.player.is_paused):
+   854→            sc_ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
+   855→            self.status_label.configure(
+   856→                text=f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | ♥:{len(tracks)} | Cache:{get_cache_size_mb()}MB"
+   857→            )
+   858→        self._highlight_playing()
+   859→
+   860→    def _on_tree_click(self, event):
+   861→        region = self.tree.identify_region(event.x, event.y)
+   862→        if region != "cell":
+   863→            return
+   864→        col = self.tree.identify_column(event.x)
+   865→        # Tcl 9 может возвращать "6" вместо "#6"
+   866→        if col not in ("#6", "6"):
+   867→            return
+   868→        row = self.tree.identify_row(event.y)
+   869→        if not row:
+   870→            return
+   871→        self.tree.selection_set(row)
+   872→        idx = int(self.tree.item(row).get("tags", ["0"])[0])
+   873→        if idx < 0 or idx >= len(self.current_results):
+   874→            return
+   875→        track = self.current_results[idx]
+   876→        if self.fav_mgr.is_favorite(track):
+   877→            if self.fav_mgr.remove_by_track(track):
+   878→                self.tree.set(row, "fav", FA["fav_remove"])
+   879→                self.status_label.configure(text=self.t("fav_removed", track['title'][:30] + "..."))
+   880→                self.refresh_favorites()
+   881→        else:
+   882→            if self.fav_mgr.add(track):
+   883→                self.tree.set(row, "fav", FA["fav_add"])
+   884→                self.status_label.configure(text=self.t("fav_added", track['title'][:30] + "..."))
+   885→                self.refresh_favorites()
+   886→            else:
+   887→                self.status_label.configure(text=self.t("fav_already", track['title'][:30] + "..."))
+   888→
+   889→    def _show_search_context(self, event):
+   890→        row = self.tree.identify_row(event.y)
+   891→        if row:
+   892→            self.tree.selection_set(row)
+   893→            idx = int(self.tree.item(row).get("tags", ["0"])[0])
+   894→            track = self.current_results[idx] if 0 <= idx < len(self.current_results) else None
+   895→            if track and self.fav_mgr.is_favorite(track):
+   896→                self.search_context.entryconfigure(0, label=self.t("context_remove"))
+   897→            else:
+   898→                self.search_context.entryconfigure(0, label=self.t("context_add"))
+   899→            self.search_context.post(event.x_root, event.y_root)
+   900→
+   901→    def _add_selected_to_fav(self):
+   902→        sel = self.tree.selection()
+   903→        if not sel:
+   904→            return
+   905→        idx = int(self.tree.item(sel[0]).get("tags", ["0"])[0])
+   906→        if idx < 0 or idx >= len(self.current_results):
+   907→            return
+   908→        track = self.current_results[idx]
+   909→        if self.fav_mgr.is_favorite(track):
+   910→            if self.fav_mgr.remove_by_track(track):
+   911→                self.tree.set(sel[0], "fav", FA["fav_remove"])
+   912→                self.status_label.configure(text=self.t("fav_removed", track['title'][:30] + "..."))
+   913→                self.refresh_favorites()
+   914→        else:
+   915→            if self.fav_mgr.add(track):
+   916→                self.tree.set(sel[0], "fav", FA["fav_add"])
+   917→                self.status_label.configure(text=self.t("fav_added", track['title'][:30] + "..."))
+   918→                self.refresh_favorites()
+   919→
+   920→    def _play_selected_search(self):
+   921→        self._on_track_double_click()
+   922→
+   923→    def play_all_favorites(self):
+   924→        tracks = self.fav_mgr.get_all()
+   925→        if not tracks:
+   926→            self.status_label.configure(text=self.t("fav_empty"))
+   927→            return
+   928→        self.current_results = tracks
+   929→        self.playlist_context = "favorites"
+   930→        self._failed_keys.clear()
+   931→        self.play_track(0)
+   932→
+   933→    def _on_fav_double_click(self, event=None):
+   934→        sel = self.fav_tree.selection()
+   935→        if not sel:
+   936→            return
+   937→        idx = int(self.fav_tree.item(sel[0]).get("tags", ["0"])[0])
+   938→        tracks = self._fav_results if self._fav_results else self.fav_mgr.get_all()
+   939→        self.current_results = tracks
+   940→        self.playlist_context = "favorites"
+   941→        self._failed_keys.clear()
+   942→        self.play_track(idx)
+   943→
+   944→    def remove_selected_favorite(self):
+   945→        sel = self.fav_tree.selection()
+   946→        if not sel:
+   947→            return
+   948→        idx = int(self.fav_tree.item(sel[0]).get("tags", ["0"])[0])
+   949→        tracks = self._fav_results or self.fav_mgr.get_all()
+   950→        title = tracks[idx]["title"][:30] if 0 <= idx < len(tracks) else ""
+   951→        if self.fav_mgr.remove(idx):
+   952→            self.refresh_favorites()
+   953→            self._refresh_search_hearts()
+   954→            self.status_label.configure(text=self.t("fav_removed", title + "..." if title else ""))
+   955→
+   956→    def _refresh_search_hearts(self):
+   957→        for item in self.tree.get_children():
+   958→            tags = self.tree.item(item, "tags")
+   959→            if tags:
+   960→                try:
+   961→                    idx = int(tags[0])
+   962→                    if 0 <= idx < len(self.current_results):
+   963→                        heart = FA["fav_add"] if self.fav_mgr.is_favorite(self.current_results[idx]) else FA["fav_remove"]
+   964→                        self.tree.set(item, "fav", heart)
+   965→                except:
+   966→                    pass
+   967→
+   968→    def _highlight_playing(self):
+   969→        """Подсвечивает играющий трек в деревьях поиска и избранного."""
+   970→        playing_key = None
+   971→        if self.player.is_playing and 0 <= self.current_track_idx < len(self.current_results):
+   972→            playing_key = self._track_key(self.current_results[self.current_track_idx])
+   973→        for tree, results in ((self.tree, self.current_results), (self.fav_tree, self._fav_results)):
+   974→            try:
+   975→                tree.tag_configure("playing", foreground=COLORS["accent"])
+   976→                for item in tree.get_children():
+   977→                    tags = tree.item(item, "tags") or ()
+   978→                    if not tags:
+   979→                        continue
+   980→                    data_idx = tags[0]
+   981→                    try:
+   982→                        tr = results[int(data_idx)]
+   983→                        is_playing = playing_key is not None and self._track_key(tr) == playing_key
+   984→                    except Exception:
+   985→                        is_playing = False
+   986→                    new_tags = (str(data_idx),) + (("playing",) if is_playing else ())
+   987→                    if tuple(tags) != new_tags:
+   988→                        tree.item(item, tags=new_tags)
+   989→            except Exception:
+   990→                continue
+   991→
+   992→    def clear_favorites(self):
+   993→        if not self.fav_mgr.get_all():
+   994→            return
+   995→        if messagebox.askyesno(self.t("confirm_title"), self.t("confirm_clear")):
+   996→            self.fav_mgr.clear()
+   997→            self.refresh_favorites()
+   998→            self._refresh_search_hearts()
+   999→            self.status_label.configure(text=self.t("fav_cleared"))
+  1000→
+  1001→    def _on_track_end(self):
+  1002→        """Трек закончился сам — работает нормальная очередь."""
+  1003→        self._ui(self._advance_queue)
+  1004→
+  1005→    def _advance_queue(self):
+  1006→        nxt_idx = self.current_track_idx + 1
+  1007→        if 0 <= nxt_idx < len(self.current_results):
+  1008→            self.play_track(nxt_idx)
+  1009→            return
+  1010→        # Конец очереди: цикл / рекомендации (настройки в ⚙)
+  1011→        if self.current_results and self.loop_enabled:
+  1012→            self._ui_set_status(self.t("loop_start"))
+  1013→            self.play_track(0)
+  1014→            return
+  1015→        if self.current_results and self.recommend_on_end:
+  1016→            rec = self._recommend_for_current()
+  1017→            if rec:
+  1018→                self.current_results.append(rec)
+  1019→                self._ui_set_status(self.t("queue_end_rec", rec.get("title", "?")[:35]))
+  1020→                self.play_track(len(self.current_results) - 1)
+  1021→                return
+  1022→        log_info("[PLAY] End of playlist")
+  1023→        self.stop()
+  1024→
+  1025→    # ============================================================
+  1026→    # SEARCH
+  1027→    # ============================================================
+  1028→    def do_search(self):
+  1029→        q = self.search_var.get().strip()
+  1030→        placeholder = self.t("search_placeholder")
+  1031→        if not q or q == placeholder:
+  1032→            return
+  1033→        src = self.source_var.get()
+  1034→        limit = self._get_limit()
+  1035→        self.status_label.configure(text=self.t("searching", src, q, limit))
+  1036→        self.root.update()
+  1037→        for item in self.tree.get_children():
+  1038→            self.tree.delete(item)
+  1039→
+  1040→        def thread():
+  1041→            try:
+  1042→                if src == "SoundCloud":
+  1043→                    res = self.sc_api.search(q, limit=limit)
+  1044→                elif src == "Bandcamp":
+  1045→                    res = self.bc_api.search(q, limit=limit)
+  1046→                elif src == "YouTube":
+  1047→                    res = self.yt_api.search(q, limit=limit)
+  1048→                elif src == "Deezer":
+  1049→                    res = self.dz_api.search(q, limit=limit)
+  1050→                elif src == "iTunes":
+  1051→                    res = self.it_api.search(q, limit=limit)
+  1052→                elif src == "Audius":
+  1053→                    res = self.au_api.search(q, limit=limit)
+  1054→                else:
+  1055→                    res = []
+  1056→                self._ui(lambda r=res: self._show_results(r, src))
+  1057→            except Exception as e:
+  1058→                log_error(f"Search {src} error", e)
+  1059→                self._ui(lambda s=src: self.status_label.configure(text=self.t("error_search", s)))
+  1060→        threading.Thread(target=thread, daemon=True).start()
+  1061→
+  1062→    def _show_results(self, results, src):
+  1063→        self.current_results = results
+  1064→        self.current_track_idx = -1  # новая выдача — старая позиция очереди недействительна
+  1065→        lbl_map = {"soundcloud": "SC", "bandcamp": "BC", "youtube": "YT",
+  1066→                   "deezer": "DZ", "itunes": "iT", "audius": "AU"}
+  1067→        for i, t in enumerate(results, 1):
+  1068→            lbl = lbl_map.get(t.get("source", ""), "?")
+  1069→            heart = FA["fav_add"] if self.fav_mgr.is_favorite(t) else FA["fav_remove"]
+  1070→            self.tree.insert("", tk.END, values=(i, t["artist"], t["title"], t["duration_str"], lbl, heart), tags=(str(i-1),))
+  1071→        if results:
+  1072→            self.status_label.configure(
+  1073→                text=self.t("results", src, len(results), len(self.fav_mgr.get_all()), get_cache_size_mb())
+  1074→            )
+  1075→        else:
+  1076→            self.status_label.configure(text=self.t("no_results", src))
+  1077→        self._highlight_playing()
+  1078→        log_info(f"Results: {len(results)} from {src}")
+  1079→
+  1080→    def _on_track_double_click(self, event=None):
+  1081→        sel = self.tree.selection()
+  1082→        if not sel:
+  1083→            return
+  1084→        idx = int(self.tree.item(sel[0]).get("tags", ["0"])[0])
+  1085→        self.playlist_context = "search"
+  1086→        self._failed_keys.clear()
+  1087→        self.play_track(idx)
+  1088→
+  1089→    # ============================================================
+  1090→    # PLAYBACK — В ОТДЕЛЬНОМ ПОТОКЕ
+  1091→    # ============================================================
+  1092→    def play_track(self, idx, depth=0):
+  1093→        """Запускает воспроизведение в отдельном потоке, чтобы GUI не зависал.
+  1094→        depth — глубина цепочки fallback (защита от бесконечного переключения).
+  1095→        Каждое новое воспроизведение инвалидирует предыдущий воркер (_play_seq):
+  1096→        клик по другому треку во время загрузки отрабатывает мгновенно."""
+  1097→        self._play_seq += 1
+  1098→        seq = self._play_seq
+  1099→        threading.Thread(target=self._play_track_worker, args=(idx, depth, seq), daemon=True).start()
+  1100→
+  1101→    def _play_track_worker(self, idx, depth=0, seq=None):
+  1102→        if seq is None:
+  1103→            seq = self._play_seq
+  1104→        if idx < 0 or idx >= len(self.current_results):
+  1105→            return
+  1106→
+  1107→        track = self.current_results[idx]
+  1108→        source = track.get("source", "unknown")
+  1109→
+  1110→        self._ui(lambda: self.meta_genre_label.configure(text=""))
+  1111→        self._ui(lambda: self.meta_album_label.configure(text=""))
+  1112→        self._ui(lambda: self.meta_bio_label.configure(text=""))
+  1113→        self._ui(lambda: self.play_btn.configure(text=FA["play"]))
+  1114→        self._ui(lambda: self.progress_bar.set_value(0))
+  1115→        self._ui(lambda: self.progress_label.configure(text="0:00 / 0:00"))
+  1116→        self._ui_set_status(f"[{source.upper()}] Loading...")
+  1117→
+  1118→        if source not in ("soundcloud", "bandcamp", "youtube", "deezer", "itunes", "audius"):
+  1119→            self._ui_show_error("Error", self.t("error_source", source))
+  1120→            return
+  1121→
+  1122→        # Пока рисовали UI, пользователь выбрал другой трек — тихо выходим
+  1123→        if seq != self._play_seq:
+  1124→            return
+  1125→
+  1126→        self.current_track_idx = idx
+  1127→
+  1128→        file_path = None
+  1129→        success = False
+  1130→        try:
+  1131→            if source == "youtube":
+  1132→                tid = str(track.get("id", "no_id"))
+  1133→                file_path = os.path.join(self.player.cache_dir, f"youtube_{tid}")
+  1134→                cached_file = None
+  1135→                for ext in ["mp3", "webm", "m4a", "ogg", "opus"]:
+  1136→                    candidate = f"{file_path}.{ext}"
+  1137→                    if os.path.exists(candidate) and os.path.getsize(candidate) >= 100 * 1024:
+  1138→                        cached_file = candidate
+  1139→                        break
+  1140→                if cached_file:
+  1141→                    log_info(f"[YT] Cache: {cached_file}")
+  1142→                    file_path = cached_file
+  1143→                else:
+  1144→                    self._ui_set_status("[YT] Downloading via yt-dlp...")
+  1145→                    result = self.yt_api.download_track(track["url"], file_path)
+  1146→                    if seq != self._play_seq:
+  1147→                        return
+  1148→                    if result == "AGE_RESTRICTED":
+  1149→                        # Очередь не умирает: идём к следующему треку
+  1150→                        self._ui_set_status(self.t("age_restricted"))
+  1151→                        self._request_fallback(track, depth, self.t("age_restricted"))
+  1152→                        return
+  1153→                    if not result:
+  1154→                        self._request_fallback(track, depth, self.t("error_download", "YT"))
+  1155→                        return
+  1156→                    file_path = result
+  1157→                success = self.player.play_file(file_path, track)
+  1158→
+  1159→            elif source in ("deezer", "itunes", "audius"):
+  1160→                if source == "deezer":
+  1161→                    stream_url = self.dz_api.get_stream_url(track["id"])
+  1162→                elif source == "itunes":
+  1163→                    stream_url = self.it_api.get_stream_url(track["id"])
+  1164→                else:
+  1165→                    stream_url = self.au_api.get_stream_url(track["id"])
+  1166→                if seq != self._play_seq:
+  1167→                    return
+  1168→                if not stream_url:
+  1169→                    self._request_fallback(track, depth, self.t("error_link", source.upper()))
+  1170→                    return
+  1171→                res = self.player.play_url(stream_url, track,
+  1172→                                           progress_callback=self._download_progress_safe,
+  1173→                                           cancel_check=lambda s=seq: s != self._play_seq)
+  1174→                if res == CANCELLED:
+  1175→                    return
+  1176→                success = bool(res)
+  1177→
+  1178→            else:
+  1179→                if source == "soundcloud":
+  1180→                    stream_url = self.sc_api.get_stream_url(track["id"])
+  1181→                else:
+  1182→                    stream_url = self.bc_api.get_stream_url(track.get("url", ""))
+  1183→                if seq != self._play_seq:
+  1184→                    return
+  1185→                if not stream_url:
+  1186→                    self._request_fallback(track, depth, self.t("error_link", source.upper()))
+  1187→                    return
+  1188→                res = self.player.play_url(stream_url, track,
+  1189→                                           progress_callback=self._download_progress_safe,
+  1190→                                           cancel_check=lambda s=seq: s != self._play_seq)
+  1191→                if res == CANCELLED:
+  1192→                    return
+  1193→                success = bool(res)
+  1194→
+  1195→            if seq != self._play_seq:
+  1196→                return
+  1197→
+  1198→            if not success:
+  1199→                self._request_fallback(track, depth, self.t("error_playback", source.upper()))
+  1200→                return
+  1201→
+  1202→            # Успех — обновляем UI
+  1203→            self._failed_keys.clear()  # цепочка fallback завершена успешно
+  1204→            src_label = source[:2].upper()
+  1205→            self._ui(lambda: self.play_btn.configure(text=FA["pause"]))
+  1206→            self._ui(lambda: self.track_label.configure(text=track["title"][:55]))
+  1207→            self._ui(lambda: self.artist_label.configure(text=f"{track['artist']} • {track.get('genre', '')}"))
+  1208→            self._ui_set_status(f"[{src_label}] ▶ {track['artist']} — {track['title'][:30]}... | Cache: {get_cache_size_mb()} MB")
+  1209→            self._ui(self._highlight_playing)
+  1210→            self._ui(lambda: self.root.title(f"▶ {track['artist']} — {track['title'][:40]}"))
+  1211→
+  1212→            # Обложка
+  1213→            def cover_thread():
+  1214→                try:
+  1215→                    cp = None
+  1216→                    if source == "soundcloud":
+  1217→                        cp = self.sc_api.download_cover(track.get("artwork_url", ""))
+  1218→                    elif source == "bandcamp":
+  1219→                        cp = self.bc_api.download_cover(track.get("artwork_url", ""))
+  1220→                    elif source == "deezer":
+  1221→                        cp = self.dz_api.download_cover(track.get("artwork_url", ""))
+  1222→                    elif source == "itunes":
+  1223→                        cp = self.it_api.download_cover(track.get("artwork_url", ""))
+  1224→                    elif source == "audius":
+  1225→                        cp = self.au_api.download_cover(track.get("artwork_url", ""))
+  1226→                    if cp and os.path.exists(cp):
+  1227→                        img = Image.open(cp)
+  1228→                        img = img.resize((80, 80), Image.LANCZOS)
+  1229→                        # PhotoImage создаём в главном потоке — Tk не потокобезопасен
+  1230→                        self._ui(lambda i=img: self._set_cover_from_img(i))
+  1231→                    else:
+  1232→                        self._ui(self._set_default_cover)
+  1233→                except Exception as e:
+  1234→                    log_error("Cover source", e)
+  1235→                    self._ui(self._set_default_cover)
+  1236→            threading.Thread(target=cover_thread, daemon=True).start()
+  1237→
+  1238→            # Метаданные
+  1239→            def meta_thread():
+  1240→                try:
+  1241→                    # Читаем зеркало (обычный атрибут), а не Tk-переменную — потокобезопасно
+  1242→                    meta_key = getattr(self, "_meta_source_key", "auto")
+  1243→                    meta = self.meta_fetcher.fetch(
+  1244→                        track["artist"], track["title"],
+  1245→                        track.get("album"), source=meta_key
+  1246→                    )
+  1247→                    self._ui(lambda m=meta: self._apply_metadata(m))
+  1248→                except Exception as e:
+  1249→                    log_error("Metadata thread", e)
+  1250→            threading.Thread(target=meta_thread, daemon=True).start()
+  1251→
+  1252→            log_info(f"[{source.upper()}] ▶ {track['artist']} - {track['title']}")
+  1253→
+  1254→        except Exception as e:
+  1255→            log_error(f"[{source.upper()}] Error", e)
+  1256→            self._ui_set_status(f"[{source.upper()}] Error: {str(e)[:40]}")
+  1257→
+  1258→    # ============================================================
+  1259→    # FALLBACK — авто-переход при ошибке воспроизведения
+  1260→    # Нормальная очередь:
+  1261→    #   1. Следующий трек очереди (пропуская битые в этой цепочке)
+  1262→    #   2. Конец списка — по кругу с начала (цикл, настройка в ⚙)
+  1263→    #   3. Рекомендация (SoundCloud related -> поиск по артисту -> Audius)
+  1264→    # ============================================================
+  1265→    def _request_fallback(self, track, depth, reason):
+  1266→        """Вызывается из воркера при ошибке. Подбирает замену и запускает её."""
+  1267→        log_info(f"[FALLBACK] depth={depth} reason={reason}")
+  1268→        self._failed_keys.add(self._track_key(track))
+  1269→
+  1270→        if not self.fallback_enabled:
+  1271→            self._ui_set_status(reason[:90])
+  1272→            self._ui_show_error("Error", self.t("error_play"))
+  1273→            return
+  1274→
+  1275→        if depth >= self.fallback_limit:
+  1276→            self._ui_set_status(self.t("fallback_limit") + f" | {reason[:40]}")
+  1277→            self._ui_show_error("Error", self.t("error_play"))
+  1278→            return
+  1279→
+  1280→        # 1) Следующий трек в текущем списке (пропускаем уже сломанные)
+  1281→        nxt_idx = self.current_track_idx + 1
+  1282→        while 0 <= nxt_idx < len(self.current_results) and \
+  1283→                self._track_key(self.current_results[nxt_idx]) in self._failed_keys:
+  1284→            nxt_idx += 1
+  1285→        if 0 <= nxt_idx < len(self.current_results):
+  1286→            nxt = self.current_results[nxt_idx]
+  1287→            self._ui_set_status(self.t("fallback_next", nxt.get("title", "?")[:35]))
+  1288→            self._schedule_fallback(nxt_idx, depth)
+  1289→            return
+  1290→
+  1291→        # 2) Очередь кончилась — цикл с начала (если включён)
+  1292→        if self.loop_enabled and len(self.current_results) > 1:
+  1293→            i = 0
+  1294→            while i < len(self.current_results) and \
+  1295→                    self._track_key(self.current_results[i]) in self._failed_keys:
+  1296→                i += 1
+  1297→            if i < len(self.current_results):
+  1298→                nxt = self.current_results[i]
+  1299→                self._ui_set_status(self.t("fallback_wrap", nxt.get("title", "?")[:35]))
+  1300→                self._schedule_fallback(i, depth)
+  1301→                return
+  1302→
+  1303→        # 3) Рекомендация
+  1304→        if self.recommend_on_end:
+  1305→            rec = self._get_recommended(track)
+  1306→            if rec:
+  1307→                self.current_results.append(rec)
+  1308→                self._ui_set_status(self.t("fallback_rec", rec.get("title", "?")[:35]))
+  1309→                self._schedule_fallback(len(self.current_results) - 1, depth)
+  1310→                return
+  1311→
+  1312→        # Нечего предложить — показываем реальную ошибку
+  1313→        self._ui_set_status(reason[:90])
+  1314→        self._ui_show_error("Error", self.t("error_play"))
+  1315→
+  1316→    def _schedule_fallback(self, idx, depth):
+  1317→        """Безопасный запуск следующей попытки из GUI-потока."""
+  1318→        self._ui(lambda i=idx, d=depth + 1: self.play_track(i, d))
+  1319→
+  1320→    def _already_in_results(self, track):
+  1321→        tid, src = track.get("id"), track.get("source")
+  1322→        for t in self.current_results:
+  1323→            if t.get("id") == tid and t.get("source") == src:
+  1324→                return True
+  1325→        return False
+  1326→
+  1327→    def _track_key(self, track):
+  1328→        """Уникальный ключ трека (источник + id) для очереди и fallback."""
+  1329→        try:
+  1330→            return (track.get("source"), str(track.get("id")))
+  1331→        except Exception:
+  1332→            return None
+  1333→
+  1334→    def _get_recommended(self, track):
+  1335→        """Подбирает рекомендованный трек. Без API-ключей, легковесно."""
+  1336→        artist = (track.get("artist") or "").strip()
+  1337→        title = (track.get("title") or "").strip()
+  1338→
+  1339→        # 1) SoundCloud related для трека SoundCloud
+  1340→        if track.get("source") == "soundcloud" and track.get("id") and self.sc_api.client_id:
+  1341→            try:
+  1342→                for t in self.sc_api.get_related(track["id"], limit=3):
+  1343→                    if not self._already_in_results(t) and self._track_key(t) not in self._failed_keys:
+  1344→                        return t
+  1345→            except Exception as e:
+  1346→                log_error("Fallback SC related", e)
+  1347→
+  1348→        # 2) SoundCloud-поиск по артисту (быстрый, один запрос)
+  1349→        if self.sc_api.client_id and artist:
+  1350→            try:
+  1351→                for t in self.sc_api.search(artist, limit=5):
+  1352→                    if not self._already_in_results(t) and self._track_key(t) not in self._failed_keys:
+  1353→                        return t
+  1354→            except Exception as e:
+  1355→                log_error("Fallback SC search", e)
+  1356→
+  1357→        # 3) Audius (децентрализованный, без ключа)
+  1358→        try:
+  1359→            q = f"{artist} {title}".strip()
+  1360→            if q:
+  1361→                for t in self.au_api.search(q, limit=5):
+  1362→                    if not self._already_in_results(t) and self._track_key(t) not in self._failed_keys:
+  1363→                        return t
+  1364→        except Exception as e:
+  1365→            log_error("Fallback Audius", e)
+  1366→
+  1367→        return None
+  1368→
+  1369→    def _recommend_for_current(self):
+  1370→        """Рекомендация для текущего трека очереди (или None)."""
+  1371→        if 0 <= self.current_track_idx < len(self.current_results):
+  1372→            rec = self._get_recommended(self.current_results[self.current_track_idx])
+  1373→            if rec and self._track_key(rec) not in self._failed_keys:
+  1374→                return rec
+  1375→        return None
+  1376→
+  1377→    def _set_cover_photo(self, photo):
+  1378→        self.cover_photo = photo
+  1379→        self.cover_label.configure(image=self.cover_photo)
+  1380→
+  1381→    def _set_cover_from_img(self, img):
+  1382→        """Создаёт PhotoImage и применяет обложку (только в главном потоке)."""
+  1383→        try:
+  1384→            self.cover_photo = ImageTk.PhotoImage(img)
+  1385→            self.cover_label.configure(image=self.cover_photo)
+  1386→        except Exception as e:
+  1387→            log_error("Cover apply", e)
+  1388→
+  1389→    def _download_progress_safe(self, downloaded):
+  1390→        """Thread-safe callback для прогресса скачивания."""
+  1391→        try:
+  1392→            mb = downloaded / (1024 * 1024)
+  1393→            if 0 <= self.current_track_idx < len(self.current_results):
+  1394→                src = self.current_results[self.current_track_idx].get("source", "?").upper()
+  1395→            else:
+  1396→                src = "?"
+  1397→            self._ui_set_status(self.t("downloading", src, mb))
+  1398→        except Exception:
+  1399→            pass
+  1400→
+  1401→    def _apply_metadata(self, meta):
+  1402→        try:
+  1403→            if meta.get("tags"):
+  1404→                self.meta_genre_label.configure(text=self.t("genre", ", ".join(meta["tags"])))
+  1405→            else:
+  1406→                self.meta_genre_label.configure(text="")
+  1407→
+  1408→            album = meta.get("album", "")
+  1409→            year = meta.get("year", "")
+  1410→            parts = []
+  1411→            if album:
+  1412→                parts.append(self.t("album", album))
+  1413→            if year:
+  1414→                parts.append(self.t("year", year))
+  1415→            if meta.get("source_used"):
+  1416→                parts.append(f"[{'+'.join(meta['source_used'])}]")
+  1417→            self.meta_album_label.configure(text="  •  ".join(parts))
+  1418→
+  1419→            bio = meta.get("bio", "")
+  1420→            if bio:
+  1421→                if len(bio) > 220:
+  1422→                    bio = bio[:217] + "..."
+  1423→                self.meta_bio_label.configure(text=bio)
+  1424→            else:
+  1425→                self.meta_bio_label.configure(text="")
+  1426→
+  1427→            img_url = meta.get("album_image") or meta.get("artist_image")
+  1428→            if img_url:
+  1429→                def load_img():
+  1430→                    try:
+  1431→                        from io import BytesIO
+  1432→                        req = urllib.request.Request(img_url, headers={
+  1433→                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+  1434→                        })
+  1435→                        with urllib.request.urlopen(req, timeout=10) as resp:
+  1436→                            data = resp.read()
+  1437→                            img = Image.open(BytesIO(data))
+  1438→                            img = img.resize((80, 80), Image.LANCZOS)
+  1439→                            # PhotoImage/виджеты — только в главном потоке
+  1440→                            self._ui(lambda i=img: self._set_cover_from_img(i))
+  1441→                    except Exception as e:
+  1442→                        log_error("Meta cover fallback", e)
+  1443→                threading.Thread(target=load_img, daemon=True).start()
+  1444→        except Exception as e:
+  1445→            log_error("Apply metadata", e)
+  1446→
+  1447→    def toggle_play(self):
+  1448→        if not self.player.is_playing and not self.player.is_paused:
+  1449→            # Возобновить очередь, если она была (стоп -> play)
+  1450→            if self.current_results and 0 <= self.current_track_idx < len(self.current_results):
+  1451→                self.play_track(self.current_track_idx)
+  1452→                return
+  1453→            # Иначе — трек из активной вкладки (учитываем, где находится пользователь)
+  1454→            try:
+  1455→                tab = self.notebook.index(self.notebook.select())
+  1456→            except Exception:
+  1457→                tab = 0
+  1458→            if tab == 1:
+  1459→                self.play_all_favorites()
+  1460→                return
+  1461→            sel = self.tree.selection()
+  1462→            if sel:
+  1463→                idx = int(self.tree.item(sel[0]).get("tags", ["0"])[0])
+  1464→                self.playlist_context = "search"
+  1465→                self.play_track(idx)
+  1466→            elif self.current_results:
+  1467→                self.playlist_context = "search"
+  1468→                self.play_track(0)
+  1469→            return
+  1470→        self.player.pause()
+  1471→        if self.player.is_paused:
+  1472→            self.play_btn.configure(text=FA["play"])
+  1473→            self.status_label.configure(text=self.t("paused"))
+  1474→        else:
+  1475→            self.play_btn.configure(text=FA["pause"])
+  1476→            track = self.player.current_track or {}
+  1477→            src = track.get("source", "?")[:2].upper()
+  1478→            self.status_label.configure(text=f"[{src}] ▶ {track.get('artist', '')} — {track.get('title', '')[:30]}...")
+  1479→
+  1480→    def stop(self):
+  1481→        self._play_seq += 1  # отменяем все ещё висящие воркеры загрузки
+  1482→        self.player.stop()
+  1483→        self.play_btn.configure(text=FA["play"])
+  1484→        self.progress_bar.set_value(0)
+  1485→        self.progress_label.configure(text="0:00 / 0:00")
+  1486→        self.meta_genre_label.configure(text="")
+  1487→        self.meta_album_label.configure(text="")
+  1488→        self.meta_bio_label.configure(text="")
+  1489→        self.status_label.configure(
+  1490→            text=f"{self.t('stopped')} | ♥:{len(self.fav_mgr.get_all())} | Cache: {get_cache_size_mb()} MB"
+  1491→        )
+  1492→        self._highlight_playing()
+  1493→        self.root.title(f"Music Player v{VERSION}")
+  1494→
+  1495→    def play_next(self):
+  1496→        nxt = self.current_track_idx + 1
+  1497→        if 0 <= nxt < len(self.current_results):
+  1498→            self.play_track(nxt)
+  1499→            return
+  1500→        # Конец очереди: цикл / рекомендации (настройки в ⚙)
+  1501→        if self.current_results and self.loop_enabled:
+  1502→            self._ui_set_status(self.t("loop_start"))
+  1503→            self.play_track(0)
+  1504→            return
+  1505→        if self.current_results and self.recommend_on_end:
+  1506→            rec = self._recommend_for_current()
+  1507→            if rec:
+  1508→                self.current_results.append(rec)
+  1509→                self._ui_set_status(self.t("queue_end_rec", rec.get("title", "?")[:35]))
+  1510→                self.play_track(len(self.current_results) - 1)
+  1511→                return
+  1512→        log_info("[PLAY] End of playlist")
+  1513→        self.stop()
+  1514→
+  1515→    def play_prev(self):
+  1516→        if self.current_track_idx > 0:
+  1517→            self.play_track(self.current_track_idx - 1)
+  1518→        elif self.current_results and self.loop_enabled and self.current_track_idx == 0:
+  1519→            self.play_track(len(self.current_results) - 1)
+  1520→        elif self.current_results and self.current_track_idx == 0:
+  1521→            self.play_track(0)  # перемотать текущий с начала
+  1522→
+  1523→    def seek_forward(self):
+  1524→        pos, dur = self.player.get_progress()
+  1525→        self.player.seek(min(pos + 10, dur - 1) if dur > 0 else pos + 10)
+  1526→        self.status_label.configure(text=self.t("seek_fwd"))
+  1527→        self.root.after(1500, lambda: self._restore_status())
+  1528→
+  1529→    def seek_back(self):
+  1530→        pos, _ = self.player.get_progress()
+  1531→        self.player.seek(max(0, pos - 10))
+  1532→        self.status_label.configure(text=self.t("seek_bwd"))
+  1533→        self.root.after(1500, lambda: self._restore_status())
+  1534→
+  1535→    def _restore_status(self):
+  1536→        if self.player.is_playing:
+  1537→            track = self.player.current_track or {}
+  1538→            src = track.get("source", "?")[:2].upper()
+  1539→            self.status_label.configure(
+  1540→                text=f"[{src}] ▶ {track.get('artist', '')} — {track.get('title', '')[:30]}... | Cache: {get_cache_size_mb()} MB"
+  1541→            )
+  1542→        else:
+  1543→            self.status_label.configure(
+  1544→                text=f"{self.t('ready')} | ♥:{len(self.fav_mgr.get_all())} | Cache: {get_cache_size_mb()} MB"
+  1545→            )
+  1546→
+  1547→    def _on_volume_change(self, val):
+  1548→        v = float(val)
+  1549→        self.player.set_volume(v)
+  1550→        self.config["volume"] = v
+  1551→        # Дебаунс записи конфига: слайдер шлёт событие на каждый тик
+  1552→        if self._vol_save_id:
+  1553→            try:
+  1554→                self.root.after_cancel(self._vol_save_id)
+  1555→            except Exception:
+  1556→                pass
+  1557→        self._vol_save_id = self.root.after(800, save_config, self.config)
+  1558→
+  1559→    def _schedule_ui_update(self):
+  1560→        if self.player.is_playing:
+  1561→            pos, dur = self.player.get_progress()
+  1562→            if dur > 0:
+  1563→                self.progress_bar.set_value(pos / dur)
+  1564→            self.progress_label.configure(text=self.player.get_progress_str())
+  1565→        self._update_job = self.root.after(500, self._schedule_ui_update)
+  1566→
+  1567→    def _init_tray(self):
+  1568→        try:
+  1569→            import pystray
+  1570→            from PIL import Image
+  1571→            icon_img = Image.new("RGB", (64, 64), color=(15, 15, 15))
+  1572→            menu = pystray.Menu(
+  1573→                pystray.MenuItem(self.t("tray_show"), self._show_window),
+  1574→                pystray.MenuItem("Play/Pause", self.toggle_play),
+  1575→                pystray.MenuItem("Stop", self.stop),
+  1576→                pystray.MenuItem(self.t("tray_exit"), self._exit_from_tray),
+  1577→            )
+  1578→            self.tray_icon = pystray.Icon("music_player", icon_img, "Music Player", menu)
+  1579→        except ImportError:
+  1580→            self.tray_icon = None
+  1581→
+  1582→    def _show_window(self):
+  1583→        self.root.deiconify()
+  1584→        self.root.lift()
+  1585→
+  1586→    def _exit_from_tray(self):
+  1587→        if self.tray_icon:
+  1588→            self.tray_icon.stop()
+  1589→        self.root.quit()
+  1590→
+  1591→    def _init_hotkeys(self):
+  1592→        try:
+  1593→            from pynput import keyboard
+  1594→            def on_press(key):
+  1595→                try:
+  1596→                    if key == keyboard.Key.media_play_pause:
+  1597→                        self._ui(self.toggle_play)
+  1598→                    elif key == keyboard.Key.media_next:
+  1599→                        self._ui(self.play_next)
+  1600→                    elif key == keyboard.Key.media_previous:
+  1601→                        self._ui(self.play_prev)
+  1602→                    elif key == keyboard.Key.media_stop:
+  1603→                        self._ui(self.stop)
+  1604→                except:
+  1605→                    pass
+  1606→            keyboard.Listener(on_press=on_press).start()
+  1607→        except ImportError:
+  1608→            pass
+  1609→        except Exception as e:
+  1610→            log_error("Hotkeys", e)
+  1611→
+  1612→    def _on_eq_preset(self, event=None):
+  1613→        preset = self.eq_preset_var.get()
+  1614→        presets = {
+  1615→            "Off":       {"enabled": False, "bass": 0,  "freq": 80,  "width": 80,  "mid": 0,  "treble": 0},
+  1616→            "Light":     {"enabled": True,  "bass": 4,  "freq": 80,  "width": 100, "mid": 0,  "treble": 2},
+  1617→            "Medium":    {"enabled": True,  "bass": 8,  "freq": 90,  "width": 80,  "mid": 0,  "treble": 3},
+  1618→            "Heavy":     {"enabled": True,  "bass": 12, "freq": 100, "width": 60,  "mid": -1, "treble": 5},
+  1619→            "V-Shape":   {"enabled": True,  "bass": 7,  "freq": 70,  "width": 120, "mid": -3, "treble": 7},
+  1620→            "Custom":    {"enabled": True,  "bass": self.eq_bass_var.get(), "freq": self.eq_bass_freq_var.get(),
+  1621→                          "width": self.eq_bass_w_var.get(), "mid": self.eq_mid_var.get(), "treble": self.eq_treble_var.get()},
+  1622→        }
+  1623→        p = presets.get(preset, presets["Off"])
+  1624→        self.eq_bass_var.set(p["bass"])
+  1625→        self.eq_bass_freq_var.set(p["freq"])
+  1626→        self.eq_bass_w_var.set(p["width"])
+  1627→        self.eq_mid_var.set(p["mid"])
+  1628→        self.eq_treble_var.set(p["treble"])
+  1629→        self.player.eq_enabled = p["enabled"]
+  1630→        self.player.eq_preset = preset
+  1631→        self.player.eq_bass_gain = p["bass"]
+  1632→        self.player.eq_bass_freq = p["freq"]
+  1633→        self.player.eq_bass_width = p["width"]
+  1634→        self.player.eq_mid_gain = p["mid"]
+  1635→        self.player.eq_treble_gain = p["treble"]
+  1636→        log_info(f"[EQ] Preset: {preset}")
+  1637→        if self.player.is_playing and self.current_track_idx >= 0 and self.current_results:
+  1638→            idx = self.current_track_idx
+  1639→            self.root.after(100, lambda i=idx: self.play_track(i))
+  1640→
+  1641→    def _on_eq_param(self, val=None):
+  1642→        if self.eq_preset_var.get() != "Custom":
+  1643→            self.eq_preset_var.set("Custom")
+  1644→        self.player.eq_enabled = True
+  1645→        self.player.eq_preset = "Custom"
+  1646→        self.player.eq_bass_gain = self.eq_bass_var.get()
+  1647→        self.player.eq_bass_freq = self.eq_bass_freq_var.get()
+  1648→        self.player.eq_bass_width = self.eq_bass_w_var.get()
+  1649→        self.player.eq_mid_gain = self.eq_mid_var.get()
+  1650→        self.player.eq_treble_gain = self.eq_treble_var.get()
+  1651→        # Debounced restart
+  1652→        if hasattr(self, '_eq_restart_id'):
+  1653→            self.root.after_cancel(self._eq_restart_id)
+  1654→        self._eq_restart_id = self.root.after(400, self._eq_apply_now)
+  1655→
+  1656→    def _eq_apply_now(self):
+  1657→        if self.player.is_playing and self.current_track_idx >= 0 and self.current_results:
+  1658→            self.play_track(self.current_track_idx)
+  1659→
+  1660→    # ============================================================
+  1661→    # НАСТРОЙКИ (шестерёнка ⚙) — очередь, fallback и иконки
+  1662→    # ============================================================
+  1663→    def _open_settings(self):
+  1664→        win = tk.Toplevel(self.root)
+  1665→        win.title(self.t("settings_title"))
+  1666→        win.configure(bg=COLORS["bg"])
+  1667→        win.transient(self.root)
+  1668→        win.resizable(False, False)
+  1669→
+  1670→        tk.Label(win, text=self.t("settings_queue"), bg=COLORS["bg"], fg=COLORS["accent"],
+  1671→                 font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(14, 4))
+  1672→
+  1673→        var_loop = tk.BooleanVar(value=self.loop_enabled)
+  1674→        var_rec = tk.BooleanVar(value=self.recommend_on_end)
+  1675→        var_fb = tk.BooleanVar(value=self.fallback_enabled)
+  1676→        for var, label in ((var_loop, self.t("set_loop")),
+  1677→                           (var_rec, self.t("set_rec")),
+  1678→                           (var_fb, self.t("set_fb"))):
+  1679→            tk.Checkbutton(win, text=label, variable=var, bg=COLORS["bg"], fg=COLORS["fg"],
+  1680→                           selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
+  1681→                           activeforeground=COLORS["fg"], highlightthickness=0,
+  1682→                           font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=2)
+  1683→
+  1684→        row = tk.Frame(win, bg=COLORS["bg"])
+  1685→        row.pack(fill="x", padx=16, pady=(4, 6))
+  1686→        tk.Label(row, text=self.t("set_fb_limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+  1687→                 font=("Segoe UI", 9)).pack(side=tk.LEFT, padx=(0, 6))
+  1688→        var_limit = tk.IntVar(value=self.fallback_limit)
+  1689→        tk.Spinbox(row, from_=1, to=10, textvariable=var_limit, width=4,
+  1690→                   bg=COLORS["bg_tertiary"], fg=COLORS["fg"], buttonbackground=COLORS["bg_tertiary"],
+  1691→                   insertbackground=COLORS["fg"], relief=tk.FLAT,
+  1692→                   font=("Segoe UI", 9)).pack(side=tk.LEFT)
+  1693→
+  1694→        tk.Label(win, text=self.t("set_ui"), bg=COLORS["bg"], fg=COLORS["accent"],
+  1695→                 font=("Segoe UI", 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
+  1696→        var_icons = tk.BooleanVar(value=self.icon_mode == "emoji")
+  1697→        tk.Checkbutton(win, text=self.t("set_icons"), variable=var_icons, bg=COLORS["bg"], fg=COLORS["fg"],
+  1698→                       selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
+  1699→                       activeforeground=COLORS["fg"], highlightthickness=0,
+  1700→                       font=("Segoe UI", 9), anchor="w").pack(fill="x", padx=16, pady=2)
+  1701→
+  1702→        btns = tk.Frame(win, bg=COLORS["bg"])
+  1703→        btns.pack(fill="x", padx=16, pady=(10, 14))
+  1704→
+  1705→        def _save():
+  1706→            self.loop_enabled = bool(var_loop.get())
+  1707→            self.recommend_on_end = bool(var_rec.get())
+  1708→            self.fallback_enabled = bool(var_fb.get())
+  1709→            try:
+  1710→                self.fallback_limit = max(1, min(10, int(var_limit.get())))
+  1711→            except Exception:
+  1712→                self.fallback_limit = MAX_FALLBACK_DEPTH
+  1713→            self.config["queue"] = {
+  1714→                "loop": self.loop_enabled,
+  1715→                "recommend_on_end": self.recommend_on_end,
+  1716→                "fallback_enabled": self.fallback_enabled,
+  1717→                "fallback_limit": self.fallback_limit,
+  1718→            }
+  1719→            self.icon_mode = "emoji" if var_icons.get() else "plain"
+  1720→            self.config.setdefault("ui", {})["icon_mode"] = self.icon_mode
+  1721→            save_config(self.config)
+  1722→            self._apply_icon_mode()
+  1723→            log_info(f"[SETTINGS] loop={self.loop_enabled} rec={self.recommend_on_end} "
+  1724→                     f"fb={self.fallback_enabled} limit={self.fallback_limit} icons={self.icon_mode}")
+  1725→            win.destroy()
+  1726→
+  1727→        tk.Button(btns, text=self.t("set_save"), command=_save,
+  1728→                  bg=COLORS["accent"], fg="#ffffff", relief=tk.FLAT, cursor="hand2",
+  1729→                  font=("Segoe UI", 9, "bold"), padx=14, pady=4).pack(side=tk.RIGHT)
+  1730→        tk.Button(btns, text=self.t("set_cancel"), command=win.destroy,
+  1731→                  bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
+  1732→                  font=("Segoe UI", 9), padx=14, pady=4).pack(side=tk.RIGHT, padx=(0, 8))
+  1733→
+  1734→        # Центрируем окно настроек над главным окном
+  1735→        win.update_idletasks()
+  1736→        try:
+  1737→            w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+  1738→            x = self.root.winfo_x() + max(0, (self.root.winfo_width() - w) // 2)
+  1739→            y = self.root.winfo_y() + max(0, (self.root.winfo_height() - h) // 3)
+  1740→            win.geometry(f"+{x}+{y}")
+  1741→        except Exception:
+  1742→            pass
+  1743→
+  1744→    def _apply_icon_mode(self):
+  1745→        """Перерисовывает все иконки после смены набора (emoji <-> plain)."""
+  1746→        FA.update(build_icons(self.icon_mode))
+  1747→        emoji_font = self.icon_mode == "emoji"
+  1748→        self.fa_font = load_font(self.root, size=14, emoji=emoji_font)
+  1749→        self.fa_font_big = load_font(self.root, size=18, emoji=emoji_font)
+  1750→        self.fa_font_small = load_font(self.root, size=11, emoji=emoji_font)
+  1751→
+  1752→        self.settings_btn.configure(text=FA["settings"], font=self.fa_font_small)
+  1753→        self.lang_ru_btn.configure(text=FA["flag_ru"])
+  1754→        self.lang_en_btn.configure(text=FA["flag_us"])
+  1755→        self.search_btn.configure(text=FA["search"], font=self.fa_font)
+  1756→        self.prev_btn.configure(text=FA["prev"], font=self.fa_font_big)
+  1757→        self.rewind_btn.configure(text=FA["rewind"], font=self.fa_font_big)
+  1758→        self.forward_btn.configure(text=FA["forward"], font=self.fa_font_big)
+  1759→        self.next_btn.configure(text=FA["next"], font=self.fa_font_big)
+  1760→        self.stop_btn.configure(text=FA["stop"], font=self.fa_font_big)
+  1761→        self.play_btn.configure(
+  1762→            text=FA["pause"] if self.player.is_playing and not self.player.is_paused else FA["play"],
+  1763→            font=self.fa_font_big)
+  1764→        self.play_all_fav_btn.configure(text=FA["fav_play_all"], font=self.fa_font_big)
+  1765→        self.del_fav_btn.configure(text=FA["fav_del"], font=self.fa_font_big)
+  1766→        self.clear_fav_btn.configure(text=FA["fav_clear"], font=self.fa_font_big)
+  1767→
+  1768→    def on_close(self):
+  1769→        self._play_seq += 1
+  1770→        log_info(f"[INFO] Closing player, cleaning cache...")
+  1771→        self.status_label.configure(text="Cleaning cache before exit...")
+  1772→        self.root.update()
+  1773→        self.player.cleanup_all()
+  1774→        save_config(self.config)
+  1775→        self.player.cleanup()
+  1776→        if self.tray_icon:
+  1777→            try:
+  1778→                self.tray_icon.stop()
+  1779→            except:
+  1780→                pass
+  1781→        if self._update_job:
+  1782→            self.root.after_cancel(self._update_job)
+  1783→        log_info(f"[INFO] Exit. Version {VERSION}")
+  1784→        self.root.destroy()
+  1785→        os._exit(0)
+  1786→
+  1787→
+  1788→def main():
+  1789→    root = tk.Tk()
+  1790→    MusicPlayer(root)
+  1791→    root.mainloop()
+  1792→
+  1793→
+  1794→if __name__ == "__main__":
+  1795→    main()
+  1796→

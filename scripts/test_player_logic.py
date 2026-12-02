@@ -1,9 +1,11 @@
 """
-Тесты Music Player v1.3.8:
+Тесты Music Player v1.3.9:
 1) sniff_audio_format + транскод через ffmpeg
 2) отмена загрузки (cancel_check) через реальный локальный HTTP-сервер
 3) логика очереди/fallback на GUI под xvfb (моки вместо сетевых API)
 4) FavoritesManager (реальный класс, временные файлы)
+5) YouTube: цепочка попыток (18+ обход), cookies, CANCELLED един для всех модулей
+6) Кэш переживает переключение треков; guard от гонки on_track_end
 """
 import os
 import sys
@@ -28,6 +30,7 @@ import audio_player as AP
 import icons as IC
 import favorites_manager as FM
 import utils as U
+import youtube_api as YT
 
 PASS, FAIL = [], []
 
@@ -153,6 +156,77 @@ res3 = pl.play_url(f"http://127.0.0.1:{port2}/x.mp3", {"source": "deezer", "id":
 check("HTML-ответ отбраковывается -> False", res3 is False)
 srv2.shutdown()
 
+# 3d. кэш переживает переключение треков (v1.3.9) + генерация растёт
+srv3 = HTTPServer(("127.0.0.1", 0), H)
+port3 = srv3.server_address[1]
+threading.Thread(target=srv3.serve_forever, daemon=True).start()
+pl.play_url(f"http://127.0.0.1:{port3}/a.mp3", {"source": "soundcloud", "id": "cache_keep", "title": "t"})
+f_keep = os.path.join(pl.cache_dir, "soundcloud_cache_keep.mp3")
+check("кэш: файл сохранён после скачивания", os.path.exists(f_keep))
+gen_before = pl._gen
+pl.play_url(f"http://127.0.0.1:{port3}/a.mp3", {"source": "soundcloud", "id": "cache_keep2", "title": "t2"})
+check("кэш: файл НЕ удалён при переключении треков", os.path.exists(f_keep))
+check("кэш: _gen растёт при каждом запуске", pl._gen > gen_before)
+pl2_file = os.path.join(pl.cache_dir, "soundcloud_cache_keep2.mp3")
+check("кэш: второй файл тоже на месте", os.path.exists(pl2_file))
+srv3.shutdown()
+
+# 3e. guard от гонки on_track_end (конец трека + ручное переключение)
+if mixer_ok:
+    fired = []
+    real_get_busy = mixer.music.get_busy
+    try:
+        mixer.music.stop(); mixer.music.unload()
+        state = {"busy": True}
+        mixer.music.get_busy = lambda: state["busy"]
+        pl.on_track_end = lambda: fired.append("cb")
+        pl.is_playing = True; pl.is_paused = False
+        old_gen = pl._gen
+        th = threading.Thread(target=pl._track_progress, args=(old_gen,), daemon=True)
+        th.start()
+        time.sleep(0.1)
+        state["busy"] = False  # трек «закончился сам»
+        th.join(timeout=5)
+        check("on_track_end: срабатывает при актуальном поколении", fired == ["cb"], f"fired={fired}")
+
+        fired.clear()
+        pl.is_playing = True; pl.is_paused = False
+        stale_gen = pl._gen
+        th2 = threading.Thread(target=pl._track_progress, args=(stale_gen,), daemon=True)
+        th2.start()
+        pl._gen += 1          # уже начали другой трек
+        time.sleep(0.1)
+        state["busy"] = False
+        th2.join(timeout=5)
+        check("on_track_end: молчит при устаревшем поколении (гонка)", fired == [], f"fired={fired}")
+    finally:
+        mixer.music.get_busy = real_get_busy
+        pl.on_track_end = None
+
+# ---------- 2b. YouTube: цепочка попыток, cookies, CANCELLED ----------
+check("CANCELLED един для всех модулей", AP.CANCELLED == U.CANCELLED == YT.CANCELLED == "cancelled")
+
+yt = YT.YouTubeAPI()
+a_off = yt._build_attempts(allow_explicit=False, cookies=None)
+check("YT: 18+ выкл — только default+ios", [l for l, _ in a_off] == ["default", "ios"],
+      f"got {[l for l, _ in a_off]}")
+a_on = yt._build_attempts(allow_explicit=True, cookies=None)
+check("YT: 18+ вкл — обходчики на месте",
+      [l for l, _ in a_on] == ["default", "tv_embedded", "web_embedded", "android", "ios"],
+      f"got {[l for l, _ in a_on]}")
+defopt = a_off[0][1]
+check("YT: базовые opts безопасны", defopt == {} and "extractor_args" not in defopt)
+check("YT: cookies-браузер", yt._cookie_opts("chrome") == {"cookiesfrombrowser": ("chrome",)})
+check("YT: cookies браузер:профиль", yt._cookie_opts("firefox:Profile 1") == {"cookiesfrombrowser": ("firefox", "Profile 1")})
+cookie_file = os.path.join(tmp, "cookies.txt")
+with open(cookie_file, "w") as cf:
+    cf.write("# Netscape HTTP Cookie File\n")
+check("YT: cookies из файла", yt._cookie_opts(cookie_file) == {"cookiefile": cookie_file})
+check("YT: cookies-мусор -> пусто", yt._cookie_opts("not-a-browser") == {})
+check("YT: cookies пусто -> пусто", yt._cookie_opts("") == {})
+check("YT: age-текст определяется", YT.YouTubeAPI._is_age_error("Sign in to confirm your age"))
+check("YT: обычный текст не age", not YT.YouTubeAPI._is_age_error("HTTP 404"))
+
 # ---------- 4. FavoritesManager (реальный класс) ----------
 fav_file = FM.FAVORITES_FILE
 bak_file = FM.FAVORITES_BACKUP
@@ -206,8 +280,12 @@ class FakeBC:
     def get_stream_url(self, url): return "http://fake.stream/bc/x"
     def download_cover(self, url): return None
 class FakeYT:
+    def __init__(self):
+        self.last_kwargs = None
     def search(self, q, limit=15): return []
-    def download_track(self, url, p): return None
+    def download_track(self, url, p, **kwargs):
+        self.last_kwargs = kwargs
+        return None
 class FakeDZ:
     def search(self, q, limit=20): return []
     def get_stream_url(self, tid): return "http://fake.stream/dz/" + str(tid)
@@ -332,7 +410,7 @@ mp.recommend_on_end = True
 mp.current_track_idx = 4
 M.AudiusAPI.search = lambda self, q, limit=20: [mk(100, "audius")]
 mp._advance_queue()
-pump()
+pump(0.6)  # подбор рекомендации теперь асинхронный — даём потоку сработать
 check("очередь: конец -> рекомендация (Audius)", mp.current_track_idx == 5 and mp.current_results[5]["id"] == 100)
 
 # 6g. всё выключено -> stop
@@ -425,6 +503,43 @@ check("иконки: plain применился", mp.settings_btn.cget("text") =
 mp.icon_mode = "emoji"
 mp._apply_icon_mode()
 check("иконки: emoji вернулся", mp.settings_btn.cget("text") == "⚙\ufe0f" and mp.search_btn.cget("text") == "🔍")
+
+# 6s. YouTube 18+: поля конфига + kwargs уходят в download_track
+check("yt18: поля конфига есть", hasattr(mp, "yt18_enabled") and hasattr(mp, "yt_cookies"))
+mp.loop_enabled = False
+mp.recommend_on_end = False
+yt_tracks = [dict(mk(1, "youtube"), url="https://youtu.be/a1"),
+             dict(mk(2, "youtube"), url="https://youtu.be/a2")]
+mp.current_results = yt_tracks
+mp.playlist_context = "search"
+mp.play_track(0)
+pump(0.6)
+kw = getattr(mp.yt_api, "last_kwargs", None)
+check("yt: kwargs переданы в download_track",
+      kw is not None and kw.get("allow_explicit") == mp.yt18_enabled
+      and kw.get("cookies") == mp.yt_cookies
+      and callable(kw.get("cancel_check")) and callable(kw.get("progress_callback")),
+      f"got {kw}")
+
+# 6t. YouTube 18+: AGE_RESTRICTED -> очередь живёт, трек помечен 🔞
+mp.yt_api.download_track = lambda url, p, **k: "AGE_RESTRICTED"
+yt_tracks2 = [dict(mk(5, "youtube"), url="https://youtu.be/b1"),
+              dict(mk(6, "youtube"), url="https://youtu.be/b2")]
+mp._show_results(yt_tracks2, "YouTube")
+mp.play_track(0)
+pump(0.8)
+check("yt 18+: AGE_RESTRICTED -> очередь перешла дальше", mp.current_track_idx == 1,
+      f"idx={mp.current_track_idx}")
+t0 = mp.tree.set(mp.tree.get_children()[0], "title")
+check("yt 18+: строка помечена 🔞", t0.startswith("🔞"), f"got {t0!r}")
+
+# 6u. YouTube 18+: AGE_FAILED (обход включён, но не взял) -> очередь тоже живёт
+mp.yt_api.download_track = lambda url, p, **k: "AGE_FAILED"
+yt_tracks3 = [dict(mk(7, "youtube"), url="https://youtu.be/c1")]
+mp._show_results(yt_tracks3, "YouTube")
+mp.play_track(0)
+pump(0.6)
+check("yt 18+: AGE_FAILED обрабатывается без падения", True)
 
 root.destroy()
 

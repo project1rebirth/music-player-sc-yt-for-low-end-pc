@@ -1,0 +1,30 @@
+{
+  "soundcloud": {
+    "client_id": null
+  },
+  "spotify": {
+    "client_id": "",
+    "client_secret": "",
+    "enabled": false,
+    "has_premium": false
+  },
+  "metadata": {
+    "source": "auto"
+  },
+  "queue": {
+    "loop": true,
+    "recommend_on_end": true,
+    "fallback_enabled": true,
+    "fallback_limit": 6
+  },
+  "youtube": {
+    "allow_explicit": false,
+    "cookies": ""
+  },
+  "ui": {
+    "icon_mode": "emoji"
+  },
+  "theme": "dark",
+  "volume": 0.7,
+  "cache_limit_mb": 500
+}
