@@ -1,5 +1,5 @@
 """
-Music Player v1.3.13-lite (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.14-lite (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
 Метаданные: карточка трека (обложка, альбом, год, жанры, био) + окно «О треке»
 для любого трека из поиска/избранного (ПКМ).
@@ -28,8 +28,9 @@ from audio_player import AudioPlayer, CANCELLED
 from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
 from icons import load_font, build_icons, ui_family
+from themes import THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme, BRAND_COLORS
 
-VERSION = "1.3.13-lite"
+VERSION = "1.3.14-lite"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -64,7 +65,7 @@ SRC_BADGES = {
 
 I18N = {
     "ru": {
-        "search_tab": "Поиск", "fav_tab": "Избранное",
+        "search_tab": "\U0001F50D Поиск", "fav_tab": "\u2665 Избранное",
         "search_placeholder": "Поиск...", "limit": "Лимит:", "meta": "Мета:",
         "meta_auto": "Авто", "meta_off": "Выкл",
         "col_num": "#", "col_artist": "ИСПОЛНИТЕЛЬ", "col_title": "ТРЕК",
@@ -134,9 +135,14 @@ I18N = {
         "info_about": "Об исполнителе",
         "info_duration": "Длительность: {}",
         "info_close": "Закрыть",
+        "theme_dark": "Тёмная", "theme_black": "Чёрная (OLED)", "theme_light": "Светлая",
+        "theme_ocean": "Океан", "theme_sunset": "Синтвейв", "theme_forest": "Лес",
+        "theme_changed": "Тема: {}",
+        "tooltip_theme": "Сменить тему (Ctrl+T)",
+        "set_theme": "Тема интерфейса:",
     },
     "en": {
-        "search_tab": "Search", "fav_tab": "Favorites",
+        "search_tab": "\U0001F50D Search", "fav_tab": "\u2665 Favorites",
         "search_placeholder": "Search...", "limit": "Limit:", "meta": "Meta:",
         "meta_auto": "Auto", "meta_off": "Off",
         "col_num": "#", "col_artist": "ARTIST", "col_title": "TRACK",
@@ -206,6 +212,11 @@ I18N = {
         "info_about": "About the artist",
         "info_duration": "Duration: {}",
         "info_close": "Close",
+        "theme_dark": "Dark", "theme_black": "Black (OLED)", "theme_light": "Light",
+        "theme_ocean": "Ocean", "theme_sunset": "Synthwave", "theme_forest": "Forest",
+        "theme_changed": "Theme: {}",
+        "tooltip_theme": "Switch theme (Ctrl+T)",
+        "set_theme": "Interface theme:",
     }
 }
 
@@ -248,6 +259,12 @@ class ClickableProgressbar(tk.Canvas):
         self._value = max(0.0, min(1.0, value))
         self._draw()
 
+    def set_colors(self, bg_color, fill_color):
+        """Перекраска при смене темы (фон дорожки + цвет заполнения)."""
+        self._bg_color = bg_color
+        self._fill_color = fill_color
+        self._draw()
+
 
 class MusicPlayer:
     def __init__(self, root):
@@ -282,6 +299,15 @@ class MusicPlayer:
             self.icon_mode = "emoji"
         FA.update(build_icons(self.icon_mode))
         emoji_font = self.icon_mode == "emoji"
+
+        # Тема интерфейса: применяется ДО построения UI (config -> ui.theme)
+        self.theme_key = self.config.get("ui", {}).get("theme", "dark")
+        if not is_valid_theme(self.theme_key):
+            self.theme_key = "dark"
+        apply_theme(self.theme_key)
+        # Реестр тематических виджетов: (widget, {опция: роль-цвета}) — живая смена темы
+        self._themed = []
+        self._reg(self.root, bg="bg")  # фон самого окна тоже перекрашивается
 
         # YouTube 18+: разрешение обхода age-gate + cookies (⚙ -> config.json -> youtube)
         ycfg = self.config.get("youtube", {})
@@ -325,6 +351,10 @@ class MusicPlayer:
         self._tooltip_win = None
         self._tooltip_after = None
         self._vol_save_id = None
+        # Реестр виджетов открытого окна настроек (для живого предпросмотра темы)
+        self._dialog_themed = []
+        self._cover_is_real = False
+        self._badge_state = ("", True)
 
         # Шрифт интерфейса: Segoe UI на Windows, честный фолбэк с кириллицей на прочих ОС
         self.ui_family = ui_family(self.root)
@@ -335,6 +365,10 @@ class MusicPlayer:
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self._pump_ui_queue()
         self._schedule_ui_update()
+        # Горячие клавиши окна: Ctrl+T — следующая тема, Ctrl+F — фокус в поиск
+        self.root.bind("<Control-t>", self._hotkey_next_theme)
+        self.root.bind("<Control-f>", self._hotkey_focus_search)
+        self.root.bind("<Control-T>", self._hotkey_next_theme)
 
         self.player.on_track_end = self._on_track_end
 
@@ -397,7 +431,7 @@ class MusicPlayer:
         style.configure("Custom.Treeview.Heading", background=COLORS["bg_tertiary"], foreground=COLORS["fg"],
                        font=(self.ui_family, 9, "bold"), borderwidth=0)
         style.map("Custom.Treeview", background=[("selected", COLORS["selection"])],
-                  foreground=[("selected", COLORS["fg"])])
+                  foreground=[("selected", COLORS["selection_fg"])])
         style.configure("Custom.Vertical.TScrollbar", background=COLORS["bg_tertiary"],
                        troughcolor=COLORS["bg_secondary"], borderwidth=0, arrowsize=12)
         style.configure("Custom.TCombobox", fieldbackground=COLORS["bg_tertiary"],
@@ -406,12 +440,85 @@ class MusicPlayer:
                   selectbackground=[("readonly", COLORS["selection"])])
         style.configure("Custom.TNotebook", background=COLORS["bg"], tabmargins=[2, 5, 2, 0])
         style.configure("Custom.TNotebook.Tab", background=COLORS["bg_tertiary"], foreground=COLORS["fg"],
-                        font=(self.ui_family, 10), padding=[10, 4])
+                        font=(self.ui_family, 10), padding=[12, 5])
         style.map("Custom.TNotebook.Tab", background=[("selected", COLORS["accent"])],
-                  foreground=[("selected", "#ffffff")], expand=[("selected", [1, 1, 1, 0])])
+                  foreground=[("selected", COLORS["accent_fg"])], expand=[("selected", [1, 1, 1, 0])])
+
+    # ============================================================
+    # ТЕМЫ ИНТЕРФЕЙСА — живое переключение без рестарта (config -> ui.theme)
+    # Палитры лежат в themes.py; COLORS мутируется, виджеты перенастраиваются
+    # по реестру ролей. Ноль картинок, ноль таймеров — на low-end бесплатно.
+    # ============================================================
+    def _reg(self, widget, **spec):
+        """Регистрирует виджет: spec = {опция Tk: роль палитры}.
+        При смене темы перенастраивается; закрытые диалоги выкидываются из реестра."""
+        widget._theme_spec = spec
+        self._themed.append((widget, spec))
+        return widget
+
+    def _apply_theme_pass(self, registry):
+        """Перенастраивает живые виджеты реестра под текущую палитру."""
+        alive = []
+        for w, spec in registry:
+            try:
+                if not w.winfo_exists():
+                    continue
+                w.configure(**{k: COLORS[role] for k, role in spec.items()})
+                alive.append((w, spec))
+            except tk.TclError:
+                continue  # виджет уничтожен или опция не применима
+            except Exception as e:
+                log_error("Theme pass", e)
+        return alive
+
+    def _theme_name(self, key):
+        return self.t(f"theme_{key}")
+
+    def _set_theme(self, key, save=True):
+        """Переключает тему на лету. save=False — предпросмотр из окна настроек."""
+        if not is_valid_theme(key):
+            return False
+        self.theme_key = key
+        apply_theme(key)
+        self._setup_styles()
+        self._themed = self._apply_theme_pass(self._themed)
+        if self._dialog_themed:
+            self._dialog_themed = self._apply_theme_pass(self._dialog_themed)
+        # Особые виджеты вне реестра
+        self.progress_bar.set_colors(COLORS["progress_bg"], COLORS["progress_fill"])
+        for tree in (self.tree, self.fav_tree):
+            tree.tag_configure("playing", foreground=COLORS["accent"])
+            tree.tag_configure("even", background=COLORS["zebra"])
+            tree.tag_configure("odd", background=COLORS["bg_secondary"])
+        self._update_lang_buttons()
+        self._set_source_badge(*self._badge_state)
+        self._on_source_change()  # бренд-цвет рамки поля поиска не зависит от темы
+        if not self._cover_is_real:
+            self._set_default_cover()  # заглушка обложки перекрашивается
+        if self.search_var.get() == self._last_placeholder:
+            self.search_entry.configure(fg=COLORS["fg_secondary"])
+        if save:
+            self.config.setdefault("ui", {})["theme"] = key
+            save_config(self.config)
+            log_info(f"Theme: {key}")
+            self._ui_set_status(self.t("theme_changed", self._theme_name(key)))
+        return True
+
+    def _cycle_theme(self):
+        """Следующая тема по кругу — кнопка 🎨 в шапке и Ctrl+T."""
+        nxt = next_theme(self.theme_key)
+        self._set_theme(nxt, save=True)
+
+    def _hotkey_next_theme(self, event=None):
+        self._cycle_theme()
+        return "break"
+
+    def _hotkey_focus_search(self, event=None):
+        self.search_entry.focus_set()
+        return "break"
 
     def _build_ui(self):
-        lang_bar = tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=4)
+        lang_bar = self._reg(tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=4), bg="bg")
         lang_bar.pack(fill=tk.X)
 
         self.settings_btn = self._make_fa_btn(lang_bar, FA["settings"], self._open_settings,
@@ -419,29 +526,35 @@ class MusicPlayer:
         self.settings_btn.pack(side=tk.LEFT)
         self._add_tooltip(self.settings_btn, "tooltip_settings")
 
+        # Быстрая смена темы — 🎨 рядом с шестерёнкой (плюс Ctrl+T)
+        self.theme_btn = self._make_fa_btn(lang_bar, FA["theme"], self._cycle_theme,
+                                           font=self.fa_font_small, padx=6)
+        self.theme_btn.pack(side=tk.LEFT, padx=(6, 0))
+        self._add_tooltip(self.theme_btn, "tooltip_theme")
+
         self.lang_ru_btn = tk.Button(lang_bar, text=FA["flag_ru"], bg=COLORS["bg_tertiary"],
                                      fg=COLORS["fg"], relief=tk.FLAT, font=(self.ui_family, 14),
                                      cursor="hand2", width=3, command=lambda: self._set_lang("ru"))
         self.lang_ru_btn.pack(side=tk.RIGHT, padx=(4, 0))
         self.lang_ru_btn.bind("<Enter>", lambda e: self.lang_ru_btn.configure(bg=COLORS["hover"]))
-        self.lang_ru_btn.bind("<Leave>", lambda e: self.lang_ru_btn.configure(bg=COLORS["bg_tertiary"]))
+        self.lang_ru_btn.bind("<Leave>", lambda e: self._update_lang_buttons())
 
         self.lang_en_btn = tk.Button(lang_bar, text=FA["flag_us"], bg=COLORS["bg_tertiary"],
                                      fg=COLORS["fg"], relief=tk.FLAT, font=(self.ui_family, 14),
                                      cursor="hand2", width=3, command=lambda: self._set_lang("en"))
         self.lang_en_btn.pack(side=tk.RIGHT, padx=(0, 4))
         self.lang_en_btn.bind("<Enter>", lambda e: self.lang_en_btn.configure(bg=COLORS["hover"]))
-        self.lang_en_btn.bind("<Leave>", lambda e: self.lang_en_btn.configure(bg=COLORS["bg_tertiary"]))
+        self.lang_en_btn.bind("<Leave>", lambda e: self._update_lang_buttons())
 
         self._update_lang_buttons()
 
         self.notebook = ttk.Notebook(self.root, style="Custom.TNotebook")
 
         # ===== SEARCH TAB =====
-        search_tab = tk.Frame(self.notebook, bg=COLORS["bg"])
+        search_tab = self._reg(tk.Frame(self.notebook, bg=COLORS["bg"]), bg="bg")
         self.notebook.add(search_tab, text=self.t("search_tab"))
 
-        top = tk.Frame(search_tab, bg=COLORS["bg"], padx=12, pady=10)
+        top = self._reg(tk.Frame(search_tab, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
         top.pack(fill=tk.X)
 
         self.source_var = tk.StringVar(value="SoundCloud")
@@ -451,19 +564,20 @@ class MusicPlayer:
         self.source_combo.pack(side=tk.LEFT, padx=(0, 6))
         self.source_combo.bind("<<ComboboxSelected>>", self._on_source_change)
 
-        self.limit_label = tk.Label(top, text=self.t("limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                    font=(self.ui_family, 9))
+        self.limit_label = self._reg(tk.Label(top, text=self.t("limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                                    font=(self.ui_family, 9)), bg="bg", fg="fg_secondary")
         self.limit_label.pack(side=tk.LEFT, padx=(4, 2))
         self.limit_var = tk.StringVar(value="15")
-        self.limit_entry = tk.Entry(top, textvariable=self.limit_var, bg=COLORS["bg_tertiary"],
+        self.limit_entry = self._reg(tk.Entry(top, textvariable=self.limit_var, bg=COLORS["bg_tertiary"],
                                     fg=COLORS["fg"], insertbackground=COLORS["fg"], font=(self.ui_family, 10),
                                     relief=tk.FLAT, highlightthickness=1, highlightcolor=COLORS["accent"],
-                                    highlightbackground=COLORS["border"], width=5, justify=tk.CENTER)
+                                    highlightbackground=COLORS["border"], width=5, justify=tk.CENTER),
+                                    bg="bg_tertiary", fg="fg", insertbackground="fg", highlightbackground="border")
         self.limit_entry.pack(side=tk.LEFT, padx=(0, 8), ipady=3)
         self.limit_entry.bind("<Return>", lambda e: self.do_search())
 
-        self.meta_label = tk.Label(top, text=self.t("meta"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                   font=(self.ui_family, 9))
+        self.meta_label = self._reg(tk.Label(top, text=self.t("meta"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                                   font=(self.ui_family, 9)), bg="bg", fg="fg_secondary")
         self.meta_label.pack(side=tk.LEFT, padx=(8, 2))
         self.meta_source_var = tk.StringVar(value=self.t("meta_auto"))
         meta_values = [self.t("meta_auto"), "Deezer", "iTunes", "MusicBrainz", self.t("meta_off")]
@@ -479,10 +593,11 @@ class MusicPlayer:
 
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", self._on_search_change)
-        self.search_entry = tk.Entry(top, textvariable=self.search_var, bg=COLORS["bg_tertiary"],
+        self.search_entry = self._reg(tk.Entry(top, textvariable=self.search_var, bg=COLORS["bg_tertiary"],
                                      fg=COLORS["fg"], insertbackground=COLORS["fg"], font=(self.ui_family, 11),
                                      relief=tk.FLAT, highlightthickness=1, highlightcolor=COLORS["accent"],
-                                     highlightbackground=COLORS["border"])
+                                     highlightbackground=COLORS["border"]),
+                                     bg="bg_tertiary", fg="fg", insertbackground="fg", highlightbackground="border")
         self.search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=5)
         self.search_entry.bind("<Return>", lambda e: self.do_search())
         self.search_entry.insert(0, self.t("search_placeholder"))
@@ -492,7 +607,7 @@ class MusicPlayer:
         self.search_btn = self._make_fa_btn(top, FA["search"], self.do_search, font=self.fa_font)
         self.search_btn.pack(side=tk.LEFT, padx=(8, 0))
 
-        list_frame = tk.Frame(search_tab, bg=COLORS["bg_secondary"])
+        list_frame = self._reg(tk.Frame(search_tab, bg=COLORS["bg_secondary"]), bg="bg_secondary")
         list_frame.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 6))
 
         cols = ("#", "artist", "title", "duration", "src", "fav")
@@ -510,6 +625,10 @@ class MusicPlayer:
         self.tree.column("duration", width=55, minwidth=55, anchor=tk.CENTER)
         self.tree.column("src", width=45, minwidth=45, anchor=tk.CENTER)
         self.tree.column("fav", width=40, minwidth=40, anchor=tk.CENTER)
+        # Зебра-строки и подсветка играющего трека — цвета тегов обновляются при смене темы
+        self.tree.tag_configure("even", background=COLORS["zebra"])
+        self.tree.tag_configure("odd", background=COLORS["bg_secondary"])
+        self.tree.tag_configure("playing", foreground=COLORS["accent"])
 
         sb = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.tree.yview,
                            style="Custom.Vertical.TScrollbar")
@@ -525,10 +644,10 @@ class MusicPlayer:
         self._bind_row_tooltips(self.tree, lambda: self.current_results)
 
         # ===== FAVORITES TAB =====
-        fav_tab = tk.Frame(self.notebook, bg=COLORS["bg"])
+        fav_tab = self._reg(tk.Frame(self.notebook, bg=COLORS["bg"]), bg="bg")
         self.notebook.add(fav_tab, text=self.t("fav_tab"))
 
-        fav_top = tk.Frame(fav_tab, bg=COLORS["bg"], padx=12, pady=10)
+        fav_top = self._reg(tk.Frame(fav_tab, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
         fav_top.pack(fill=tk.X)
 
         self.play_all_fav_btn = self._make_fa_btn(fav_top, FA["fav_play_all"], self.play_all_favorites,
@@ -546,11 +665,11 @@ class MusicPlayer:
         self.clear_fav_btn.pack(side=tk.LEFT, padx=6)
         self._add_tooltip(self.clear_fav_btn, "tooltip_clear")
 
-        self.fav_count_label = tk.Label(fav_top, text="", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                        font=(self.ui_family, 9))
+        self.fav_count_label = self._reg(tk.Label(fav_top, text="", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                                        font=(self.ui_family, 9)), bg="bg", fg="fg_secondary")
         self.fav_count_label.pack(side=tk.RIGHT)
 
-        fav_list_frame = tk.Frame(fav_tab, bg=COLORS["bg_secondary"])
+        fav_list_frame = self._reg(tk.Frame(fav_tab, bg=COLORS["bg_secondary"]), bg="bg_secondary")
         fav_list_frame.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 6))
 
         fav_cols = ("#", "artist", "title", "duration", "src")
@@ -566,6 +685,9 @@ class MusicPlayer:
         self.fav_tree.column("title", width=400, minwidth=200, anchor=tk.W)
         self.fav_tree.column("duration", width=55, minwidth=55, anchor=tk.CENTER)
         self.fav_tree.column("src", width=50, minwidth=50, anchor=tk.CENTER)
+        self.fav_tree.tag_configure("even", background=COLORS["zebra"])
+        self.fav_tree.tag_configure("odd", background=COLORS["bg_secondary"])
+        self.fav_tree.tag_configure("playing", foreground=COLORS["accent"])
 
         fav_sb = ttk.Scrollbar(fav_list_frame, orient=tk.VERTICAL, command=self.fav_tree.yview,
                                style="Custom.Vertical.TScrollbar")
@@ -579,66 +701,75 @@ class MusicPlayer:
         self._bind_row_tooltips(self.fav_tree, lambda: (self._fav_results or self.fav_mgr.get_all()))
 
         # ===== МЕТАДАННЫЕ: карточка трека (обложка + альбом/год/жанры/био) =====
-        meta_panel = tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=10)
+        meta_panel = self._reg(tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=10),
+                               bg="bg_secondary")
 
-        self.cover_label = tk.Label(meta_panel, bg=COLORS["bg_tertiary"], relief=tk.FLAT)
+        self.cover_label = self._reg(tk.Label(meta_panel, bg=COLORS["bg_tertiary"], relief=tk.FLAT),
+                                     bg="bg_tertiary")
         self.cover_label.pack(side=tk.LEFT, padx=(0, 12))
         self._set_default_cover()
 
-        info = tk.Frame(meta_panel, bg=COLORS["bg_secondary"])
+        info = self._reg(tk.Frame(meta_panel, bg=COLORS["bg_secondary"]), bg="bg_secondary")
         info.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
-        head = tk.Frame(info, bg=COLORS["bg_secondary"])
+        head = self._reg(tk.Frame(info, bg=COLORS["bg_secondary"]), bg="bg_secondary")
         head.pack(fill=tk.X)
-        self.track_label = tk.Label(head, text=self.t("nothing_playing"), bg=COLORS["bg_secondary"],
-                                    fg=COLORS["fg"], font=(self.ui_family, 12, "bold"), anchor=tk.W)
+        self.track_label = self._reg(tk.Label(head, text=self.t("nothing_playing"), bg=COLORS["bg_secondary"],
+                                    fg=COLORS["fg"], font=(self.ui_family, 12, "bold"), anchor=tk.W),
+                                    bg="bg_secondary", fg="fg")
         self.track_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.meta_src_label = tk.Label(head, text="", bg=COLORS["bg_tertiary"], fg=COLORS["fg_secondary"],
                                        font=(self.ui_family, 8, "bold"), padx=8, pady=2)
         self.meta_src_label.pack(side=tk.RIGHT)
 
-        self.artist_label = tk.Label(info, text=self.t("dash"), bg=COLORS["bg_secondary"],
-                                     fg=COLORS["fg_secondary"], font=(self.ui_family, 10), anchor=tk.W)
+        self.artist_label = self._reg(tk.Label(info, text=self.t("dash"), bg=COLORS["bg_secondary"],
+                                     fg=COLORS["fg_secondary"], font=(self.ui_family, 10), anchor=tk.W),
+                                     bg="bg_secondary", fg="fg_secondary")
         self.artist_label.pack(fill=tk.X)
 
-        self.meta_album_label = tk.Label(info, text="", bg=COLORS["bg_secondary"],
-                                         fg=COLORS["fg_secondary"], font=(self.ui_family, 9), anchor=tk.W)
+        self.meta_album_label = self._reg(tk.Label(info, text="", bg=COLORS["bg_secondary"],
+                                         fg=COLORS["fg_secondary"], font=(self.ui_family, 9), anchor=tk.W),
+                                         bg="bg_secondary", fg="fg_secondary")
         self.meta_album_label.pack(fill=tk.X)
 
-        self.meta_genre_label = tk.Label(info, text="", bg=COLORS["bg_secondary"],
-                                         fg=COLORS["accent_dz"], font=(self.ui_family, 9, "bold"), anchor=tk.W)
+        self.meta_genre_label = self._reg(tk.Label(info, text="", bg=COLORS["bg_secondary"],
+                                         fg=COLORS["accent_dz"], font=(self.ui_family, 9, "bold"), anchor=tk.W),
+                                         bg="bg_secondary", fg="accent_dz")
         self.meta_genre_label.pack(fill=tk.X)
 
-        self.meta_bio_label = tk.Label(info, text="", bg=COLORS["bg_secondary"],
+        self.meta_bio_label = self._reg(tk.Label(info, text="", bg=COLORS["bg_secondary"],
                                        fg=COLORS["fg_secondary"], font=(self.ui_family, 8),
-                                       anchor=tk.W, wraplength=640, justify=tk.LEFT)
+                                       anchor=tk.W, wraplength=640, justify=tk.LEFT),
+                                       bg="bg_secondary", fg="fg_secondary")
         self.meta_bio_label.pack(fill=tk.X)
 
         # ===== PLAYER =====
         # Обложка и название теперь живут в карточке метаданных выше —
         # здесь только прогресс, кнопки, эквалайзер и громкость.
-        ctrl = tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=10)
+        ctrl = self._reg(tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
 
-        right = tk.Frame(ctrl, bg=COLORS["bg"])
+        right = self._reg(tk.Frame(ctrl, bg=COLORS["bg"]), bg="bg")
         right.pack(fill=tk.BOTH, expand=True)
 
-        prog = tk.Frame(right, bg=COLORS["bg"])
+        prog = self._reg(tk.Frame(right, bg=COLORS["bg"]), bg="bg")
         prog.pack(fill=tk.X)
-        self.progress_label = tk.Label(prog, text="0:00 / 0:00", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                       font=(self.ui_family, 8), width=12)
+        self.progress_label = self._reg(tk.Label(prog, text="0:00 / 0:00", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                                       font=(self.ui_family, 8), width=12), bg="bg", fg="fg_secondary")
         self.progress_label.pack(side=tk.LEFT)
-        self.progress_bar = ClickableProgressbar(prog, height=8, bg_color=COLORS["progress_bg"],
-                                                  fill_color=COLORS["accent"], command=self._on_progress_click)
+        self.progress_bar = ClickableProgressbar(prog, height=10, bg_color=COLORS["progress_bg"],
+                                                  fill_color=COLORS["progress_fill"], command=self._on_progress_click,
+                                                  cursor="hand2")
         self.progress_bar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 0))
 
-        btn_row = tk.Frame(right, bg=COLORS["bg"])
+        btn_row = self._reg(tk.Frame(right, bg=COLORS["bg"]), bg="bg")
         btn_row.pack(fill=tk.X, pady=(8, 0))
 
         self.prev_btn = self._make_fa_btn(btn_row, FA["prev"], self.play_prev, font=self.fa_font_big)
         self.prev_btn.pack(side=tk.LEFT, padx=(0, 4))
         self.rewind_btn = self._make_fa_btn(btn_row, FA["rewind"], self.seek_back, font=self.fa_font_big)
         self.rewind_btn.pack(side=tk.LEFT, padx=4)
-        self.play_btn = self._make_fa_btn(btn_row, FA["play"], self.toggle_play, font=self.fa_font_big, padx=14)
+        self.play_btn = self._make_fa_btn(btn_row, FA["play"], self.toggle_play, font=self.fa_font_big, padx=14,
+                                          accent=True)
         self.play_btn.pack(side=tk.LEFT, padx=6)
         self.forward_btn = self._make_fa_btn(btn_row, FA["forward"], self.seek_forward, font=self.fa_font_big)
         self.forward_btn.pack(side=tk.LEFT, padx=4)
@@ -647,21 +778,23 @@ class MusicPlayer:
         self.stop_btn = self._make_fa_btn(btn_row, FA["stop"], self.stop, font=self.fa_font_big)
         self.stop_btn.pack(side=tk.LEFT, padx=(4, 0))
 
-        vol = tk.Frame(btn_row, bg=COLORS["bg"])
+        vol = self._reg(tk.Frame(btn_row, bg=COLORS["bg"]), bg="bg")
         vol.pack(side=tk.RIGHT)
-        vol_icon = tk.Label(vol, text=FA["volume"], bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                            font=self.fa_font_small)
+        vol_icon = self._reg(tk.Label(vol, text=FA["volume"], bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                            font=self.fa_font_small), bg="bg", fg="fg_secondary")
         vol_icon.pack(side=tk.LEFT)
         self.volume_var = tk.DoubleVar(value=self.config.get("volume", 0.7))
-        self.volume_scale = tk.Scale(vol, from_=0, to=1, resolution=0.05, orient=tk.HORIZONTAL,
+        self.volume_scale = self._reg(tk.Scale(vol, from_=0, to=1, resolution=0.05, orient=tk.HORIZONTAL,
                                      variable=self.volume_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
                                      highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
                                      activebackground=COLORS["accent"], showvalue=False,
-                                     length=90, sliderlength=14, width=14, command=self._on_volume_change)
+                                     length=90, sliderlength=14, width=14, command=self._on_volume_change,
+                                     bd=0),
+                                     bg="bg", fg="fg_secondary", troughcolor="bg_tertiary", activebackground="accent")
         self.volume_scale.pack(side=tk.LEFT, padx=(6, 0))
 
         # ===== 3-BAND EQUALIZER =====
-        eq_frame = tk.Frame(btn_row, bg=COLORS["bg"])
+        eq_frame = self._reg(tk.Frame(btn_row, bg=COLORS["bg"]), bg="bg")
         eq_frame.pack(side=tk.RIGHT, padx=(0, 8))
 
         # Preset
@@ -675,63 +808,73 @@ class MusicPlayer:
 
         # Bass Gain
         self.eq_bass_var = tk.DoubleVar(value=5)
-        self.eq_bass_scale = tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
+        self.eq_bass_scale = self._reg(tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
                                       variable=self.eq_bass_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
                                       highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
                                       activebackground=COLORS["accent"], showvalue=True,
-                                      length=60, sliderlength=10, width=10,
-                                      command=self._on_eq_param)
+                                      length=60, sliderlength=10, width=10, bd=0,
+                                      command=self._on_eq_param),
+                                      bg="bg", fg="fg_secondary", troughcolor="bg_tertiary", activebackground="accent")
         self.eq_bass_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="B", bg=COLORS["bg"], fg=COLORS["accent"], font=(self.ui_family, 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
+        self._reg(tk.Label(eq_frame, text="B", bg=COLORS["bg"], fg=COLORS["accent"],
+                  font=(self.ui_family, 7, "bold")), bg="bg", fg="accent").pack(side=tk.LEFT, padx=(0, 4))
 
         # Bass Freq
         self.eq_bass_freq_var = tk.DoubleVar(value=80)
-        self.eq_bass_freq_scale = tk.Scale(eq_frame, from_=20, to=500, resolution=10, orient=tk.HORIZONTAL,
+        self.eq_bass_freq_scale = self._reg(tk.Scale(eq_frame, from_=20, to=500, resolution=10, orient=tk.HORIZONTAL,
                                            variable=self.eq_bass_freq_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
                                            highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
                                            activebackground=COLORS["accent"], showvalue=True,
-                                           length=60, sliderlength=10, width=10,
-                                           command=self._on_eq_param)
+                                           length=60, sliderlength=10, width=10, bd=0,
+                                           command=self._on_eq_param),
+                                           bg="bg", fg="fg_secondary", troughcolor="bg_tertiary", activebackground="accent")
         self.eq_bass_freq_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="Hz", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=(self.ui_family, 7)).pack(side=tk.LEFT, padx=(0, 4))
+        self._reg(tk.Label(eq_frame, text="Hz", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                  font=(self.ui_family, 7)), bg="bg", fg="fg_secondary").pack(side=tk.LEFT, padx=(0, 4))
 
         # Bass Width
         self.eq_bass_w_var = tk.DoubleVar(value=80)
-        self.eq_bass_w_scale = tk.Scale(eq_frame, from_=10, to=300, resolution=10, orient=tk.HORIZONTAL,
+        self.eq_bass_w_scale = self._reg(tk.Scale(eq_frame, from_=10, to=300, resolution=10, orient=tk.HORIZONTAL,
                                         variable=self.eq_bass_w_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
                                         highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
                                         activebackground=COLORS["accent"], showvalue=True,
-                                        length=50, sliderlength=10, width=10,
-                                        command=self._on_eq_param)
+                                        length=50, sliderlength=10, width=10, bd=0,
+                                        command=self._on_eq_param),
+                                        bg="bg", fg="fg_secondary", troughcolor="bg_tertiary", activebackground="accent")
         self.eq_bass_w_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="W", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=(self.ui_family, 7)).pack(side=tk.LEFT, padx=(0, 6))
+        self._reg(tk.Label(eq_frame, text="W", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                  font=(self.ui_family, 7)), bg="bg", fg="fg_secondary").pack(side=tk.LEFT, padx=(0, 6))
 
         # Mid Gain
         self.eq_mid_var = tk.DoubleVar(value=0)
-        self.eq_mid_scale = tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
+        self.eq_mid_scale = self._reg(tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
                                      variable=self.eq_mid_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
                                      highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
                                      activebackground=COLORS["accent"], showvalue=True,
-                                     length=60, sliderlength=10, width=10,
-                                     command=self._on_eq_param)
+                                     length=60, sliderlength=10, width=10, bd=0,
+                                     command=self._on_eq_param),
+                                     bg="bg", fg="fg_secondary", troughcolor="bg_tertiary", activebackground="accent")
         self.eq_mid_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="M", bg=COLORS["bg"], fg="#c2f950", font=(self.ui_family, 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
+        self._reg(tk.Label(eq_frame, text="M", bg=COLORS["bg"], fg=COLORS["accent_dz"],
+                  font=(self.ui_family, 7, "bold")), bg="bg", fg="accent_dz").pack(side=tk.LEFT, padx=(0, 4))
 
         # Treble Gain
         self.eq_treble_var = tk.DoubleVar(value=2)
-        self.eq_treble_scale = tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
+        self.eq_treble_scale = self._reg(tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
                                         variable=self.eq_treble_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
                                         highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
                                         activebackground=COLORS["accent"], showvalue=True,
-                                        length=60, sliderlength=10, width=10,
-                                        command=self._on_eq_param)
+                                        length=60, sliderlength=10, width=10, bd=0,
+                                        command=self._on_eq_param),
+                                        bg="bg", fg="fg_secondary", troughcolor="bg_tertiary", activebackground="accent")
         self.eq_treble_scale.pack(side=tk.LEFT, padx=(0, 2))
-        tk.Label(eq_frame, text="T", bg=COLORS["bg"], fg="#fa57c1", font=(self.ui_family, 7, "bold")).pack(side=tk.LEFT)
+        self._reg(tk.Label(eq_frame, text="T", bg=COLORS["bg"], fg=COLORS["accent_it"],
+                  font=(self.ui_family, 7, "bold")), bg="bg", fg="accent_it").pack(side=tk.LEFT)
 
 
-        self.status_label = tk.Label(self.root, text=self.t("ready"), bg=COLORS["bg_secondary"],
+        self.status_label = self._reg(tk.Label(self.root, text=self.t("ready"), bg=COLORS["bg_secondary"],
                                      fg=COLORS["fg_secondary"], font=(self.ui_family, 8),
-                                     anchor=tk.W, padx=12, pady=3)
+                                     anchor=tk.W, padx=12, pady=4), bg="bg_secondary", fg="fg_secondary")
 
         # ===== РАСКЛАДКА =====
         # Порядок упаковки = приоритет места: прибитое к краям живёт всегда,
@@ -741,30 +884,41 @@ class MusicPlayer:
         meta_panel.pack(fill=tk.X, side=tk.BOTTOM, padx=12, pady=(0, 6))
         self.notebook.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
 
-        self.search_context = tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
+        self.search_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
                                       fg=COLORS["fg"], activebackground=COLORS["hover"],
-                                      activeforeground=COLORS["fg"])
+                                      activeforeground=COLORS["fg"]),
+                                      bg="bg_tertiary", fg="fg", activebackground="hover", activeforeground="fg")
         self.search_context.add_command(label=self.t("context_add"), command=self._add_selected_to_fav)
         self.search_context.add_command(label=self.t("context_play"), command=self._play_selected_search)
         self.search_context.add_command(label=self.t("info"), command=self._show_info_from_search)
 
         # Контекстное меню в Избранном (раньше его не было вообще)
-        self.fav_context = tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
+        self.fav_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
                                    fg=COLORS["fg"], activebackground=COLORS["hover"],
-                                   activeforeground=COLORS["fg"])
+                                   activeforeground=COLORS["fg"]),
+                                   bg="bg_tertiary", fg="fg", activebackground="hover", activeforeground="fg")
         self.fav_context.add_command(label=self.t("context_play"), command=self._on_fav_double_click)
         self.fav_context.add_command(label=self.t("context_remove"), command=self.remove_selected_favorite)
         self.fav_context.add_command(label=self.t("info"), command=self._show_info_from_fav)
 
         self.refresh_favorites()
 
-    def _make_fa_btn(self, parent, text, cmd, font=None, padx=8, pady=4):
+    def _make_fa_btn(self, parent, text, cmd, font=None, padx=8, pady=4, accent=False):
+        """Плоская кнопка с ховером. accent=True — кнопка в акцентном цвете темы
+        (главная кнопка Play). Ховер и смена темы читают палитру на лету."""
         f = font or self.fa_font
-        btn = tk.Button(parent, text=text, bg=COLORS["btn_bg"], fg=COLORS["fg"],
-                        activebackground=COLORS["btn_active"], activeforeground=COLORS["fg"],
-                        relief=tk.FLAT, font=f, cursor="hand2", padx=padx, pady=pady, command=cmd)
-        btn.bind("<Enter>", lambda e, b=btn: b.configure(bg=COLORS["btn_hover"]))
-        btn.bind("<Leave>", lambda e, b=btn: b.configure(bg=COLORS["btn_bg"]))
+        rest = "accent" if accent else "btn_bg"
+        hov = "accent_hover" if accent else "btn_hover"
+        fg_role = "accent_fg" if accent else "fg"
+        btn = tk.Button(parent, text=text, bg=COLORS[rest], fg=COLORS[fg_role],
+                        activebackground=COLORS[hov], activeforeground=COLORS[fg_role],
+                        relief=tk.FLAT, font=f, cursor="hand2", padx=padx, pady=pady, command=cmd,
+                        borderwidth=0, highlightthickness=0)
+        btn._rest_role, btn._hover_role = rest, hov
+        btn.bind("<Enter>", lambda e, b=btn: b.configure(bg=COLORS[b._hover_role]))
+        btn.bind("<Leave>", lambda e, b=btn: b.configure(bg=COLORS[b._rest_role]))
+        self._reg(btn, bg=rest, fg=fg_role,
+                  activebackground=hov, activeforeground=fg_role)
         return btn
 
     def _add_tooltip(self, widget, key):
@@ -874,12 +1028,13 @@ class MusicPlayer:
         self._show_tooltip_at(text, tree.winfo_pointerx() + 14, tree.winfo_pointery() + 16)
 
     def _update_lang_buttons(self):
+        active_fg = COLORS["accent_fg"]
         if self.lang == "ru":
-            self.lang_ru_btn.configure(bg=COLORS["accent"])
-            self.lang_en_btn.configure(bg=COLORS["bg_tertiary"])
+            self.lang_ru_btn.configure(bg=COLORS["accent"], fg=active_fg)
+            self.lang_en_btn.configure(bg=COLORS["bg_tertiary"], fg=COLORS["fg"])
         else:
-            self.lang_en_btn.configure(bg=COLORS["accent"])
-            self.lang_ru_btn.configure(bg=COLORS["bg_tertiary"])
+            self.lang_en_btn.configure(bg=COLORS["accent"], fg=active_fg)
+            self.lang_ru_btn.configure(bg=COLORS["bg_tertiary"], fg=COLORS["fg"])
 
     def _set_lang(self, lang):
         if self.lang == lang:
@@ -932,22 +1087,28 @@ class MusicPlayer:
             self.status_label.configure(text=self.t("ready"))
 
     def _make_placeholder_photo(self, size):
-        """Серая заглушка обложки (PhotoImage — только в главном потоке)."""
+        """Заглушка обложки в цвете темы (PhotoImage — только в главном потоке)."""
         try:
-            img = Image.new("RGB", (size, size), color=(30, 30, 30))
+            hexc = COLORS["bg_tertiary"].lstrip("#")
+            rgb = tuple(int(hexc[i:i + 2], 16) for i in (0, 2, 4))
+            img = Image.new("RGB", (size, size), color=rgb)
             return ImageTk.PhotoImage(img)
         except Exception as e:
             log_error("Cover placeholder", e)
             return None
 
     def _set_default_cover(self):
+        """Заглушка в цвете темы. Вызывается при старте, при остановке и при смене темы,
+        пока не появилась настоящая обложка (_cover_is_real)."""
         photo = self._make_placeholder_photo(COVER_SIZE)
         if photo:
             self.cover_photo = photo
             self.cover_label.configure(image=self.cover_photo)
 
     def _set_source_badge(self, source, active=True):
-        """Бейдж источника в карточке метаданных (цвет — фирменный цвет сервиса)."""
+        """Бейдж источника в карточке метаданных (цвет — фирменный цвет сервиса).
+        Последнее состояние запоминается — смена темы перекрашивает бейдж."""
+        self._badge_state = (source or "", active)
         if not source:
             self.meta_src_label.configure(text="", bg=COLORS["bg_secondary"])
             return
@@ -982,16 +1143,11 @@ class MusicPlayer:
             self._search_after_id = self.root.after(600, self.do_search)
 
     def _on_source_change(self, event=None):
+        """Рамка поля поиска подсвечивается ФИРМЕННЫМ цветом сервиса —
+        он не зависит от темы (бренд есть бренд)."""
         src = self.source_var.get()
-        cmap = {
-            "SoundCloud": COLORS["accent"],
-            "Bandcamp": COLORS["accent_bc"],
-            "YouTube": COLORS["accent_yt"],
-            "Deezer": COLORS["accent_dz"],
-            "iTunes": COLORS["accent_it"],
-            "Audius": COLORS["accent_au"],
-        }
-        self.search_entry.configure(highlightcolor=cmap.get(src, COLORS["accent"]))
+        color = BRAND_COLORS.get(src.lower(), COLORS["accent"])
+        self.search_entry.configure(highlightcolor=color)
         log_info(f"Audio source: {src}")
 
     def _on_meta_source_change(self, event=None):
@@ -1038,7 +1194,8 @@ class MusicPlayer:
                    "deezer": "DZ", "itunes": "iT", "audius": "AU"}
         for i, t in enumerate(tracks, 1):
             lbl = lbl_map.get(t.get("source", ""), "?")
-            self.fav_tree.insert("", tk.END, values=(i, t["artist"], t["title"], t["duration_str"], lbl), tags=(str(i-1),))
+            self.fav_tree.insert("", tk.END, values=(i, t["artist"], t["title"], t["duration_str"], lbl),
+                                 tags=(str(i-1), "even" if (i-1) % 2 == 0 else "odd"))
         self.fav_count_label.configure(text=self.t("fav_count", len(tracks)))
         # Не затираем статус «Сейчас играет» / «Добавлено: ...» при воспроизведении
         if not (self.player.is_playing or self.player.is_paused):
@@ -1157,7 +1314,8 @@ class MusicPlayer:
                     pass
 
     def _highlight_playing(self):
-        """Подсвечивает играющий трек в деревьях поиска и избранного."""
+        """Подсвечивает играющий трек в деревьях поиска и избранного.
+        Сохраняет зебру-тег строки (цвет фона чётных строк)."""
         playing_key = None
         if self.player.is_playing and 0 <= self.current_track_idx < len(self.current_results):
             playing_key = self._track_key(self.current_results[self.current_track_idx])
@@ -1174,7 +1332,8 @@ class MusicPlayer:
                         is_playing = playing_key is not None and self._track_key(tr) == playing_key
                     except Exception:
                         is_playing = False
-                    new_tags = (str(data_idx),) + (("playing",) if is_playing else ())
+                    zebra = "even" if int(data_idx) % 2 == 0 else "odd"
+                    new_tags = (str(data_idx), zebra) + (("playing",) if is_playing else ())
                     if tuple(tags) != new_tags:
                         tree.item(item, tags=new_tags)
             except Exception:
@@ -1277,7 +1436,8 @@ class MusicPlayer:
         for i, t in enumerate(results, 1):
             lbl = lbl_map.get(t.get("source", ""), "?")
             heart = FA["fav_add"] if self.fav_mgr.is_favorite(t) else FA["fav_remove"]
-            self.tree.insert("", tk.END, values=(i, t["artist"], t["title"], t["duration_str"], lbl, heart), tags=(str(i-1),))
+            self.tree.insert("", tk.END, values=(i, t["artist"], t["title"], t["duration_str"], lbl, heart),
+                             tags=(str(i-1), "even" if (i-1) % 2 == 0 else "odd"))
         if results:
             self.status_label.configure(
                 text=self.t("results", src, len(results), len(self.fav_mgr.get_all()), get_cache_size_mb())
@@ -1643,6 +1803,7 @@ class MusicPlayer:
         try:
             self.cover_photo = ImageTk.PhotoImage(img)
             self.cover_label.configure(image=self.cover_photo)
+            self._cover_is_real = True  # реальная обложка — смена темы её не трогает
         except Exception as e:
             log_error("Cover apply", e)
 
@@ -2172,9 +2333,13 @@ class MusicPlayer:
         win.configure(bg=COLORS["bg"])
         win.transient(self.root)
         win.resizable(False, False)
+        self._dialog_themed = []
+        dlg = lambda w, **spec: self._dialog_themed.append((w, spec)) or w
+        win.bind("<Destroy>", lambda e: setattr(self, "_dialog_themed", []) if e.widget is win else None)
 
-        tk.Label(win, text=self.t("settings_queue"), bg=COLORS["bg"], fg=COLORS["accent"],
-                 font=(self.ui_family, 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(14, 4))
+        dlg(tk.Label(win, text=self.t("settings_queue"), bg=COLORS["bg"], fg=COLORS["accent"],
+                 font=(self.ui_family, 10, "bold"), anchor="w"),
+                 bg="bg", fg="accent").pack(fill="x", padx=16, pady=(14, 4))
 
         var_loop = tk.BooleanVar(value=self.loop_enabled)
         var_rec = tk.BooleanVar(value=self.recommend_on_end)
@@ -2182,59 +2347,92 @@ class MusicPlayer:
         for var, label in ((var_loop, self.t("set_loop")),
                            (var_rec, self.t("set_rec")),
                            (var_fb, self.t("set_fb"))):
-            tk.Checkbutton(win, text=label, variable=var, bg=COLORS["bg"], fg=COLORS["fg"],
+            dlg(tk.Checkbutton(win, text=label, variable=var, bg=COLORS["bg"], fg=COLORS["fg"],
                            selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
                            activeforeground=COLORS["fg"], highlightthickness=0,
-                           font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=2)
+                           font=(self.ui_family, 9), anchor="w"),
+                           bg="bg", fg="fg", selectcolor="bg_tertiary",
+                           activebackground="bg", activeforeground="fg").pack(fill="x", padx=16, pady=2)
 
-        row = tk.Frame(win, bg=COLORS["bg"])
+        row = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
         row.pack(fill="x", padx=16, pady=(4, 6))
-        tk.Label(row, text=self.t("set_fb_limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=(self.ui_family, 9)).pack(side=tk.LEFT, padx=(0, 6))
+        dlg(tk.Label(row, text=self.t("set_fb_limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=(self.ui_family, 9)), bg="bg", fg="fg_secondary").pack(side=tk.LEFT, padx=(0, 6))
         var_limit = tk.IntVar(value=self.fallback_limit)
-        tk.Spinbox(row, from_=1, to=10, textvariable=var_limit, width=4,
+        dlg(tk.Spinbox(row, from_=1, to=10, textvariable=var_limit, width=4,
                    bg=COLORS["bg_tertiary"], fg=COLORS["fg"], buttonbackground=COLORS["bg_tertiary"],
                    insertbackground=COLORS["fg"], relief=tk.FLAT,
-                   font=(self.ui_family, 9)).pack(side=tk.LEFT)
+                   font=(self.ui_family, 9)),
+                   bg="bg_tertiary", fg="fg", buttonbackground="bg_tertiary", insertbackground="fg").pack(side=tk.LEFT)
 
         # ===== YouTube и 18+ =====
-        tk.Label(win, text=self.t("set_yt_header"), bg=COLORS["bg"], fg=COLORS["accent_yt"],
-                 font=(self.ui_family, 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
+        dlg(tk.Label(win, text=self.t("set_yt_header"), bg=COLORS["bg"], fg=COLORS["accent_yt"],
+                 font=(self.ui_family, 10, "bold"), anchor="w"),
+                 bg="bg", fg="accent_yt").pack(fill="x", padx=16, pady=(10, 4))
         var_yt18 = tk.BooleanVar(value=self.yt18_enabled)
-        tk.Checkbutton(win, text=self.t("set_yt18"), variable=var_yt18, bg=COLORS["bg"], fg=COLORS["fg"],
+        dlg(tk.Checkbutton(win, text=self.t("set_yt18"), variable=var_yt18, bg=COLORS["bg"], fg=COLORS["fg"],
                        selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
                        activeforeground=COLORS["fg"], highlightthickness=0,
-                       font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=2)
-        tk.Label(win, text=self.t("set_yt_cookies"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=(4, 1))
+                       font=(self.ui_family, 9), anchor="w"),
+                       bg="bg", fg="fg", selectcolor="bg_tertiary",
+                       activebackground="bg", activeforeground="fg").pack(fill="x", padx=16, pady=2)
+        dlg(tk.Label(win, text=self.t("set_yt_cookies"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=(self.ui_family, 9), anchor="w"),
+                 bg="bg", fg="fg_secondary").pack(fill="x", padx=16, pady=(4, 1))
         var_cookies = tk.StringVar(value=self.yt_cookies)
-        tk.Entry(win, textvariable=var_cookies, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+        dlg(tk.Entry(win, textvariable=var_cookies, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
                  insertbackground=COLORS["fg"], font=(self.ui_family, 9), relief=tk.FLAT,
                  highlightthickness=1, highlightcolor=COLORS["accent_yt"],
-                 highlightbackground=COLORS["border"]).pack(fill="x", padx=16, ipady=3)
+                 highlightbackground=COLORS["border"]),
+                 bg="bg_tertiary", fg="fg", insertbackground="fg", highlightbackground="border"
+                 ).pack(fill="x", padx=16, ipady=3)
 
         # ===== SoundCloud =====
-        tk.Label(win, text=self.t("set_sc_header"), bg=COLORS["bg"], fg=COLORS["accent_bc"],
-                 font=(self.ui_family, 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
-        tk.Label(win, text=self.t("set_sc_cid"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=(4, 1))
+        dlg(tk.Label(win, text=self.t("set_sc_header"), bg=COLORS["bg"], fg=COLORS["accent_bc"],
+                 font=(self.ui_family, 10, "bold"), anchor="w"),
+                 bg="bg", fg="accent_bc").pack(fill="x", padx=16, pady=(10, 4))
+        dlg(tk.Label(win, text=self.t("set_sc_cid"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=(self.ui_family, 9), anchor="w"),
+                 bg="bg", fg="fg_secondary").pack(fill="x", padx=16, pady=(4, 1))
         var_sc_cid = tk.StringVar(value=self.sc_cid_manual)
-        tk.Entry(win, textvariable=var_sc_cid, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+        dlg(tk.Entry(win, textvariable=var_sc_cid, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
                  insertbackground=COLORS["fg"], font=(self.ui_family, 9), relief=tk.FLAT,
                  highlightthickness=1, highlightcolor=COLORS["accent_bc"],
-                 highlightbackground=COLORS["border"]).pack(fill="x", padx=16, ipady=3)
-        tk.Label(win, text=self.t("set_sc_cid_hint"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=(self.ui_family, 8), anchor="w").pack(fill="x", padx=16, pady=(1, 0))
+                 highlightbackground=COLORS["border"]),
+                 bg="bg_tertiary", fg="fg", insertbackground="fg", highlightbackground="border"
+                 ).pack(fill="x", padx=16, ipady=3)
+        dlg(tk.Label(win, text=self.t("set_sc_cid_hint"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=(self.ui_family, 8), anchor="w"),
+                 bg="bg", fg="fg_secondary").pack(fill="x", padx=16, pady=(1, 0))
 
-        tk.Label(win, text=self.t("set_ui"), bg=COLORS["bg"], fg=COLORS["accent"],
-                 font=(self.ui_family, 10, "bold"), anchor="w").pack(fill="x", padx=16, pady=(10, 4))
+        dlg(tk.Label(win, text=self.t("set_ui"), bg=COLORS["bg"], fg=COLORS["accent"],
+                 font=(self.ui_family, 10, "bold"), anchor="w"),
+                 bg="bg", fg="accent").pack(fill="x", padx=16, pady=(10, 4))
         var_icons = tk.BooleanVar(value=self.icon_mode == "emoji")
-        tk.Checkbutton(win, text=self.t("set_icons"), variable=var_icons, bg=COLORS["bg"], fg=COLORS["fg"],
+        dlg(tk.Checkbutton(win, text=self.t("set_icons"), variable=var_icons, bg=COLORS["bg"], fg=COLORS["fg"],
                        selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
                        activeforeground=COLORS["fg"], highlightthickness=0,
-                       font=(self.ui_family, 9), anchor="w").pack(fill="x", padx=16, pady=2)
+                       font=(self.ui_family, 9), anchor="w"),
+                       bg="bg", fg="fg", selectcolor="bg_tertiary",
+                       activebackground="bg", activeforeground="fg").pack(fill="x", padx=16, pady=2)
 
-        btns = tk.Frame(win, bg=COLORS["bg"])
+        # ===== Тема: живой предпросмотр при выборе =====
+        theme_row = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        theme_row.pack(fill="x", padx=16, pady=(4, 2))
+        dlg(tk.Label(theme_row, text=self.t("set_theme"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=(self.ui_family, 9)), bg="bg", fg="fg_secondary").pack(side=tk.LEFT, padx=(0, 6))
+        theme_names = {k: self.t(f"theme_{k}") for k in THEME_ORDER}
+        var_theme = tk.StringVar(value=theme_names.get(self.theme_key, self.theme_key))
+        _name_to_key = {v: k for k, v in theme_names.items()}
+        _theme_before_dialog = self.theme_key
+        theme_combo = ttk.Combobox(theme_row, textvariable=var_theme,
+                                   values=list(theme_names.values()), width=14, state="readonly",
+                                   font=(self.ui_family, 9), style="Custom.TCombobox")
+        theme_combo.pack(side=tk.LEFT)
+        theme_combo.bind("<<ComboboxSelected>>", lambda e: self._set_theme(
+            _name_to_key.get(var_theme.get(), self.theme_key), save=False))
+
+        btns = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
         btns.pack(fill="x", padx=16, pady=(10, 14))
 
         def _save():
@@ -2260,6 +2458,8 @@ class MusicPlayer:
             }
             self.icon_mode = "emoji" if var_icons.get() else "plain"
             self.config.setdefault("ui", {})["icon_mode"] = self.icon_mode
+            # Тема: сохраняем выбранную (предпросмотр уже применён на лету)
+            self.config.setdefault("ui", {})["theme"] = self.theme_key
             self.config.setdefault("soundcloud", {})["client_id"] = var_sc_cid.get().strip() or None
             save_config(self.config)
             # SoundCloud client_id — перепроверяем в фоне ПОСЛЕ сохранения конфига
@@ -2270,15 +2470,24 @@ class MusicPlayer:
             self._apply_icon_mode()
             log_info(f"[SETTINGS] loop={self.loop_enabled} rec={self.recommend_on_end} "
                      f"fb={self.fallback_enabled} limit={self.fallback_limit} icons={self.icon_mode} "
+                     f"theme={self.theme_key} "
                      f"yt18={self.yt18_enabled} cookies={'да' if self.yt_cookies else 'нет'}")
             win.destroy()
 
-        tk.Button(btns, text=self.t("set_save"), command=_save,
-                  bg=COLORS["accent"], fg="#ffffff", relief=tk.FLAT, cursor="hand2",
-                  font=(self.ui_family, 9, "bold"), padx=14, pady=4).pack(side=tk.RIGHT)
-        tk.Button(btns, text=self.t("set_cancel"), command=win.destroy,
+        def _cancel():
+            # Отмена возвращает тему, которая была до открытия окна
+            if self.theme_key != _theme_before_dialog:
+                self._set_theme(_theme_before_dialog, save=False)
+            win.destroy()
+
+        dlg(tk.Button(btns, text=self.t("set_save"), command=_save,
+                  bg=COLORS["accent"], fg=COLORS["accent_fg"], relief=tk.FLAT, cursor="hand2",
+                  font=(self.ui_family, 9, "bold"), padx=14, pady=4),
+                  bg="accent", fg="accent_fg").pack(side=tk.RIGHT)
+        dlg(tk.Button(btns, text=self.t("set_cancel"), command=_cancel,
                   bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
-                  font=(self.ui_family, 9), padx=14, pady=4).pack(side=tk.RIGHT, padx=(0, 8))
+                  font=(self.ui_family, 9), padx=14, pady=4),
+                  bg="btn_bg", fg="fg").pack(side=tk.RIGHT, padx=(0, 8))
 
         # Центрируем окно настроек над главным окном
         win.update_idletasks()
@@ -2308,6 +2517,7 @@ class MusicPlayer:
         self.fa_font_small = load_font(self.root, size=11, emoji=emoji_font)
 
         self.settings_btn.configure(text=FA["settings"], font=self.fa_font_small)
+        self.theme_btn.configure(text=FA["theme"], font=self.fa_font_small)
         self.lang_ru_btn.configure(text=FA["flag_ru"])
         self.lang_en_btn.configure(text=FA["flag_us"])
         self.search_btn.configure(text=FA["search"], font=self.fa_font)

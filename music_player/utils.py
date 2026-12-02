@@ -47,12 +47,6 @@ def log_info(msg):
 def load_config():
     defaults = {
         "soundcloud": {"client_id": None},
-        "spotify": {
-            "client_id": "",
-            "client_secret": "",
-            "enabled": False,
-            "has_premium": False
-        },
         "metadata": {
             "source": "auto"   # auto | deezer | itunes | musicbrainz | off
         },
@@ -67,9 +61,9 @@ def load_config():
             "cookies": ""             # браузер (chrome/firefox/edge) или путь к cookies.txt
         },
         "ui": {
-            "icon_mode": "emoji"      # emoji | plain
+            "icon_mode": "emoji",     # emoji | plain
+            "theme": "dark"           # ключ темы из themes.THEMES
         },
-        "theme": "dark",
         "volume": 0.7,
         "cache_limit_mb": 500
     }

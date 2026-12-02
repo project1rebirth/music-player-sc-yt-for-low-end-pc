@@ -254,7 +254,7 @@ for p in (fav_file, bak_file, fav_file + ".tmp"):
 FA_E = IC.build_icons("emoji")
 FA_P = IC.build_icons("plain")
 need = ["play", "pause", "stop", "rewind", "forward", "prev", "next", "search", "volume",
-        "fav_play_all", "fav_del", "fav_clear", "fav_add", "fav_remove", "settings", "flag_ru", "flag_us"]
+        "fav_play_all", "fav_del", "fav_clear", "fav_add", "fav_remove", "settings", "flag_ru", "flag_us", "theme"]
 check("FA emoji: все ключи", all(k in FA_E for k in need))
 check("FA plain: все ключи", all(k in FA_P for k in need))
 check("search эмодзи не tofu-символ", FA_E["search"] == "🔍" and FA_E["play"].endswith("\ufe0f"))

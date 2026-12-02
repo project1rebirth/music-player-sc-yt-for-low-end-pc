@@ -1988,3 +1988,395 @@
 2026-12-02 19:43:33,898 [INFO] Results: 1 from iTunes
 2026-12-02 19:43:33,971 [INFO] Language changed: en
 2026-12-02 19:43:33,973 [INFO] Language changed: ru
+2026-12-02 19:58:19,564 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 19:58:20,985 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 19:58:20,989 [INFO] AudioPlayer инициализирован
+2026-12-02 19:58:20,989 [INFO] Избранное: новый пустой список
+2026-12-02 19:58:21,793 [INFO] [INFO] Launch v1.3.13-lite | Lang:ru
+2026-12-02 19:58:21,793 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 19:58:21,905 [INFO] Audio source: SoundCloud
+2026-12-02 19:58:21,909 [INFO] Theme: light
+2026-12-02 19:58:45,612 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 19:58:45,879 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 19:58:45,882 [INFO] AudioPlayer инициализирован
+2026-12-02 19:58:45,882 [INFO] Избранное: новый пустой список
+2026-12-02 19:58:46,629 [INFO] [INFO] Launch v1.3.13-lite | Lang:ru
+2026-12-02 19:58:46,629 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 19:58:46,737 [INFO] Audio source: SoundCloud
+2026-12-02 19:58:46,741 [INFO] Theme: light
+2026-12-02 19:58:46,741 [INFO] Results: 4 from Deezer
+2026-12-02 19:58:46,743 [INFO] Audio source: SoundCloud
+2026-12-02 19:58:46,746 [INFO] Theme: ocean
+2026-12-02 19:58:46,748 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:36,916 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:00:36,916 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:00:37,278 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:37,547 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:37,816 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:38,084 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:38,353 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:38,621 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:38,890 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:39,097 [INFO] Results: 6 from Deezer
+2026-12-02 20:00:39,462 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:39,467 [INFO] Theme: sunset
+2026-12-02 20:00:39,671 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:39,676 [INFO] Theme: forest
+2026-12-02 20:00:58,808 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:00:58,808 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:00:59,172 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:59,440 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:59,708 [INFO] Audio source: SoundCloud
+2026-12-02 20:00:59,976 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:00,244 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:00,512 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:00,780 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:00,987 [INFO] Results: 6 from Deezer
+2026-12-02 20:01:01,352 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:01,357 [INFO] Theme: sunset
+2026-12-02 20:01:01,561 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:01,565 [INFO] Theme: forest
+2026-12-02 20:01:02,453 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:02,762 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:03,072 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:04,750 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:01:04,750 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:01:05,112 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:05,380 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:05,648 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:05,917 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:06,185 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:06,453 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:06,721 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:06,927 [INFO] Results: 6 from Deezer
+2026-12-02 20:01:07,292 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:07,296 [INFO] Theme: sunset
+2026-12-02 20:01:07,499 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:07,503 [INFO] Theme: forest
+2026-12-02 20:01:08,384 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:08,692 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:09,002 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:22,752 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:01:22,753 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:01:23,118 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:23,388 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:23,657 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:23,925 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:24,193 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:24,462 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:24,730 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:24,936 [INFO] Results: 6 from Deezer
+2026-12-02 20:01:25,301 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:25,306 [INFO] Theme: sunset
+2026-12-02 20:01:25,509 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:25,513 [INFO] Theme: forest
+2026-12-02 20:01:26,393 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:26,701 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:27,010 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:28,628 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:01:28,629 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:01:28,988 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:29,256 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:29,528 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:29,804 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:30,071 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:30,339 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:30,606 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:30,812 [INFO] Results: 6 from Deezer
+2026-12-02 20:01:31,177 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:31,180 [INFO] Theme: sunset
+2026-12-02 20:01:31,384 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:31,388 [INFO] Theme: forest
+2026-12-02 20:01:32,273 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:32,582 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:32,894 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:42,480 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:01:42,480 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:01:42,838 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:43,108 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:43,377 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:43,647 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:43,916 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:44,184 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:44,451 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:44,657 [INFO] Results: 6 from Deezer
+2026-12-02 20:01:45,022 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:45,026 [INFO] Theme: sunset
+2026-12-02 20:01:45,230 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:45,235 [INFO] Theme: forest
+2026-12-02 20:01:46,116 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:46,424 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:46,734 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:48,425 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:01:48,425 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:01:48,784 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:49,053 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:49,322 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:49,591 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:49,860 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:50,128 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:50,398 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:50,606 [INFO] Results: 6 from Deezer
+2026-12-02 20:01:50,971 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:50,976 [INFO] Theme: sunset
+2026-12-02 20:01:51,180 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:51,187 [INFO] Theme: forest
+2026-12-02 20:01:52,081 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:52,391 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:52,703 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:54,399 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:01:54,399 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:01:54,760 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:55,028 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:55,296 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:55,565 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:55,833 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:56,101 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:56,369 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:56,575 [INFO] Results: 6 from Deezer
+2026-12-02 20:01:56,938 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:56,942 [INFO] Theme: sunset
+2026-12-02 20:01:57,146 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:57,149 [INFO] Theme: forest
+2026-12-02 20:01:58,029 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:58,338 [INFO] Audio source: SoundCloud
+2026-12-02 20:01:58,646 [INFO] Audio source: SoundCloud
+2026-12-02 20:02:21,081 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:02:21,081 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:02:21,082 [INFO] Results: 6 from Demo
+2026-12-02 20:02:21,156 [INFO] Audio source: SoundCloud
+2026-12-02 20:02:46,010 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:02:46,010 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:02:46,012 [INFO] Results: 6 from Demo
+2026-12-02 20:02:46,090 [INFO] Audio source: SoundCloud
+2026-12-02 20:02:46,729 [INFO] Audio source: SoundCloud
+2026-12-02 20:02:47,081 [INFO] Audio source: SoundCloud
+2026-12-02 20:02:47,437 [INFO] Audio source: SoundCloud
+2026-12-02 20:04:03,231 [INFO] AudioPlayer инициализирован
+2026-12-02 20:04:03,235 [ERROR] [PLAY] pygame не смог загрузить sine.m4a: Failed loading libmodplug.so.1: libmodplug.so.1: cannot open shared object file: No such file or directory
+2026-12-02 20:04:03,235 [INFO] [CONVERT] sine.m4a -> MP3
+2026-12-02 20:04:03,254 [INFO] [CONVERT] Готово: sine_c.mp3
+2026-12-02 20:04:03,258 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 20:04:03,261 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 20:04:03,865 [INFO] [DOWNLOAD] Отменено (выбран другой трек)
+2026-12-02 20:04:03,866 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 20:04:03,915 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 20:04:04,519 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 20:04:04,520 [INFO] [PLAY] Загружаем: /tmp/tmpzbbagwlt/soundcloud_cancel_test.mp3
+2026-12-02 20:04:04,525 [INFO] [PLAY] ▶  - t
+2026-12-02 20:04:04,568 [INFO] [DOWNLOAD] Unknown | Source: deezer
+2026-12-02 20:04:04,570 [INFO] [DOWNLOAD] HTTP 200, Type=text/html, Length=20
+2026-12-02 20:04:04,570 [ERROR] [ERROR] Сервер вернул text/html вместо аудио!
+2026-12-02 20:04:05,071 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 20:04:05,072 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 20:04:05,677 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 20:04:05,677 [INFO] [PLAY] Загружаем: /tmp/tmpzbbagwlt/soundcloud_cache_keep.mp3
+2026-12-02 20:04:05,687 [INFO] [PLAY] ▶  - t
+2026-12-02 20:04:05,687 [INFO] [DOWNLOAD] t2 | Source: soundcloud
+2026-12-02 20:04:05,726 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 20:04:06,332 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 20:04:06,332 [INFO] [PLAY] Загружаем: /tmp/tmpzbbagwlt/soundcloud_cache_keep2.mp3
+2026-12-02 20:04:06,337 [INFO] [PLAY] ▶  - t2
+2026-12-02 20:04:06,837 [INFO] [PLAY] Трек завершен
+2026-12-02 20:04:16,579 [ERROR] YT: cookies 'not-a-browser' не распознаны (браузер ['brave', 'chrome', 'chromium', 'edge', 'firefox', 'opera', 'safari', 'vivaldi', 'whale'] или путь к файлу)
+2026-12-02 20:04:16,580 [INFO] Избранное: новый пустой список
+2026-12-02 20:04:16,580 [INFO] Избранное сохранено: 1 треков
+2026-12-02 20:04:16,580 [INFO] Избранное сохранено: 2 треков
+2026-12-02 20:04:16,580 [INFO] Избранное сохранено: 1 треков
+2026-12-02 20:04:16,581 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 20:04:17,452 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:04:17,452 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:04:17,453 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 20:04:17,816 [INFO] [DEEZER] ▶ Artist 1 - Track 1
+2026-12-02 20:04:18,184 [INFO] [FALLBACK] depth=0 reason=test reason
+2026-12-02 20:04:18,245 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 20:04:18,552 [INFO] [FALLBACK] depth=0 reason=r
+2026-12-02 20:04:18,694 [INFO] [DEEZER] ▶ Artist 3 - Track 3
+2026-12-02 20:04:18,921 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 20:04:19,289 [INFO] [AUDIUS] ▶ Artist 100 - Track 100
+2026-12-02 20:04:19,899 [INFO] [PLAY] End of playlist
+2026-12-02 20:04:20,262 [INFO] [FALLBACK] depth=0 reason=boom
+2026-12-02 20:04:20,626 [INFO] [FALLBACK] depth=2 reason=deep
+2026-12-02 20:04:20,990 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 20:04:21,359 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 20:04:21,728 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 20:04:22,089 [INFO] [FALLBACK] depth=0 reason=broken fav
+2026-12-02 20:04:22,192 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 20:04:22,459 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 20:04:23,174 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 20:04:23,542 [INFO] Results: 6 from Deezer
+2026-12-02 20:04:23,543 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 20:04:23,996 [INFO] [FALLBACK] depth=0 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 20:04:23,996 [INFO] [FALLBACK] depth=1 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 20:04:24,601 [INFO] Results: 2 from YouTube
+2026-12-02 20:04:24,602 [INFO] [FALLBACK] depth=0 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 20:04:24,602 [INFO] [FALLBACK] depth=1 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 20:04:25,409 [INFO] Results: 1 from YouTube
+2026-12-02 20:04:25,409 [INFO] [FALLBACK] depth=0 reason=18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.
+2026-12-02 20:04:26,532 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 20:04:26,533 [INFO] SC: реальный URL из JSON: https://cf-media.sndcdn.com/audio128.mp3?Policy=xx...
+2026-12-02 20:04:26,533 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 20:04:26,533 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 20:04:26,533 [ERROR] SC: stream API вернул JSON без url
+2026-12-02 20:04:26,534 [INFO] BC: найдено 2 треков (elastic)
+2026-12-02 20:04:26,534 [INFO] BC: MP3 из data-tralbum
+2026-12-02 20:04:26,534 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 20:04:26,534 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 20:04:26,534 [INFO] BC: MP3 из ld+json
+2026-12-02 20:04:26,535 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 503: Service Unavailable
+2026-12-02 20:04:26,535 [INFO] Audius: stream URL для abc123 (host https://host-b.example)
+2026-12-02 20:04:26,535 [ERROR] Audius: host https://host-a.example вернул 200 application/json для abc123
+2026-12-02 20:04:26,535 [ERROR] Audius: host https://host-b.example вернул 200 application/json для abc123
+2026-12-02 20:04:26,535 [ERROR] Audius: host https://api.audius.co вернул 200 application/json для abc123
+2026-12-02 20:04:26,535 [ERROR] Audius: host https://discoveryprovider.audius.co вернул 200 application/json для abc123
+2026-12-02 20:04:26,535 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 404: Not Found
+2026-12-02 20:04:26,535 [ERROR] Audius: stream abc123 через https://host-b.example: HTTP Error 404: Not Found
+2026-12-02 20:04:26,535 [ERROR] Audius: stream abc123 через https://api.audius.co: HTTP Error 404: Not Found
+2026-12-02 20:04:26,535 [ERROR] Audius: stream abc123 через https://discoveryprovider.audius.co: HTTP Error 404: Not Found
+2026-12-02 20:04:26,535 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 20:04:26,535 [ERROR] iTunes: у трека 1739659144 нет preview
+2026-12-02 20:04:26,888 [INFO] iTunes: найдено 1 треков
+2026-12-02 20:04:26,888 [INFO] iTunes: найдено 1 треков
+2026-12-02 20:04:26,889 [INFO] SC: найдено 1 треков
+2026-12-02 20:04:26,889 [INFO] SC: related найдено 1
+2026-12-02 20:04:26,889 [INFO] Audius: найдено 1 треков
+2026-12-02 20:04:26,889 [INFO] Избранное: новый пустой список
+2026-12-02 20:04:26,889 [INFO] Избранное сохранено: 1 треков
+2026-12-02 20:04:26,889 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 20:04:26,890 [INFO] Избранное сохранено: 0 треков
+2026-12-02 20:04:28,658 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 20:04:30,079 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 20:04:30,082 [INFO] AudioPlayer инициализирован
+2026-12-02 20:04:30,083 [INFO] Избранное: новый пустой список
+2026-12-02 20:04:30,826 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:04:30,826 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:04:31,246 [INFO] [SETTINGS] loop=True rec=True fb=True limit=6 icons=emoji theme=dark yt18=True cookies=да
+2026-12-02 20:04:31,271 [ERROR] SC: ручной client_id не прошёл проверку — пробуем авто
+2026-12-02 20:04:33,798 [ERROR] YT worker: таймаут 1s, убиваем
+2026-12-02 20:04:33,799 [INFO] YT: поиск 'test' (limit=1)...
+2026-12-02 20:04:35,339 [INFO] YT: найдено 1 треков
+2026-12-02 20:04:35,339 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 20:04:35,339 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 20:04:35,339 [ERROR] YT: трек требует авторизации 18+ (обход выключен)
+2026-12-02 20:04:35,339 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 20:04:35,339 [INFO] YT: попытка клиента 'default' (из 6)
+2026-12-02 20:04:35,339 [ERROR] YT: клиент 'default' не прошёл 18+ — пробуем следующий
+2026-12-02 20:04:35,339 [INFO] YT: попытка клиента 'tv_embedded' (из 6)
+2026-12-02 20:04:35,339 [ERROR] YT: клиент 'tv_embedded' не прошёл 18+ — пробуем следующий
+2026-12-02 20:04:35,339 [INFO] YT: попытка клиента 'web_embedded' (из 6)
+2026-12-02 20:04:35,339 [ERROR] YT: клиент 'web_embedded' не прошёл 18+ — пробуем следующий
+2026-12-02 20:04:35,339 [INFO] YT: попытка клиента 'android' (из 6)
+2026-12-02 20:04:35,339 [ERROR] YT: клиент 'android' не прошёл 18+ — пробуем следующий
+2026-12-02 20:04:35,339 [INFO] YT: попытка клиента 'ios' (из 6)
+2026-12-02 20:04:35,339 [ERROR] YT: клиент 'ios' не прошёл 18+ — пробуем следующий
+2026-12-02 20:04:35,339 [INFO] YT: попытка клиента 'tv' (из 6)
+2026-12-02 20:04:35,339 [ERROR] YT: клиент 'tv' не прошёл 18+ — пробуем следующий
+2026-12-02 20:04:35,339 [ERROR] YT: 18+ обойти не удалось ни одним клиентом
+2026-12-02 20:04:35,339 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 20:04:35,340 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 20:04:35,340 [ERROR] YT: клиент 'default': Sign in to confirm you're not a bot
+2026-12-02 20:04:35,340 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 20:04:35,340 [INFO] YT: сохранено 0.20 MB -> /tmp/tmpcvz5xix7/big_ok.mp3
+2026-12-02 20:04:35,340 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 20:04:35,340 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 20:04:35,340 [ERROR] YT: ошибка скачивания: HTTP Error 403
+2026-12-02 20:04:35,340 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 20:04:35,340 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 20:04:35,340 [INFO] YT: загрузка отменена
+2026-12-02 20:05:07,150 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:05:07,151 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:05:07,512 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:07,782 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:08,051 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:08,320 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:08,589 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:08,859 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:09,128 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:09,335 [INFO] Results: 6 from Deezer
+2026-12-02 20:05:09,700 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:09,704 [INFO] Theme: sunset
+2026-12-02 20:05:09,908 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:09,913 [INFO] Theme: forest
+2026-12-02 20:05:10,798 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:11,108 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:11,419 [INFO] Audio source: SoundCloud
+2026-12-02 20:05:12,421 [INFO] Избранное: новый пустой список
+2026-12-02 20:05:13,198 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:05:13,199 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:05:13,436 [INFO] Results: 1 from iTunes
+2026-12-02 20:05:13,507 [INFO] Language changed: en
+2026-12-02 20:05:13,510 [INFO] Language changed: ru
+2026-12-02 20:05:14,219 [INFO] Избранное: новый пустой список
+2026-12-02 20:05:15,021 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:05:15,021 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:05:15,021 [INFO] Results: 3 from SoundCloud
+2026-12-02 20:05:19,960 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 20:05:20,530 [INFO] BC: найдено 5 треков (elastic)
+2026-12-02 20:05:20,611 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 20:05:20,612 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 20:05:20,969 [INFO] YT: поиск 'ambient study 1 minute' (limit=5)...
+2026-12-02 20:05:22,371 [INFO] YT: найдено 5 треков
+2026-12-02 20:05:22,372 [INFO] YT: скачивание https://www.youtube.com/watch?v=F7PxEy5IyV4...
+2026-12-02 20:05:22,372 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 20:05:24,374 [ERROR] YT: клиент 'default': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 20:05:24,374 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 20:05:26,439 [ERROR] YT: клиент 'ios': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 20:05:26,439 [INFO] YT: попытка клиента 'android' (из 5)
+2026-12-02 20:05:28,304 [ERROR] YT: клиент 'android': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 20:05:28,304 [INFO] YT: попытка клиента 'tv' (из 5)
+2026-12-02 20:05:30,506 [ERROR] YT: клиент 'tv': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 20:05:30,506 [INFO] YT: попытка клиента 'web_embedded' (из 5)
+2026-12-02 20:05:32,714 [ERROR] YT: клиент 'web_embedded': ERROR: [youtube] F7PxEy5IyV4: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-
+2026-12-02 20:05:32,754 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 20:05:32,902 [INFO] iTunes: найдено 5 треков
+2026-12-02 20:05:32,924 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 20:05:33,706 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 20:05:34,631 [INFO] Audius: найдено 5 треков
+2026-12-02 20:05:37,920 [INFO] Audius: stream URL для Y96Ry (host https://api.audius.co)
+2026-12-02 20:05:41,126 [INFO] AudioPlayer инициализирован
+2026-12-02 20:05:41,152 [INFO] iTunes: найдено 1 треков
+2026-12-02 20:05:41,179 [INFO] iTunes: preview URL для 697195462
+2026-12-02 20:05:41,179 [INFO] [DOWNLOAD] One More Time | Source: itunes
+2026-12-02 20:05:41,208 [INFO] [DOWNLOAD] HTTP 206, Type=audio/x-m4p, Length=1003902
+2026-12-02 20:05:41,244 [INFO] [SAVE] На диске: 0.96 MB
+2026-12-02 20:05:41,244 [INFO] [PLAY] Загружаем: /tmp/tmp2nl92bvd/itunes_697195462.mp3
+2026-12-02 20:05:41,246 [ERROR] [PLAY] pygame не смог загрузить itunes_697195462.mp3: mpg123_getformat: Failed to find valid MPEG data within limit on resync. (code 28)
+2026-12-02 20:05:41,246 [INFO] [CONVERT] itunes_697195462.mp3 -> MP3
+2026-12-02 20:05:41,724 [INFO] [CONVERT] Готово: itunes_697195462_c.mp3
+2026-12-02 20:05:41,729 [INFO] [PLAY] ▶ Daft Punk - One More Time
+2026-12-02 20:05:41,729 [INFO] [PLAY] Остановлено
+2026-12-02 20:05:42,545 [INFO] Audius: найдено 3 треков
+2026-12-02 20:05:44,402 [INFO] Audius: stream URL для ZlwB7 (host https://api.audius.co)
+2026-12-02 20:05:44,402 [INFO] [DOWNLOAD] Instrumental chill. Arly | Source: audius
+2026-12-02 20:05:44,705 [INFO] [DOWNLOAD] HTTP 206, Type=audio/mpeg, Length=5508618
+2026-12-02 20:05:44,787 [INFO] [SAVE] На диске: 5.25 MB
+2026-12-02 20:05:44,787 [INFO] [PLAY] Загружаем: /tmp/tmp2nl92bvd/audius_ZlwB7.mp3
+2026-12-02 20:05:44,791 [INFO] [PLAY] ▶ iconoschill - Instrumental chill. Arly
+2026-12-02 20:05:45,056 [INFO] iTunes: найдено 3 треков
+2026-12-02 20:05:45,079 [INFO] iTunes: найдено 1 треков
+2026-12-02 20:05:45,128 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 20:05:45,635 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 20:05:45,711 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 20:05:46,257 [INFO] Audius: найдено 5 треков
+2026-12-02 20:05:46,379 [ERROR] Wiki ru: HTTP Error 429: Too many requests - contact noc@wikimedia.org for a less disruptive approach
+2026-12-02 20:05:47,702 [ERROR] Wiki ru: HTTP Error 403: Too Many Reqs (1862a4b)
+2026-12-02 20:05:47,830 [ERROR] Wiki en: HTTP Error 403: Too Many Reqs (1862a4b)
+2026-12-02 20:05:49,170 [ERROR] Wiki en: HTTP Error 429: Too many requests - contact noc@wikimedia.org for a less disruptive approach
+2026-12-02 20:05:49,343 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 20:05:49,365 [INFO] iTunes: найдено 1 треков
+2026-12-02 20:05:49,498 [ERROR] Wiki ru: HTTP Error 429: Too many requests - contact noc@wikimedia.org for a less disruptive approach
+2026-12-02 20:05:50,826 [ERROR] Wiki ru: HTTP Error 429: Too many requests - contact noc@wikimedia.org for a less disruptive approach
+2026-12-02 20:05:50,978 [ERROR] Wiki en: HTTP Error 403: Too Many Reqs (1862a4b)
+2026-12-02 20:05:52,314 [ERROR] Wiki en: HTTP Error 429: Too many requests - contact noc@wikimedia.org for a less disruptive approach
+2026-12-02 20:06:03,065 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 20:06:03,342 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 20:06:03,346 [INFO] AudioPlayer инициализирован
+2026-12-02 20:06:03,346 [INFO] Избранное: новый пустой список
+2026-12-02 20:06:04,097 [INFO] [INFO] Launch v1.3.14-lite | Lang:ru
+2026-12-02 20:06:04,097 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 20:06:04,099 [INFO] Audio source: SoundCloud
+2026-12-02 20:06:04,220 [INFO] Audio source: SoundCloud
+2026-12-02 20:06:04,225 [INFO] Audio source: SoundCloud
+2026-12-02 20:06:04,230 [INFO] Audio source: SoundCloud
+2026-12-02 20:06:04,235 [INFO] Audio source: SoundCloud
+2026-12-02 20:06:04,240 [INFO] Audio source: SoundCloud

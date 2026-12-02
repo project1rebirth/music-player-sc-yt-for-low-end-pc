@@ -1,0 +1,75 @@
+"""
+Юнит-тесты системы тем Music Player v1.3.14:
+1) в каждой теме есть ВСЕ обязательные ключи и корректные hex-цвета
+2) читабельность: контраст fg/bg по WCAG-подобной формуле
+3) apply_theme мутирует COLORS, next_theme ходит по кругу
+4) бренд-цвета сервисов не зависят от темы
+5) валидатор validate_theme не пропускает битые палитры
+"""
+import sys
+sys.path.insert(0, "/home/z/my-project/music_player")
+
+import themes as TH
+
+PASS, FAIL = [], []
+
+def check(name, cond, extra=""):
+    (PASS if cond else FAIL).append(name)
+    print(("PASS " if cond else "FAIL ") + name + (f" | {extra}" if extra and not cond else ""))
+
+# 1. Полнота палитр
+check("6 тем в реестре", len(TH.THEMES) == 6, str(list(TH.THEMES.keys())))
+check("THEME_ORDER совпадает с THEMES", set(TH.THEME_ORDER) == set(TH.THEMES.keys()))
+for key, pal in TH.THEMES.items():
+    problems = TH.validate_theme(pal)
+    check(f"тема {key}: валидна", not problems, "; ".join(problems))
+
+# 2. Контраст основных пар выше порога (уже в validate_theme, но проверим пороги явно)
+for key, pal in TH.THEMES.items():
+    r = TH.contrast_ratio(pal["fg"], pal["bg"])
+    check(f"{key}: контраст fg/bg >= 4.5", r >= 4.5, f"{r:.2f}")
+    r2 = TH.contrast_ratio(pal["fg_secondary"], pal["bg_secondary"])
+    check(f"{key}: контраст fg2/bg2 >= 3.0", r2 >= 3.0, f"{r2:.2f}")
+
+# 3. Зебра: цвет строго другой и виден глазу (1.02+), но не кричит (<=1.4)
+for key, pal in TH.THEMES.items():
+    zr = TH.contrast_ratio(pal["zebra"], pal["bg_secondary"])
+    check(f"{key}: зебра отличима от фона списка", pal["zebra"].lower() != pal["bg_secondary"].lower())
+    check(f"{key}: зебра мягкая (1.02..1.4)", 1.02 <= zr <= 1.4, f"{zr:.3f}")
+
+# 4. apply_theme мутирует COLORS main.py
+import main as M
+check("apply_theme(light) -> COLORS.bg", TH.apply_theme("light") and M.COLORS["bg"] == TH.THEMES["light"]["bg"])
+check("apply_theme(bogus) -> False", TH.apply_theme("нет такой") is False)
+check("COLORS после фейка не изменился", M.COLORS["bg"] == TH.THEMES["light"]["bg"])
+
+# 5. next_theme по кругу
+check("next(light)=ocean", TH.next_theme("light") == "ocean")
+check("next(forest)=dark (замыкание круга)", TH.next_theme("forest") == "dark")
+check("next(bogus)=dark (безопасно)", TH.next_theme("bogus") == "dark")
+
+# 6. Бренд-цвета не зависят от темы: 6 сервисов, все hex
+check("BRAND_COLORS: 6 сервисов", len(TH.BRAND_COLORS) == 6)
+check("бренды hex", all(str(v).startswith("#") for v in TH.BRAND_COLORS.values()))
+
+# 7. SRC_BADGES в main.py использует бренды (не акцент темы)
+import importlib
+importlib.reload(M)
+check("SRC_BADGES: 6 бейджей", len(M.SRC_BADGES) == 6)
+check("SC бейдж = бренд-оранжевый", M.SRC_BADGES["soundcloud"][1] == TH.BRAND_COLORS["soundcloud"])
+
+# 8. Валидатор ловит битые палитры
+bad = dict(TH.THEMES["dark"])
+del bad["accent"]
+check("validate: ловит отсутствие ключа", any("accent" in p for p in TH.validate_theme(bad)))
+bad2 = dict(TH.THEMES["dark"])
+bad2["fg"] = "#gggggg"
+check("validate: ловит не-hex", any("не hex" in p for p in TH.validate_theme(bad2)))
+bad3 = dict(TH.THEMES["dark"])
+bad3["fg"] = "#101010"  # почти как фон — нечитабельно
+check("validate: ловит низкий контраст", any("контраст" in p for p in TH.validate_theme(bad3)))
+
+print(f"\n===== ИТОГ: PASS={len(PASS)} FAIL={len(FAIL)} =====")
+for f in FAIL:
+    print("  FAIL:", f)
+sys.exit(1 if FAIL else 0)
