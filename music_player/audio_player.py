@@ -1,0 +1,606 @@
+"""
+Аудио плеер — скачивание с маскировкой + JSON-редирект + автоочистка + 3-полосный EQ
+v1.3.8: поддержка M4A/WebM/OGG/FLAC (iTunes/Audius/YT кэш), ffmpeg-конвертация как
+fallback, отменяемая загрузка (для мгновенного переключения треков) и длина трека
+без загрузки файла в ОЗУ.
+"""
+import os
+import time
+import threading
+import json
+import requests
+import subprocess
+import pygame
+from pygame import mixer
+from imageio_ffmpeg import get_ffmpeg_exe
+from utils import log_info, log_error
+
+MIN_SIZE = 1 * 1024 * 1024
+CHUNK_SIZE = 4 * 1024 * 1024
+# Файлы больше этого размера не проверяем через mixer.Sound (берегём ОЗУ low-end ПК)
+MAX_SOUND_DURATION_BYTES = 15 * 1024 * 1024
+
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "audio/webm,audio/ogg,audio/wav,audio/*;q=0.9,application/ogg;q=0.7,video/*;q=0.6,*/*;q=0.5",
+    "Accept-Language": "en-US,en;q=0.9,ru;q=0.8",
+    "Accept-Encoding": "identity",
+    "Connection": "keep-alive",
+    "Sec-Fetch-Dest": "audio",
+    "Sec-Fetch-Mode": "no-cors",
+    "Sec-Fetch-Site": "cross-site",
+    "Range": "bytes=0-",
+    "DNT": "1",
+}
+
+BANDCAMP_HEADERS = {
+    **BROWSER_HEADERS,
+    "Referer": "https://bandcamp.com/",
+    "Origin": "https://bandcamp.com",
+    "Sec-Fetch-Site": "same-origin",
+}
+
+SOUNDCLOUD_HEADERS = {
+    **BROWSER_HEADERS,
+    "Referer": "https://soundcloud.com/",
+    "Origin": "https://soundcloud.com",
+    "Sec-Fetch-Site": "same-site",
+}
+
+CANCELLED = "cancelled"  # sentinel: загрузка отменена (пользователь выбрал другой трек)
+
+
+def sniff_audio_format(header):
+    """Определяет аудиоформат по магическим байтам.
+    Возвращает 'mp3'|'m4a'|'ogg'|'wav'|'flac'|None."""
+    if not header or len(header) < 4:
+        return None
+    if header[:3] == b"ID3":
+        return "mp3"
+    if header[0] == 0xFF and (header[1] & 0xE0) == 0xE0:  # MPEG/ADTS sync
+        return "mp3"
+    if header[:4] == b"OggS":
+        return "ogg"
+    if header[:4] == b"RIFF":
+        return "wav"
+    if header[:4] == b"fLaC":
+        return "flac"
+    if len(header) >= 8 and header[4:8] == b"ftyp":  # MP4/M4A контейнер (iTunes, Audius, YT m4a)
+        return "m4a"
+    return None
+
+
+class AudioPlayer:
+    def __init__(self):
+        self.current_track = None
+        self.is_playing = False
+        self.is_paused = False
+        self.volume = 0.7
+        self.position = 0
+        self.duration = 0
+        self._progress_thread = None
+        self._stop_progress = threading.Event()
+        self._session = requests.Session()
+        self._current_file = None
+        self.on_track_end = None  # колбэк при естественном завершении трека
+        self._was_busy = False
+        self.eq_enabled = False
+        self.eq_preset = "Off"
+        # EQ params
+        self.eq_bass_gain = 5.0
+        self.eq_bass_freq = 80
+        self.eq_bass_width = 80
+        self.eq_mid_gain = 0.0
+        self.eq_treble_gain = 2.0
+        self._ffmpeg = get_ffmpeg_exe()
+
+        self.cache_dir = os.path.join(os.path.dirname(__file__), "cache", "audio")
+        os.makedirs(self.cache_dir, exist_ok=True)
+
+        try:
+            mixer.init(frequency=44100, size=-16, channels=2, buffer=1024)
+            mixer.music.set_volume(self.volume)
+            log_info("AudioPlayer инициализирован")
+        except Exception as e:
+            log_error("Ошибка инициализации pygame.mixer", e)
+            raise
+
+    # ============================================================
+    # EQ
+    # ============================================================
+    def apply_eq(self, input_path):
+        """Применяет 3-полосный EQ через ffmpeg equalizer. Возвращает путь к обработанному файлу."""
+        if not self.eq_enabled or not os.path.exists(input_path):
+            return input_path
+
+        base, ext = os.path.splitext(input_path)
+        base = base.split("_eq")[0]
+        sig = f"b{int(self.eq_bass_gain)}f{int(self.eq_bass_freq)}w{int(self.eq_bass_width)}m{int(self.eq_mid_gain)}t{int(self.eq_treble_gain)}"
+        output_path = f"{base}_eq{sig}.mp3"
+
+        if os.path.exists(output_path) and os.path.getsize(output_path) > MIN_SIZE:
+            log_info(f"[EQ] Кэш: {output_path}")
+            return output_path
+
+        try:
+            log_info(f"[EQ] Применяем: Bass {self.eq_bass_gain:+.0f}dB@{self.eq_bass_freq}Hz(w{self.eq_bass_width}), Mid {self.eq_mid_gain:+.0f}dB, Treble {self.eq_treble_gain:+.0f}dB")
+            af = (
+                f"equalizer=f={self.eq_bass_freq}:width_type=h:width={self.eq_bass_width}:g={self.eq_bass_gain},"
+                f"equalizer=f=1000:width_type=h:width=200:g={self.eq_mid_gain},"
+                f"equalizer=f=8000:width_type=h:width=200:g={self.eq_treble_gain}"
+            )
+            cmd = [
+                self._ffmpeg, "-y", "-i", input_path,
+                "-af", af,
+                "-vn", "-ar", "44100", "-ac", "2",
+                output_path
+            ]
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+            if result.returncode != 0:
+                err = result.stderr.decode("utf-8", errors="replace")[:200]
+                log_error(f"[EQ] ffmpeg ошибка: {err}")
+                return input_path
+            if os.path.exists(output_path) and os.path.getsize(output_path) > MIN_SIZE:
+                log_info(f"[EQ] Готово: {output_path}")
+                return output_path
+            return input_path
+        except Exception as e:
+            log_error(f"[EQ] Ошибка: {e}")
+            return input_path
+
+    # ============================================================
+    # ЗАГРУЗКА / КОНВЕРТАЦИЯ
+    # ============================================================
+    def _transcode_to_mp3(self, input_path):
+        """Конвертирует любой аудиофайл (m4a/webm/ogg/flac) в MP3 через ffmpeg.
+        Нужен как fallback, если pygame не смог проиграть исходный формат."""
+        base, _ = os.path.splitext(input_path)
+        base = base.split("_eq")[0].split("_c")[0]
+        output_path = f"{base}_c.mp3"
+        # >10 КБ: короче может быть только мусор, а короткие превью валидны
+        if os.path.exists(output_path) and os.path.getsize(output_path) > 10 * 1024:
+            log_info(f"[CONVERT] Кэш: {os.path.basename(output_path)}")
+            return output_path
+        try:
+            log_info(f"[CONVERT] {os.path.basename(input_path)} -> MP3")
+            cmd = [self._ffmpeg, "-y", "-i", input_path, "-vn",
+                   "-ar", "44100", "-ac", "2", "-b:a", "192k", output_path]
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+            if result.returncode != 0:
+                err = result.stderr.decode("utf-8", errors="replace")[:200]
+                log_error(f"[CONVERT] ffmpeg ошибка: {err}")
+                self._safe_remove(output_path)
+                return None
+            if os.path.exists(output_path) and os.path.getsize(output_path) > 10 * 1024:
+                log_info(f"[CONVERT] Готово: {os.path.basename(output_path)}")
+                return output_path
+            self._safe_remove(output_path)
+            return None
+        except Exception as e:
+            log_error(f"[CONVERT] Ошибка: {e}")
+            self._safe_remove(output_path)
+            return None
+
+    def _cleanup_current_file(self):
+        try:
+            self._stop_progress.set()
+            mixer.music.stop()
+            mixer.music.unload()
+            self.is_playing = False
+            self.is_paused = False
+            self.position = 0
+        except:
+            pass
+
+        if self._current_file and os.path.exists(self._current_file):
+            try:
+                size = os.path.getsize(self._current_file)
+                os.remove(self._current_file)
+                log_info(f"[CLEANUP] Удален старый файл: {os.path.basename(self._current_file)} ({size/1024/1024:.2f} MB)")
+                print(f"[AUDIO] Удален старый файл: {os.path.basename(self._current_file)} ({size/1024/1024:.2f} MB)")
+            except Exception as e:
+                log_error(f"[CLEANUP] Ошибка удаления: {e}")
+        self._current_file = None
+
+    def _load_and_play(self, file_path):
+        """Грузит файл в pygame. Если формат не поддержан — конвертирует в MP3 и пробует снова."""
+        if not file_path or not os.path.exists(file_path):
+            log_error("[PLAY] Файл не найден")
+            return False
+        try:
+            mixer.music.load(file_path)
+            mixer.music.play()
+            return True
+        except Exception as e:
+            log_error(f"[PLAY] pygame не смог загрузить {os.path.basename(file_path)}: {e}")
+            print(f"[AUDIO] Формат не поддержан напрямую, конвертируем в MP3...")
+
+        converted = self._transcode_to_mp3(file_path)
+        if not converted:
+            return False
+        try:
+            mixer.music.load(converted)
+            mixer.music.play()
+            return True
+        except Exception as e:
+            log_error(f"[PLAY] Конвертированный файл тоже не загрузился: {e}")
+            return False
+
+    def _get_duration(self, file_path, track_info):
+        """Длительность трека: сначала метаданные API (быстро, без ОЗУ),
+        mixer.Sound — только для небольших файлов (30-сек превью и т.п.)."""
+        dur = 0
+        try:
+            dur = int((track_info or {}).get("duration", 0) or 0)
+        except Exception:
+            dur = 0
+        if dur > 0:
+            if dur >= 10000:
+                return dur / 1000.0        # миллисекунды (все API, кроме Bandcamp)
+            return float(dur)              # секунды (Bandcamp отдаёт секунды)
+        # Метаданных нет — для небольших файлов можно позволить себе Sound
+        try:
+            if os.path.exists(file_path) and os.path.getsize(file_path) <= MAX_SOUND_DURATION_BYTES:
+                snd = mixer.Sound(file_path)
+                length = snd.get_length()
+                del snd
+                return length
+        except Exception:
+            pass
+        return 0
+
+    # ============================================================
+    # ВОСПРОИЗВЕДЕНИЕ
+    # ============================================================
+    def play_file(self, file_path, track_info=None):
+        """Локальный файл (YouTube кэш). Возвращает True/False."""
+        try:
+            self._cleanup_current_file()
+            if not file_path or not os.path.exists(file_path):
+                log_error("[ERROR] Локальный файл не найден")
+                return False
+
+            self.current_track = track_info or {}
+            fsize = os.path.getsize(file_path)
+            if fsize < 100 * 1024:
+                log_error(f"[ERROR] Локальный файл слишком мал ({fsize} байт)")
+                return False
+
+            file_to_play = file_path
+            if self.eq_enabled:
+                eq_file = self.apply_eq(file_path)
+                if eq_file and eq_file != file_path:
+                    file_to_play = eq_file
+
+            self._current_file = file_to_play
+            log_info(f"[PLAY] Локальный файл: {file_to_play} ({os.path.getsize(file_to_play)/1024/1024:.2f} MB)")
+            print(f"[AUDIO] Воспроизведение: {os.path.basename(file_to_play)} ({os.path.getsize(file_to_play)/1024/1024:.2f} MB)")
+
+            if not self._load_and_play(file_to_play):
+                self.is_playing = False
+                return False
+
+            self.is_playing = True
+            self.is_paused = False
+            self.position = 0
+            self._seek_offset = 0.0
+            self.duration = self._get_duration(file_to_play, self.current_track)
+
+            self._start_progress()
+            log_info(f"[PLAY] ▶ {self.current_track.get('artist','')} - {self.current_track.get('title','')}")
+            return True
+
+        except Exception as e:
+            log_error(f"[ERROR] {e}")
+            print(f"[AUDIO] ОШИБКА: {e}")
+            self.is_playing = False
+            return False
+
+    def play_url(self, url, track_info=None, progress_callback=None, cancel_check=None):
+        """Скачивает и играет поток. Возвращает True | False | CANCELLED.
+        cancel_check: функция без аргументов -> True означает «отменить загрузку»,
+        это позволяет мгновенно переключиться на другой трек, не дожидаясь конца."""
+        file_path = None
+        try:
+            self._cleanup_current_file()
+            if not url:
+                log_error("Пустой URL")
+                return False
+
+            self.current_track = track_info or {}
+            source = self.current_track.get("source", "unknown")
+            tid = str(self.current_track.get("id", "no_id"))
+
+            if source == "bandcamp":
+                headers = BANDCAMP_HEADERS
+            elif source == "soundcloud":
+                headers = SOUNDCLOUD_HEADERS
+            else:
+                headers = BROWSER_HEADERS
+
+            filename = f"{source}_{tid}.mp3"
+            file_path = os.path.join(self.cache_dir, filename)
+            self._current_file = file_path
+
+            if os.path.exists(file_path):
+                fsize = os.path.getsize(file_path)
+                if fsize >= MIN_SIZE:
+                    log_info(f"[CACHE] {filename} ({fsize/1024/1024:.2f} MB)")
+                else:
+                    log_error(f"[CACHE] Битый файл ({fsize} байт), удаляем: {filename}")
+                    os.remove(file_path)
+
+            if not os.path.exists(file_path):
+                title = self.current_track.get('title', 'Unknown')
+                log_info(f"[DOWNLOAD] {title} | Source: {source}")
+                print(f"\n[AUDIO] === НАЧАЛО СКАЧИВАНИЯ ===")
+                print(f"[AUDIO] Трек: {title}")
+                print(f"[AUDIO] Источник: {source}")
+                print(f"[AUDIO] URL: {url[:100]}...")
+
+                resp = self._session.get(url, headers=headers, timeout=120, stream=True)
+                content_type = resp.headers.get("Content-Type", "").lower()
+                content_length = resp.headers.get("Content-Length")
+
+                print(f"[AUDIO] HTTP: {resp.status_code}")
+                print(f"[AUDIO] Content-Type: {content_type}")
+                print(f"[AUDIO] Content-Length: {content_length}")
+                log_info(f"[DOWNLOAD] HTTP {resp.status_code}, Type={content_type}, Length={content_length}")
+
+                if resp.status_code not in (200, 206):
+                    log_error(f"[ERROR] HTTP {resp.status_code}")
+                    print(f"[AUDIO] ОШИБКА: HTTP {resp.status_code}")
+                    resp.close()
+                    return False
+
+                real_url = url
+                if "json" in content_type:
+                    try:
+                        json_data = resp.json()
+                        print(f"[AUDIO] Получен JSON-ответ: {json_data}")
+                        log_info(f"[DOWNLOAD] JSON-ответ: {json_data}")
+                        if "url" in json_data:
+                            real_url = json_data["url"]
+                            print(f"[AUDIO] Извлечен URL из JSON: {real_url[:100]}...")
+                            log_info(f"[DOWNLOAD] Реальный URL: {real_url[:80]}...")
+                        else:
+                            log_error("[ERROR] В JSON нет поля 'url'")
+                            print(f"[AUDIO] ОШИБКА: В JSON нет поля 'url'. Ключи: {list(json_data.keys())}")
+                            resp.close()
+                            return False
+                        resp.close()
+                        resp = self._session.get(real_url, headers=headers, timeout=120, stream=True)
+                        content_type = resp.headers.get("Content-Type", "").lower()
+                        content_length = resp.headers.get("Content-Length")
+                        print(f"[AUDIO] Второй ответ — HTTP: {resp.status_code}, Type: {content_type}, Length: {content_length}")
+                        log_info(f"[DOWNLOAD] Второй запрос: HTTP {resp.status_code}, Type={content_type}")
+                        if resp.status_code not in (200, 206):
+                            log_error(f"[ERROR] Второй запрос вернул HTTP {resp.status_code}")
+                            print(f"[AUDIO] ОШИБКА: Второй запрос HTTP {resp.status_code}")
+                            resp.close()
+                            return False
+                    except Exception as e:
+                        log_error(f"[ERROR] Ошибка парсинга JSON: {e}")
+                        print(f"[AUDIO] ОШИБКА парсинга JSON: {e}")
+                        try:
+                            resp.close()
+                        except:
+                            pass
+                        return False
+
+                if any(bad in content_type for bad in ["text/html", "text/plain", "text/javascript"]):
+                    peek = resp.raw.read(500)
+                    text_peek = peek.decode("utf-8", errors="replace")[:200]
+                    log_error(f"[ERROR] Сервер вернул {content_type} вместо аудио!")
+                    print(f"[AUDIO] ОШИБКА: Сервер вернул {content_type}, а не аудио!")
+                    print(f"[AUDIO] Ответ: {text_peek}")
+                    resp.close()
+                    return False
+
+                if content_length and int(content_length) < MIN_SIZE:
+                    log_error(f"[ERROR] Content-Length={content_length} байт (< {MIN_SIZE}). Блокировка.")
+                    print(f"[AUDIO] ОШИБКА: Content-Length слишком мал ({content_length} байт).")
+                    resp.close()
+                    return False
+
+                downloaded = 0
+                with open(file_path, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=CHUNK_SIZE):
+                        # Отмена: пользователь выбрал другой трек — не тащим остаток
+                        if cancel_check is not None:
+                            try:
+                                if cancel_check():
+                                    resp.close()
+                                    log_info("[DOWNLOAD] Отменено (выбран другой трек)")
+                                    print("[AUDIO] Загрузка отменена")
+                                    self._safe_remove(file_path)
+                                    return CANCELLED
+                            except Exception:
+                                pass
+                        if chunk:
+                            f.write(chunk)
+                            downloaded += len(chunk)
+                            if progress_callback:
+                                try:
+                                    progress_callback(downloaded)
+                                except Exception:
+                                    pass
+                resp.close()
+
+                if not os.path.exists(file_path):
+                    log_error("[ERROR] Файл не появился на диске")
+                    return False
+
+                actual_size = os.path.getsize(file_path)
+                print(f"[AUDIO] На диске: {actual_size/1024/1024:.2f} MB ({actual_size:,} байт)")
+                log_info(f"[SAVE] На диске: {actual_size/1024/1024:.2f} MB")
+
+                if actual_size < MIN_SIZE:
+                    log_error(f"[ERROR] Файл слишком мал ({actual_size} байт < {MIN_SIZE})")
+                    print(f"[AUDIO] ОШИБКА: Файл слишком мал ({actual_size} байт). Удаляем.")
+                    os.remove(file_path)
+                    return False
+
+                # Проверка формата: принимаем mp3/m4a/ogg/wav/flac (iTunes отдаёт M4A!)
+                with open(file_path, "rb") as f:
+                    header = f.read(12)
+                fmt = sniff_audio_format(header)
+                if fmt is None:
+                    log_error(f"[ERROR] Не аудио. Header: {header[:12]!r}")
+                    print(f"[AUDIO] ОШИБКА: Не аудио. Начало: {header[:50]!r}")
+                    os.remove(file_path)
+                    return False
+                print(f"[AUDIO] ✅ Аудио ({fmt}): {actual_size/1024/1024:.2f} MB")
+                print(f"[AUDIO] === СКАЧИВАНИЕ ЗАВЕРШЕНО ===\n")
+
+            if self.eq_enabled:
+                eq_file = self.apply_eq(file_path)
+                if eq_file and eq_file != file_path:
+                    self._safe_remove(file_path)
+                    file_path = eq_file
+                    self._current_file = file_path
+
+            log_info(f"[PLAY] Загружаем: {file_path}")
+            if not self._load_and_play(file_path):
+                self.is_playing = False
+                return False
+
+            self.is_playing = True
+            self.is_paused = False
+            self.position = 0
+            self._seek_offset = 0.0
+            self.duration = self._get_duration(file_path, self.current_track)
+
+            self._start_progress()
+            log_info(f"[PLAY] ▶ {self.current_track.get('artist','')} - {self.current_track.get('title','')}")
+            return True
+
+        except Exception as e:
+            log_error(f"[ERROR] {e}")
+            print(f"[AUDIO] ОШИБКА: {e}")
+            self.is_playing = False
+            if file_path and os.path.exists(file_path):
+                self._safe_remove(file_path)
+            return False
+
+    def _safe_remove(self, path):
+        try:
+            if path and os.path.exists(path):
+                os.remove(path)
+        except Exception as e:
+            log_error(f"[CLEANUP] Не удалось удалить {path}: {e}")
+
+    def _start_progress(self):
+        self._stop_progress.clear()
+        self._progress_thread = threading.Thread(target=self._track_progress, daemon=True)
+        self._progress_thread.start()
+
+    def _track_progress(self):
+        self._was_busy = False
+        ended_naturally = False
+        while not self._stop_progress.is_set():
+            if self.is_playing and not self.is_paused:
+                if mixer.music.get_busy():
+                    self._was_busy = True
+                    self.position = mixer.music.get_pos() / 1000.0 + self._seek_offset
+                else:
+                    # Музыка не играет, но флаг is_playing ещё стоит и это не пауза —
+                    # трек завершился сам. _was_busy отсекает паузу до старта и паузу.
+                    if self._was_busy:
+                        self.is_playing = False
+                        self.is_paused = False
+                        self.position = 0
+                        ended_naturally = True
+                        log_info("[PLAY] Трек завершен")
+                        break
+            time.sleep(0.5)
+
+        # Уведомляем GUI о завершении трека (автопереход к следующему)
+        if ended_naturally and callable(getattr(self, "on_track_end", None)):
+            try:
+                self.on_track_end()
+            except Exception as e:
+                log_error("on_track_end", e)
+
+    def pause(self):
+        if not self.is_playing:
+            return
+        try:
+            if self.is_paused:
+                mixer.music.unpause()
+                self.is_paused = False
+                log_info("[PLAY] Возобновлено")
+            else:
+                mixer.music.pause()
+                self.is_paused = True
+                log_info("[PLAY] Пауза")
+        except Exception as e:
+            log_error("Pause", e)
+
+    def stop(self):
+        try:
+            self._stop_progress.set()
+            mixer.music.stop()
+            mixer.music.unload()
+            self.is_playing = False
+            self.is_paused = False
+            self.position = 0
+            self._seek_offset = 0.0
+            log_info("[PLAY] Остановлено")
+        except Exception as e:
+            log_error("Stop", e)
+
+    def set_volume(self, vol):
+        self.volume = max(0.0, min(1.0, vol))
+        try:
+            mixer.music.set_volume(self.volume)
+        except Exception as e:
+            log_error("Volume", e)
+
+    def seek(self, pos_sec):
+        try:
+            if not self.is_playing:
+                return
+            new_pos = max(0.0, float(pos_sec))
+            mixer.music.set_pos(new_pos)
+            self._seek_offset = new_pos - (mixer.music.get_pos() / 1000.0)
+            self.position = new_pos
+            log_info(f"[PLAY] Перемотка на {new_pos:.1f} сек (offset={self._seek_offset:.2f})")
+        except Exception as e:
+            log_error("Seek", e)
+
+    def get_progress(self):
+        return self.position, self.duration
+
+    def get_progress_str(self):
+        def fmt(s):
+            m = int(s) // 60
+            sec = int(s) % 60
+            return f"{m}:{sec:02d}"
+        return f"{fmt(self.position)} / {fmt(self.duration)}"
+
+    def cleanup_all(self):
+        try:
+            self.stop()
+            removed = 0
+            total_mb = 0
+            for f in os.listdir(self.cache_dir):
+                fpath = os.path.join(self.cache_dir, f)
+                if os.path.isfile(fpath):
+                    size = os.path.getsize(fpath)
+                    os.remove(fpath)
+                    removed += 1
+                    total_mb += size / (1024 * 1024)
+            log_info(f"[CLEANUP] Удалено {removed} файлов ({total_mb:.1f} MB) из кэша")
+            print(f"[AUDIO] Очистка кэша: удалено {removed} файлов ({total_mb:.1f} MB)")
+        except Exception as e:
+            log_error(f"[CLEANUP] Ошибка очистки кэша: {e}")
+
+    def cleanup(self):
+        self.stop()
+        try:
+            mixer.quit()
+            pygame.quit()
+        except:
+            pass
+        log_info("AudioPlayer очищен")

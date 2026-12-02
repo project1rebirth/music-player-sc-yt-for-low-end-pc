@@ -1,0 +1,702 @@
+     1→"""
+     2→Music Player v1.3.7.1-fallback (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+     3→SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
+     4→"""
+     5→import os
+     6→import sys
+     7→import threading
+     8→import tkinter as tk
+     9→from tkinter import ttk, messagebox
+    10→from PIL import Image, ImageTk
+    11→
+    12→sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    13→
+    14→from utils import log_info, log_error, load_config, save_config, get_cache_size_mb
+    15→from soundcloud_api import SoundCloudAPI
+    16→from bandcamp_api import BandcampAPI
+    17→from youtube_api import YouTubeAPI
+    18→from deezer_api import DeezerAPI
+    19→from itunes_api import iTunesAPI
+    20→from audius_api import AudiusAPI
+    21→from audio_player import AudioPlayer
+    22→from metadata_api import MetadataFetcher
+    23→from favorites_manager import FavoritesManager
+    24→from icons import load_font, get_icon
+    25→
+    26→VERSION = "1.3.7.1-fallback"
+    27→
+    28→# Максимум цепочек fallback (защита от бесконечного переключения)
+    29→MAX_FALLBACK_DEPTH = 6
+    30→
+    31→COLORS = {
+    32→    "bg": "#0f0f0f", "bg_secondary": "#1a1a1a", "bg_tertiary": "#272727",
+    33→    "fg": "#f1f1f1", "fg_secondary": "#aaaaaa",
+    34→    "accent": "#ff5500", "accent_bc": "#1da0c3", "accent_yt": "#ff0000",
+    35→    "accent_dz": "#c2f950", "accent_it": "#fa57c1", "accent_au": "#7b61ff",
+    36→    "border": "#3f3f3f", "hover": "#3d3d3d", "selection": "#4d4d4d",
+    37→    "btn_bg": "#1a1a1a", "btn_hover": "#2a2a2a", "btn_active": "#3a3a3a",
+    38→    "progress_bg": "#272727", "progress_fill": "#ff5500",
+    39→}
+    40→
+    41→FA = {
+    42→    "play": get_icon("play"),
+    43→    "pause": get_icon("pause"),
+    44→    "stop": get_icon("stop"),
+    45→    "rewind": get_icon("backward"),
+    46→    "forward": get_icon("forward"),
+    47→    "prev": get_icon("step_backward"),
+    48→    "next": get_icon("step_forward"),
+    49→    "search": get_icon("search"),
+    50→    "volume": get_icon("volume"),
+    51→    "fav_play_all": get_icon("music"),
+    52→    "fav_del": get_icon("trash"),
+    53→    "fav_clear": get_icon("broom"),
+    54→    "fav_add": get_icon("heart"),
+    55→    "fav_remove": get_icon("heart_empty"),
+    56→    "flag_ru": get_icon("flag_ru"),
+    57→    "flag_us": get_icon("flag_us"),
+    58→}
+    59→
+    60→I18N = {
+    61→    "ru": {
+    62→        "search_tab": "Поиск", "fav_tab": "Избранное",
+    63→        "search_placeholder": "Поиск...", "limit": "Лимит:", "meta": "Мета:",
+    64→        "meta_auto": "Авто", "meta_off": "Выкл",
+    65→        "col_num": "#", "col_artist": "ИСПОЛНИТЕЛЬ", "col_title": "ТРЕК",
+    66→        "col_dur": "⏱", "col_src": "📡", "col_fav": "♥",
+    67→        "nothing_playing": "Ничего не воспроизводится", "dash": "—",
+    68→        "ready": "Готов", "stopped": "Остановлено", "paused": "Пауза",
+    69→        "seek_fwd": "+10 сек", "seek_bwd": "-10 сек",
+    70→        "fav_play_all": "Воспроизвести всё", "fav_del_sel": "Удалить выбранное",
+    71→        "fav_clear": "Очистить список", "fav_count": "Всего: {}",
+    72→        "fav_empty": "Избранное пусто", "fav_added": "Добавлено: {}",
+    73→        "fav_removed": "Удалено: {}", "fav_already": "Уже в избранном: {}",
+    74→        "fav_cleared": "Избранное очищено",
+    75→        "confirm_clear": "Очистить весь список избранного?",
+    76→        "confirm_title": "Подтверждение",
+    77→        "searching": "Поиск {}: {} (limit={})...",
+    78→        "results": "{}: {} треков | ♥:{} | Кэш: {} MB",
+    79→        "error_search": "Ошибка поиска {}",
+    80→        "error_source": "Неизвестный источник: {}",
+    81→        "error_play": "Не удалось воспроизвести трек.\nФайл битый или заблокирован.",
+    82→        "error_download": "[{}] Ошибка: не удалось скачать",
+    83→        "error_link": "[{}] Ошибка: ссылка недоступна",
+    84→        "error_playback": "[{}] Ошибка воспроизведения",
+    85→        "age_restricted": "[Предупреждение] Трек 18+, выберите другой.",
+    86→        "age_title": "18+", "age_msg": "Этот трек требует авторизации 18+ на YouTube.",
+    87→        "downloading": "[{}] Скачано: {:.1f} MB...",
+    88→        "genre": "Жанр: {}", "album": "Альбом: {}", "year": "Год: {}",
+    89→        "status_ok": "OK", "status_no": "НЕТ",
+    90→        "lang_ru": "Русский", "lang_en": "English",
+    91→        "tray_show": "Показать", "tray_exit": "Выход",
+    92→        "context_add": "Добавить в избранное",
+    93→        "context_remove": "Удалить из избранного",
+    94→        "context_play": "Воспроизвести",
+    95→        "tooltip_play_all": "Воспроизвести всё избранное",
+    96→        "tooltip_del": "Удалить выбранный трек",
+    97→        "tooltip_clear": "Очистить избранное",
+    98→        "fallback_next": "⤼ Следующий трек: {}",
+    99→        "fallback_rec": "⤼ Рекомендация: {}",
+   100→        "fallback_wrap": "⤼ Избранное с начала: {}",
+   101→        "fallback_limit": "[FALLBACK] Лимит попыток исчерпан",
+   102→    },
+   103→    "en": {
+   104→        "search_tab": "Search", "fav_tab": "Favorites",
+   105→        "search_placeholder": "Search...", "limit": "Limit:", "meta": "Meta:",
+   106→        "meta_auto": "Auto", "meta_off": "Off",
+   107→        "col_num": "#", "col_artist": "ARTIST", "col_title": "TRACK",
+   108→        "col_dur": "⏱", "col_src": "📡", "col_fav": "♥",
+   109→        "nothing_playing": "Nothing playing", "dash": "—",
+   110→        "ready": "Ready", "stopped": "Stopped", "paused": "Paused",
+   111→        "seek_fwd": "+10 sec", "seek_bwd": "-10 sec",
+   112→        "fav_play_all": "Play all", "fav_del_sel": "Remove selected",
+   113→        "fav_clear": "Clear list", "fav_count": "Total: {}",
+   114→        "fav_empty": "Favorites is empty", "fav_added": "Added: {}",
+   115→        "fav_removed": "Removed: {}", "fav_already": "Already in favorites: {}",
+   116→        "fav_cleared": "Favorites cleared",
+   117→        "confirm_clear": "Clear all favorites?",
+   118→        "confirm_title": "Confirm",
+   119→        "searching": "Searching {}: {} (limit={})...",
+   120→        "results": "{}: {} tracks | ♥:{} | Cache: {} MB",
+   121→        "error_search": "Search error {}",
+   122→        "error_source": "Unknown source: {}",
+   123→        "error_play": "Failed to play track.\nFile is corrupted or blocked.",
+   124→        "error_download": "[{}] Error: download failed",
+   125→        "error_link": "[{}] Error: link unavailable",
+   126→        "error_playback": "[{}] Playback error",
+   127→        "age_restricted": "[Warning] Track is 18+, choose another.",
+   128→        "age_title": "18+", "age_msg": "This track requires 18+ authorization on YouTube.",
+   129→        "downloading": "[{}] Downloaded: {:.1f} MB...",
+   130→        "genre": "Genre: {}", "album": "Album: {}", "year": "Year: {}",
+   131→        "status_ok": "OK", "status_no": "NO",
+   132→        "lang_ru": "Russian", "lang_en": "English",
+   133→        "tray_show": "Show", "tray_exit": "Exit",
+   134→        "context_add": "Add to favorites",
+   135→        "context_remove": "Remove from favorites",
+   136→        "context_play": "Play",
+   137→        "tooltip_play_all": "Play all favorites",
+   138→        "tooltip_del": "Remove selected track",
+   139→        "tooltip_clear": "Clear favorites",
+   140→        "fallback_next": "⤼ Next track: {}",
+   141→        "fallback_rec": "⤼ Recommended: {}",
+   142→        "fallback_wrap": "⤼ Favorites from start: {}",
+   143→        "fallback_limit": "[FALLBACK] Attempt limit reached",
+   144→    }
+   145→}
+   146→
+   147→
+   148→class ClickableProgressbar(tk.Canvas):
+   149→    """Кликабельный прогресс-бар."""
+   150→    def __init__(self, parent, height=8, bg_color=None, fill_color=None, command=None, **kwargs):
+   151→        self._bg_color = bg_color or COLORS["progress_bg"]
+   152→        self._fill_color = fill_color or COLORS["accent"]
+   153→        self._command = command
+   154→        self._value = 0.0
+   155→        self._width = kwargs.pop("width", 200)
+   156→        super().__init__(parent, height=height, bg=self._bg_color,
+   157→                         highlightthickness=0, bd=0, **kwargs)
+   158→        self.bind("<Configure>", self._on_resize)
+   159→        self.bind("<Button-1>", self._on_click)
+   160→        self._draw()
+   161→
+   162→    def _on_resize(self, event):
+   163→        self._width = event.width
+   164→        self._draw()
+   165→
+   166→    def _draw(self):
+   167→        self.delete("all")
+   168→        w = self._width
+   169→        h = int(self["height"])
+   170→        self.create_rectangle(0, 0, w, h, fill=self._bg_color, outline="")
+   171→        fill_w = max(0, int(w * self._value))
+   172→        if fill_w > 0:
+   173→            self.create_rectangle(0, 0, fill_w, h, fill=self._fill_color, outline="")
+   174→
+   175→    def _on_click(self, event):
+   176→        if self._width <= 0:
+   177→            return
+   178→        ratio = max(0.0, min(1.0, event.x / self._width))
+   179→        if self._command:
+   180→            self._command(ratio)
+   181→
+   182→    def set_value(self, value):
+   183→        self._value = max(0.0, min(1.0, value))
+   184→        self._draw()
+   185→
+   186→
+   187→class MusicPlayer:
+   188→    def __init__(self, root):
+   189→        self.root = root
+   190→        self.root.title(f"Music Player v{VERSION}")
+   191→        self.root.geometry("960x780")
+   192→        self.root.configure(bg=COLORS["bg"])
+   193→        self.root.minsize(820, 620)
+   194→        try:
+   195→            self.root.iconbitmap(default="")
+   196→        except:
+   197→            pass
+   198→
+   199→        self.config = load_config()
+   200→        self.lang = self.config.get("lang", "ru")
+   201→        if self.lang not in I18N:
+   202→            self.lang = "ru"
+   203→
+   204→        self.fa_font = load_font(self.root, size=14)
+   205→        self.fa_font_big = load_font(self.root, size=18)
+   206→        self.fa_font_small = load_font(self.root, size=11)
+   207→
+   208→        self.sc_api = SoundCloudAPI()
+   209→        self.bc_api = BandcampAPI()
+   210→        self.yt_api = YouTubeAPI()
+   211→        self.dz_api = DeezerAPI()
+   212→        self.it_api = iTunesAPI()
+   213→        self.au_api = AudiusAPI()
+   214→        self.player = AudioPlayer()
+   215→        self.meta_fetcher = MetadataFetcher()
+   216→        self.fav_mgr = FavoritesManager()
+   217→
+   218→        self.current_results = []
+   219→        self.current_track_idx = -1
+   220→        self.cover_photo = None
+   221→        self._update_job = None
+   222→        self._search_after_id = None
+   223→        self.tray_icon = None
+   224→        self._fav_results = []
+   225→        self._play_thread = None
+   226→        self.playlist_context = "search"  # "search" | "favorites"
+   227→
+   228→        self._init_tray()
+   229→        self._init_hotkeys()
+   230→        self._setup_styles()
+   231→        self._build_ui()
+   232→        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+   233→        self._schedule_ui_update()
+   234→
+   235→        self.player.on_track_end = self._on_track_end
+   236→
+   237→        sc_ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
+   238→        log_info(f"[INFO] Launch v{VERSION} | Lang:{self.lang}")
+   239→        log_info(f"[INFO] SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:{len(self.fav_mgr.get_all())}")
+   240→        self._ui_set_status(
+   241→            f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | Cache:{get_cache_size_mb()}MB"
+   242→        )
+   243→
+   244→    def t(self, key, *args):
+   245→        s = I18N.get(self.lang, I18N["ru"]).get(key, key)
+   246→        if args:
+   247→            return s.format(*args)
+   248→        return s
+   249→
+   250→    def _ui(self, func):
+   251→        """Выполняет функцию в главном потоке GUI (thread-safe)."""
+   252→        try:
+   253→            self.root.after(0, func)
+   254→        except Exception:
+   255→            pass
+   256→
+   257→    def _ui_set_status(self, text):
+   258→        self._ui(lambda: self.status_label.configure(text=text))
+   259→
+   260→    def _ui_show_error(self, title, msg):
+   261→        self._ui(lambda: messagebox.showerror(title, msg))
+   262→
+   263→    def _ui_show_warning(self, title, msg):
+   264→        self._ui(lambda: messagebox.showwarning(title, msg))
+   265→
+   266→    def _setup_styles(self):
+   267→        style = ttk.Style()
+   268→        style.theme_use("clam")
+   269→        style.configure(".", background=COLORS["bg_secondary"], foreground=COLORS["fg"],
+   270→                       fieldbackground=COLORS["bg_tertiary"], bordercolor=COLORS["border"])
+   271→        style.configure("Custom.Treeview", background=COLORS["bg_secondary"], foreground=COLORS["fg"],
+   272→                       fieldbackground=COLORS["bg_secondary"], rowheight=34, borderwidth=0)
+   273→        style.configure("Custom.Treeview.Heading", background=COLORS["bg_tertiary"], foreground=COLORS["fg"],
+   274→                       font=("Segoe UI", 9, "bold"), borderwidth=0)
+   275→        style.map("Custom.Treeview", background=[("selected", COLORS["selection"])],
+   276→                  foreground=[("selected", COLORS["fg"])])
+   277→        style.configure("Custom.Vertical.TScrollbar", background=COLORS["bg_tertiary"],
+   278→                       troughcolor=COLORS["bg_secondary"], borderwidth=0, arrowsize=12)
+   279→        style.configure("Custom.TCombobox", fieldbackground=COLORS["bg_tertiary"],
+   280→                       background=COLORS["bg_tertiary"], foreground=COLORS["fg"], arrowcolor=COLORS["fg"])
+   281→        style.map("Custom.TCombobox", fieldbackground=[("readonly", COLORS["bg_tertiary"])],
+   282→                  selectbackground=[("readonly", COLORS["selection"])])
+   283→        style.configure("Custom.TNotebook", background=COLORS["bg"], tabmargins=[2, 5, 2, 0])
+   284→        style.configure("Custom.TNotebook.Tab", background=COLORS["bg_tertiary"], foreground=COLORS["fg"],
+   285→                        font=("Segoe UI", 10), padding=[10, 4])
+   286→        style.map("Custom.TNotebook.Tab", background=[("selected", COLORS["accent"])],
+   287→                  foreground=[("selected", "#ffffff")], expand=[("selected", [1, 1, 1, 0])])
+   288→
+   289→    def _build_ui(self):
+   290→        lang_bar = tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=4)
+   291→        lang_bar.pack(fill=tk.X)
+   292→
+   293→        self.lang_ru_btn = tk.Button(lang_bar, text=FA["flag_ru"], bg=COLORS["bg_tertiary"],
+   294→                                     fg=COLORS["fg"], relief=tk.FLAT, font=("Segoe UI", 14),
+   295→                                     cursor="hand2", width=3, command=lambda: self._set_lang("ru"))
+   296→        self.lang_ru_btn.pack(side=tk.RIGHT, padx=(4, 0))
+   297→        self.lang_ru_btn.bind("<Enter>", lambda e: self.lang_ru_btn.configure(bg=COLORS["hover"]))
+   298→        self.lang_ru_btn.bind("<Leave>", lambda e: self.lang_ru_btn.configure(bg=COLORS["bg_tertiary"]))
+   299→
+   300→        self.lang_en_btn = tk.Button(lang_bar, text=FA["flag_us"], bg=COLORS["bg_tertiary"],
+   301→                                     fg=COLORS["fg"], relief=tk.FLAT, font=("Segoe UI", 14),
+   302→                                     cursor="hand2", width=3, command=lambda: self._set_lang("en"))
+   303→        self.lang_en_btn.pack(side=tk.RIGHT, padx=(0, 4))
+   304→        self.lang_en_btn.bind("<Enter>", lambda e: self.lang_en_btn.configure(bg=COLORS["hover"]))
+   305→        self.lang_en_btn.bind("<Leave>", lambda e: self.lang_en_btn.configure(bg=COLORS["bg_tertiary"]))
+   306→
+   307→        self._update_lang_buttons()
+   308→
+   309→        self.notebook = ttk.Notebook(self.root, style="Custom.TNotebook")
+   310→        self.notebook.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
+   311→
+   312→        # ===== SEARCH TAB =====
+   313→        search_tab = tk.Frame(self.notebook, bg=COLORS["bg"])
+   314→        self.notebook.add(search_tab, text=self.t("search_tab"))
+   315→
+   316→        top = tk.Frame(search_tab, bg=COLORS["bg"], padx=12, pady=10)
+   317→        top.pack(fill=tk.X)
+   318→
+   319→        self.source_var = tk.StringVar(value="SoundCloud")
+   320→        self.source_combo = ttk.Combobox(top, textvariable=self.source_var,
+   321→                                         values=["SoundCloud", "Bandcamp", "YouTube", "Deezer", "iTunes", "Audius"],
+   322→                                         width=12, state="readonly", font=("Segoe UI", 10), style="Custom.TCombobox")
+   323→        self.source_combo.pack(side=tk.LEFT, padx=(0, 6))
+   324→        self.source_combo.bind("<<ComboboxSelected>>", self._on_source_change)
+   325→
+   326→        self.limit_label = tk.Label(top, text=self.t("limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   327→                                    font=("Segoe UI", 9))
+   328→        self.limit_label.pack(side=tk.LEFT, padx=(4, 2))
+   329→        self.limit_var = tk.StringVar(value="15")
+   330→        self.limit_entry = tk.Entry(top, textvariable=self.limit_var, bg=COLORS["bg_tertiary"],
+   331→                                    fg=COLORS["fg"], insertbackground=COLORS["fg"], font=("Segoe UI", 10),
+   332→                                    relief=tk.FLAT, highlightthickness=1, highlightcolor=COLORS["accent"],
+   333→                                    highlightbackground=COLORS["border"], width=5, justify=tk.CENTER)
+   334→        self.limit_entry.pack(side=tk.LEFT, padx=(0, 8), ipady=3)
+   335→        self.limit_entry.bind("<Return>", lambda e: self.do_search())
+   336→
+   337→        self.meta_label = tk.Label(top, text=self.t("meta"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   338→                                   font=("Segoe UI", 9))
+   339→        self.meta_label.pack(side=tk.LEFT, padx=(8, 2))
+   340→        self.meta_source_var = tk.StringVar(value=self.t("meta_auto"))
+   341→        meta_values = [self.t("meta_auto"), "Deezer", "iTunes", "MusicBrainz", self.t("meta_off")]
+   342→        self.meta_combo = ttk.Combobox(top, textvariable=self.meta_source_var,
+   343→                                        values=meta_values, width=12,
+   344→                                        state="readonly", font=("Segoe UI", 9), style="Custom.TCombobox")
+   345→        self.meta_combo.pack(side=tk.LEFT, padx=(0, 8))
+   346→        self.meta_combo.bind("<<ComboboxSelected>>", self._on_meta_source_change)
+   347→        saved_meta = self.config.get("metadata", {}).get("source", "auto")
+   348→        meta_map = {"auto": self.t("meta_auto"), "deezer": "Deezer", "itunes": "iTunes",
+   349→                    "musicbrainz": "MusicBrainz", "off": self.t("meta_off")}
+   350→        self.meta_source_var.set(meta_map.get(saved_meta, self.t("meta_auto")))
+   351→
+   352→        self.search_var = tk.StringVar()
+   353→        self.search_var.trace_add("write", self._on_search_change)
+   354→        self.search_entry = tk.Entry(top, textvariable=self.search_var, bg=COLORS["bg_tertiary"],
+   355→                                     fg=COLORS["fg"], insertbackground=COLORS["fg"], font=("Segoe UI", 11),
+   356→                                     relief=tk.FLAT, highlightthickness=1, highlightcolor=COLORS["accent"],
+   357→                                     highlightbackground=COLORS["border"])
+   358→        self.search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=5)
+   359→        self.search_entry.bind("<Return>", lambda e: self.do_search())
+   360→        self.search_entry.insert(0, self.t("search_placeholder"))
+   361→        self.search_entry.bind("<FocusIn>", lambda e: self._on_search_focus(True))
+   362→        self.search_entry.bind("<FocusOut>", lambda e: self._on_search_focus(False))
+   363→
+   364→        self.search_btn = self._make_fa_btn(top, FA["search"], self.do_search, font=self.fa_font)
+   365→        self.search_btn.pack(side=tk.LEFT, padx=(8, 0))
+   366→
+   367→        list_frame = tk.Frame(search_tab, bg=COLORS["bg_secondary"])
+   368→        list_frame.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 6))
+   369→
+   370→        cols = ("#", "artist", "title", "duration", "src", "fav")
+   371→        self.tree = ttk.Treeview(list_frame, columns=cols, show="headings",
+   372→                                 style="Custom.Treeview", selectmode="browse")
+   373→        self.tree.heading("#", text=self.t("col_num"), anchor=tk.W)
+   374→        self.tree.heading("artist", text=self.t("col_artist"), anchor=tk.W)
+   375→        self.tree.heading("title", text=self.t("col_title"), anchor=tk.W)
+   376→        self.tree.heading("duration", text=self.t("col_dur"), anchor=tk.CENTER)
+   377→        self.tree.heading("src", text=self.t("col_src"), anchor=tk.CENTER)
+   378→        self.tree.heading("fav", text=self.t("col_fav"), anchor=tk.CENTER)
+   379→        self.tree.column("#", width=35, minwidth=35, anchor=tk.W)
+   380→        self.tree.column("artist", width=170, minwidth=120, anchor=tk.W)
+   381→        self.tree.column("title", width=350, minwidth=200, anchor=tk.W)
+   382→        self.tree.column("duration", width=55, minwidth=55, anchor=tk.CENTER)
+   383→        self.tree.column("src", width=45, minwidth=45, anchor=tk.CENTER)
+   384→        self.tree.column("fav", width=40, minwidth=40, anchor=tk.CENTER)
+   385→
+   386→        sb = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.tree.yview,
+   387→                           style="Custom.Vertical.TScrollbar")
+   388→        self.tree.configure(yscrollcommand=sb.set)
+   389→        self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+   390→        sb.pack(side=tk.RIGHT, fill=tk.Y)
+   391→
+   392→        self.tree.bind("<Double-1>", self._on_track_double_click)
+   393→        self.tree.bind("<Return>", self._on_track_double_click)
+   394→        self.tree.bind("<Button-1>", self._on_tree_click)
+   395→        self.tree.bind("<Button-3>", self._show_search_context)
+   396→
+   397→        # ===== FAVORITES TAB =====
+   398→        fav_tab = tk.Frame(self.notebook, bg=COLORS["bg"])
+   399→        self.notebook.add(fav_tab, text=self.t("fav_tab"))
+   400→
+   401→        fav_top = tk.Frame(fav_tab, bg=COLORS["bg"], padx=12, pady=10)
+   402→        fav_top.pack(fill=tk.X)
+   403→
+   404→        self.play_all_fav_btn = self._make_fa_btn(fav_top, FA["fav_play_all"], self.play_all_favorites,
+   405→                                                   font=self.fa_font_big, padx=10)
+   406→        self.play_all_fav_btn.pack(side=tk.LEFT, padx=(0, 6))
+   407→        self._add_tooltip(self.play_all_fav_btn, self.t("tooltip_play_all"))
+   408→
+   409→        self.del_fav_btn = self._make_fa_btn(fav_top, FA["fav_del"], self.remove_selected_favorite,
+   410→                                              font=self.fa_font_big, padx=10)
+   411→        self.del_fav_btn.pack(side=tk.LEFT, padx=6)
+   412→        self._add_tooltip(self.del_fav_btn, self.t("tooltip_del"))
+   413→
+   414→        self.clear_fav_btn = self._make_fa_btn(fav_top, FA["fav_clear"], self.clear_favorites,
+   415→                                                font=self.fa_font_big, padx=10)
+   416→        self.clear_fav_btn.pack(side=tk.LEFT, padx=6)
+   417→        self._add_tooltip(self.clear_fav_btn, self.t("tooltip_clear"))
+   418→
+   419→        self.fav_count_label = tk.Label(fav_top, text="", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   420→                                        font=("Segoe UI", 9))
+   421→        self.fav_count_label.pack(side=tk.RIGHT)
+   422→
+   423→        fav_list_frame = tk.Frame(fav_tab, bg=COLORS["bg_secondary"])
+   424→        fav_list_frame.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 6))
+   425→
+   426→        fav_cols = ("#", "artist", "title", "duration", "src")
+   427→        self.fav_tree = ttk.Treeview(fav_list_frame, columns=fav_cols, show="headings",
+   428→                                     style="Custom.Treeview", selectmode="browse")
+   429→        self.fav_tree.heading("#", text=self.t("col_num"), anchor=tk.W)
+   430→        self.fav_tree.heading("artist", text=self.t("col_artist"), anchor=tk.W)
+   431→        self.fav_tree.heading("title", text=self.t("col_title"), anchor=tk.W)
+   432→        self.fav_tree.heading("duration", text=self.t("col_dur"), anchor=tk.CENTER)
+   433→        self.fav_tree.heading("src", text=self.t("col_src"), anchor=tk.CENTER)
+   434→        self.fav_tree.column("#", width=35, minwidth=35, anchor=tk.W)
+   435→        self.fav_tree.column("artist", width=200, minwidth=120, anchor=tk.W)
+   436→        self.fav_tree.column("title", width=400, minwidth=200, anchor=tk.W)
+   437→        self.fav_tree.column("duration", width=55, minwidth=55, anchor=tk.CENTER)
+   438→        self.fav_tree.column("src", width=50, minwidth=50, anchor=tk.CENTER)
+   439→
+   440→        fav_sb = ttk.Scrollbar(fav_list_frame, orient=tk.VERTICAL, command=self.fav_tree.yview,
+   441→                               style="Custom.Vertical.TScrollbar")
+   442→        self.fav_tree.configure(yscrollcommand=fav_sb.set)
+   443→        self.fav_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+   444→        fav_sb.pack(side=tk.RIGHT, fill=tk.Y)
+   445→
+   446→        self.fav_tree.bind("<Double-1>", self._on_fav_double_click)
+   447→        self.fav_tree.bind("<Return>", self._on_fav_double_click)
+   448→
+   449→        # ===== METADATA PANEL =====
+   450→        meta_panel = tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=6)
+   451→        meta_panel.pack(fill=tk.X, padx=12, pady=(0, 6))
+   452→
+   453→        self.meta_genre_label = tk.Label(meta_panel, text="", bg=COLORS["bg_secondary"],
+   454→                                         fg=COLORS["accent_dz"], font=("Segoe UI", 9, "bold"), anchor=tk.W)
+   455→        self.meta_genre_label.pack(fill=tk.X)
+   456→
+   457→        self.meta_album_label = tk.Label(meta_panel, text="", bg=COLORS["bg_secondary"],
+   458→                                         fg=COLORS["fg_secondary"], font=("Segoe UI", 9), anchor=tk.W)
+   459→        self.meta_album_label.pack(fill=tk.X)
+   460→
+   461→        self.meta_bio_label = tk.Label(meta_panel, text="", bg=COLORS["bg_secondary"],
+   462→                                       fg=COLORS["fg_secondary"], font=("Segoe UI", 8),
+   463→                                       anchor=tk.W, wraplength=820, justify=tk.LEFT)
+   464→        self.meta_bio_label.pack(fill=tk.X)
+   465→
+   466→        # ===== PLAYER =====
+   467→        ctrl = tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=10)
+   468→        ctrl.pack(fill=tk.X, side=tk.BOTTOM)
+   469→
+   470→        self.cover_label = tk.Label(ctrl, bg=COLORS["bg_secondary"], width=10, height=5, relief=tk.FLAT)
+   471→        self.cover_label.pack(side=tk.LEFT, padx=(0, 12))
+   472→        self._set_default_cover()
+   473→
+   474→        right = tk.Frame(ctrl, bg=COLORS["bg"])
+   475→        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+   476→
+   477→        self.track_label = tk.Label(right, text=self.t("nothing_playing"), bg=COLORS["bg"],
+   478→                                    fg=COLORS["fg"], font=("Segoe UI", 11, "bold"), anchor=tk.W)
+   479→        self.track_label.pack(fill=tk.X)
+   480→        self.artist_label = tk.Label(right, text=self.t("dash"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   481→                                     font=("Segoe UI", 9), anchor=tk.W)
+   482→        self.artist_label.pack(fill=tk.X)
+   483→
+   484→        prog = tk.Frame(right, bg=COLORS["bg"])
+   485→        prog.pack(fill=tk.X, pady=(6, 0))
+   486→        self.progress_label = tk.Label(prog, text="0:00 / 0:00", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   487→                                       font=("Segoe UI", 8), width=12)
+   488→        self.progress_label.pack(side=tk.LEFT)
+   489→        self.progress_bar = ClickableProgressbar(prog, height=8, bg_color=COLORS["progress_bg"],
+   490→                                                  fill_color=COLORS["accent"], command=self._on_progress_click)
+   491→        self.progress_bar.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(8, 0))
+   492→
+   493→        btn_row = tk.Frame(right, bg=COLORS["bg"])
+   494→        btn_row.pack(fill=tk.X, pady=(8, 0))
+   495→
+   496→        self.prev_btn = self._make_fa_btn(btn_row, FA["prev"], self.play_prev, font=self.fa_font_big)
+   497→        self.prev_btn.pack(side=tk.LEFT, padx=(0, 4))
+   498→        self.rewind_btn = self._make_fa_btn(btn_row, FA["rewind"], self.seek_back, font=self.fa_font_big)
+   499→        self.rewind_btn.pack(side=tk.LEFT, padx=4)
+   500→        self.play_btn = self._make_fa_btn(btn_row, FA["play"], self.toggle_play, font=self.fa_font_big, padx=14)
+   501→        self.play_btn.pack(side=tk.LEFT, padx=6)
+   502→        self.forward_btn = self._make_fa_btn(btn_row, FA["forward"], self.seek_forward, font=self.fa_font_big)
+   503→        self.forward_btn.pack(side=tk.LEFT, padx=4)
+   504→        self.next_btn = self._make_fa_btn(btn_row, FA["next"], self.play_next, font=self.fa_font_big)
+   505→        self.next_btn.pack(side=tk.LEFT, padx=4)
+   506→        self.stop_btn = self._make_fa_btn(btn_row, FA["stop"], self.stop, font=self.fa_font_big)
+   507→        self.stop_btn.pack(side=tk.LEFT, padx=(4, 0))
+   508→
+   509→        vol = tk.Frame(btn_row, bg=COLORS["bg"])
+   510→        vol.pack(side=tk.RIGHT)
+   511→        vol_icon = tk.Label(vol, text=FA["volume"], bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   512→                            font=self.fa_font_small)
+   513→        vol_icon.pack(side=tk.LEFT)
+   514→        self.volume_var = tk.DoubleVar(value=self.config.get("volume", 0.7))
+   515→        self.volume_scale = tk.Scale(vol, from_=0, to=1, resolution=0.05, orient=tk.HORIZONTAL,
+   516→                                     variable=self.volume_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   517→                                     highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   518→                                     activebackground=COLORS["accent"], showvalue=False,
+   519→                                     length=90, sliderlength=14, width=14, command=self._on_volume_change)
+   520→        self.volume_scale.pack(side=tk.LEFT, padx=(6, 0))
+   521→
+   522→        # ===== 3-BAND EQUALIZER =====
+   523→        eq_frame = tk.Frame(btn_row, bg=COLORS["bg"])
+   524→        eq_frame.pack(side=tk.RIGHT, padx=(0, 8))
+   525→
+   526→        # Preset
+   527→        self.eq_preset_var = tk.StringVar(value="Off")
+   528→        self.eq_preset_combo = ttk.Combobox(eq_frame, textvariable=self.eq_preset_var,
+   529→                                            values=["Off", "Light", "Medium", "Heavy", "V-Shape", "Custom"],
+   530→                                            width=10, state="readonly", font=("Segoe UI", 8),
+   531→                                            style="Custom.TCombobox")
+   532→        self.eq_preset_combo.pack(side=tk.LEFT, padx=(0, 6))
+   533→        self.eq_preset_combo.bind("<<ComboboxSelected>>", self._on_eq_preset)
+   534→
+   535→        # Bass Gain
+   536→        self.eq_bass_var = tk.DoubleVar(value=5)
+   537→        self.eq_bass_scale = tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
+   538→                                      variable=self.eq_bass_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   539→                                      highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   540→                                      activebackground=COLORS["accent"], showvalue=True,
+   541→                                      length=60, sliderlength=10, width=10,
+   542→                                      command=self._on_eq_param)
+   543→        self.eq_bass_scale.pack(side=tk.LEFT, padx=(0, 2))
+   544→        tk.Label(eq_frame, text="B", bg=COLORS["bg"], fg=COLORS["accent"], font=("Segoe UI", 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
+   545→
+   546→        # Bass Freq
+   547→        self.eq_bass_freq_var = tk.DoubleVar(value=80)
+   548→        self.eq_bass_freq_scale = tk.Scale(eq_frame, from_=20, to=500, resolution=10, orient=tk.HORIZONTAL,
+   549→                                           variable=self.eq_bass_freq_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   550→                                           highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   551→                                           activebackground=COLORS["accent"], showvalue=True,
+   552→                                           length=60, sliderlength=10, width=10,
+   553→                                           command=self._on_eq_param)
+   554→        self.eq_bass_freq_scale.pack(side=tk.LEFT, padx=(0, 2))
+   555→        tk.Label(eq_frame, text="Hz", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=("Segoe UI", 7)).pack(side=tk.LEFT, padx=(0, 4))
+   556→
+   557→        # Bass Width
+   558→        self.eq_bass_w_var = tk.DoubleVar(value=80)
+   559→        self.eq_bass_w_scale = tk.Scale(eq_frame, from_=10, to=300, resolution=10, orient=tk.HORIZONTAL,
+   560→                                        variable=self.eq_bass_w_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   561→                                        highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   562→                                        activebackground=COLORS["accent"], showvalue=True,
+   563→                                        length=50, sliderlength=10, width=10,
+   564→                                        command=self._on_eq_param)
+   565→        self.eq_bass_w_scale.pack(side=tk.LEFT, padx=(0, 2))
+   566→        tk.Label(eq_frame, text="W", bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=("Segoe UI", 7)).pack(side=tk.LEFT, padx=(0, 6))
+   567→
+   568→        # Mid Gain
+   569→        self.eq_mid_var = tk.DoubleVar(value=0)
+   570→        self.eq_mid_scale = tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
+   571→                                     variable=self.eq_mid_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   572→                                     highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   573→                                     activebackground=COLORS["accent"], showvalue=True,
+   574→                                     length=60, sliderlength=10, width=10,
+   575→                                     command=self._on_eq_param)
+   576→        self.eq_mid_scale.pack(side=tk.LEFT, padx=(0, 2))
+   577→        tk.Label(eq_frame, text="M", bg=COLORS["bg"], fg="#c2f950", font=("Segoe UI", 7, "bold")).pack(side=tk.LEFT, padx=(0, 4))
+   578→
+   579→        # Treble Gain
+   580→        self.eq_treble_var = tk.DoubleVar(value=2)
+   581→        self.eq_treble_scale = tk.Scale(eq_frame, from_=-15, to=15, resolution=1, orient=tk.HORIZONTAL,
+   582→                                        variable=self.eq_treble_var, bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   583→                                        highlightthickness=0, troughcolor=COLORS["bg_tertiary"],
+   584→                                        activebackground=COLORS["accent"], showvalue=True,
+   585→                                        length=60, sliderlength=10, width=10,
+   586→                                        command=self._on_eq_param)
+   587→        self.eq_treble_scale.pack(side=tk.LEFT, padx=(0, 2))
+   588→        tk.Label(eq_frame, text="T", bg=COLORS["bg"], fg="#fa57c1", font=("Segoe UI", 7, "bold")).pack(side=tk.LEFT)
+   589→
+   590→
+   591→        self.status_label = tk.Label(self.root, text=self.t("ready"), bg=COLORS["bg_secondary"],
+   592→                                     fg=COLORS["fg_secondary"], font=("Segoe UI", 8),
+   593→                                     anchor=tk.W, padx=12, pady=3)
+   594→        self.status_label.pack(fill=tk.X, side=tk.BOTTOM)
+   595→
+   596→        self.search_context = tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
+   597→                                      fg=COLORS["fg"], activebackground=COLORS["hover"],
+   598→                                      activeforeground=COLORS["fg"])
+   599→        self.search_context.add_command(label=self.t("context_add"), command=self._add_selected_to_fav)
+   600→        self.search_context.add_command(label=self.t("context_play"), command=self._play_selected_search)
+   601→
+   602→        self.refresh_favorites()
+   603→
+   604→    def _make_fa_btn(self, parent, text, cmd, font=None, padx=8, pady=4):
+   605→        f = font or self.fa_font
+   606→        btn = tk.Button(parent, text=text, bg=COLORS["btn_bg"], fg=COLORS["fg"],
+   607→                        activebackground=COLORS["btn_active"], activeforeground=COLORS["fg"],
+   608→                        relief=tk.FLAT, font=f, cursor="hand2", padx=padx, pady=pady, command=cmd)
+   609→        btn.bind("<Enter>", lambda e, b=btn: b.configure(bg=COLORS["btn_hover"]))
+   610→        btn.bind("<Leave>", lambda e, b=btn: b.configure(bg=COLORS["btn_bg"]))
+   611→        return btn
+   612→
+   613→    def _add_tooltip(self, widget, text):
+   614→        tooltip = None
+   615→        def enter(e):
+   616→            nonlocal tooltip
+   617→            x = widget.winfo_rootx() + widget.winfo_width() // 2
+   618→            y = widget.winfo_rooty() + widget.winfo_height() + 5
+   619→            tooltip = tk.Toplevel(widget)
+   620→            tooltip.wm_overrideredirect(True)
+   621→            tooltip.wm_geometry(f"+{x}+{y}")
+   622→            lbl = tk.Label(tooltip, text=text, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+   623→                           font=("Segoe UI", 9), padx=6, pady=3)
+   624→            lbl.pack()
+   625→        def leave(e):
+   626→            nonlocal tooltip
+   627→            if tooltip:
+   628→                tooltip.destroy()
+   629→                tooltip = None
+   630→        widget.bind("<Enter>", enter)
+   631→        widget.bind("<Leave>", leave)
+   632→
+   633→    def _update_lang_buttons(self):
+   634→        if self.lang == "ru":
+   635→            self.lang_ru_btn.configure(bg=COLORS["accent"])
+   636→            self.lang_en_btn.configure(bg=COLORS["bg_tertiary"])
+   637→        else:
+   638→            self.lang_en_btn.configure(bg=COLORS["accent"])
+   639→            self.lang_ru_btn.configure(bg=COLORS["bg_tertiary"])
+   640→
+   641→    def _set_lang(self, lang):
+   642→        if self.lang == lang:
+   643→            return
+   644→        self.lang = lang
+   645→        self.config["lang"] = lang
+   646→        save_config(self.config)
+   647→        self._update_lang_buttons()
+   648→        self._rebuild_ui_texts()
+   649→        log_info(f"Language changed: {lang}")
+   650→
+   651→    def _rebuild_ui_texts(self):
+   652→        self.notebook.tab(0, text=self.t("search_tab"))
+   653→        self.notebook.tab(1, text=self.t("fav_tab"))
+   654→        self.limit_label.configure(text=self.t("limit"))
+   655→        self.meta_label.configure(text=self.t("meta"))
+   656→        self.search_entry.delete(0, tk.END)
+   657→        self.search_entry.insert(0, self.t("search_placeholder"))
+   658→        self.tree.heading("#", text=self.t("col_num"))
+   659→        self.tree.heading("artist", text=self.t("col_artist"))
+   660→        self.tree.heading("title", text=self.t("col_title"))
+   661→        self.tree.heading("duration", text=self.t("col_dur"))
+   662→        self.tree.heading("src", text=self.t("col_src"))
+   663→        self.tree.heading("fav", text=self.t("col_fav"))
+   664→        self.fav_tree.heading("#", text=self.t("col_num"))
+   665→        self.fav_tree.heading("artist", text=self.t("col_artist"))
+   666→        self.fav_tree.heading("title", text=self.t("col_title"))
+   667→        self.fav_tree.heading("duration", text=self.t("col_dur"))
+   668→        self.fav_tree.heading("src", text=self.t("col_src"))
+   669→        self.fav_count_label.configure(text=self.t("fav_count", len(self.fav_mgr.get_all())))
+   670→        self._add_tooltip(self.play_all_fav_btn, self.t("tooltip_play_all"))
+   671→        self._add_tooltip(self.del_fav_btn, self.t("tooltip_del"))
+   672→        self._add_tooltip(self.clear_fav_btn, self.t("tooltip_clear"))
+   673→        self.search_context.entryconfigure(0, label=self.t("context_add"))
+   674→        self.search_context.entryconfigure(1, label=self.t("context_play"))
+   675→        if not self.player.is_playing and not self.player.is_paused:
+   676→            self.track_label.configure(text=self.t("nothing_playing"))
+   677→            self.artist_label.configure(text=self.t("dash"))
+   678→            self.status_label.configure(text=self.t("ready"))
+   679→
+   680→    def _set_default_cover(self):
+   681→        try:
+   682→            img = Image.new("RGB", (80, 80), color=(30, 30, 30))
+   683→            self.cover_photo = ImageTk.PhotoImage(img)
+   684→            self.cover_label.configure(image=self.cover_photo)
+   685→        except Exception as e:
+   686→            log_error("Cover", e)
+   687→
+   688→    def _on_search_focus(self, focused):
+   689→        placeholder = self.t("search_placeholder")
+   690→        if focused:
+   691→            if self.search_entry.get() == placeholder:
+   692→                self.search_entry.delete(0, tk.END)
+   693→                self.search_entry.configure(fg=COLORS["fg"])
+   694→        else:
+   695→            if not self.search_entry.get().strip():
+   696→                self.search_entry.insert(0, placeholder)
+   697→                self.search_entry.configure(fg=COLORS["fg_secondary"])
+   698→
+   699→    def _on_search_change(self, *args):
+   700→        if self._search_after_id:
+
+[showing lines 1-700 of 1429; use offset=701 with limit to continue reading]

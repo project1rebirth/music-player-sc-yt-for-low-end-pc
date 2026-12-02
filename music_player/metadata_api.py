@@ -1,0 +1,213 @@
+"""
+Метаданные: Deezer + iTunes + MusicBrainz + Wikipedia
+Всё через urllib (без requests). ОЗУ-кэш + потокобезопасность.
+"""
+import urllib.request
+import urllib.parse
+import urllib.error
+import json
+import threading
+from utils import log_info, log_error
+
+# === Потокобезопасный ОЗУ-кэш ===
+class _MetaCache:
+    __instance = None
+    _lock = threading.Lock()
+
+    def __new__(cls):
+        if cls.__instance is None:
+            with cls._lock:
+                if cls.__instance is None:
+                    cls.__instance = super().__new__(cls)
+                    cls.__instance._cache = {}
+                    cls.__instance._lock = threading.Lock()
+        return cls.__instance
+
+    def get(self, key):
+        with self._lock:
+            return self._cache.get(key)
+
+    def set(self, key, value):
+        with self._lock:
+            self._cache[key] = value
+
+META_CACHE = _MetaCache()
+
+
+class MusicBrainzAPI:
+    """MusicBrainz + Cover Art Archive — без ключа."""
+    BASE = "https://musicbrainz.org/ws/2/"
+    COVER = "https://coverartarchive.org/release/"
+
+    def _fetch(self, endpoint, **params):
+        params["fmt"] = "json"
+        url = self.BASE + endpoint + "?" + urllib.parse.urlencode(params)
+        cached = META_CACHE.get(url)
+        if cached is not None:
+            return cached
+        try:
+            req = urllib.request.Request(url, headers={
+                "User-Agent": "MusicPlayer/1.3 (private use)"
+            })
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                META_CACHE.set(url, data)
+                return data
+        except Exception as e:
+            log_error(f"MB {endpoint}: {e}")
+            return None
+
+    def search_release(self, artist, recording):
+        query = f'artist:"{artist}" AND recording:"{recording}"'
+        data = self._fetch("release", query=query, limit=1)
+        if not data or "releases" not in data or not data["releases"]:
+            return None
+        r = data["releases"][0]
+        return {
+            "id": r.get("id"),
+            "title": r.get("title", ""),
+            "date": (r.get("date") or "")[:4]
+        }
+
+    def get_cover_url(self, release_id):
+        if not release_id:
+            return None
+        key = f"mb_cover_{release_id}"
+        cached = META_CACHE.get(key)
+        if cached is not None:
+            return cached
+        url = f"{self.COVER}{release_id}/front-250"
+        try:
+            req = urllib.request.Request(url, method="HEAD", headers={
+                "User-Agent": "MusicPlayer/1.3 (private use)"
+            })
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                final = resp.geturl()
+                META_CACHE.set(key, final)
+                return final
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                META_CACHE.set(key, None)
+            return None
+        except Exception as e:
+            log_error(f"MB Cover: {e}")
+            return None
+
+
+class WikipediaAPI:
+    def get_summary(self, title, lang="ru"):
+        for lng in [lang, "en"]:
+            try:
+                endpoint = f"https://{lng}.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(title)}"
+                req = urllib.request.Request(endpoint, headers={
+                    "User-Agent": "MusicPlayer/1.3 (private use)"
+                })
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                    if data.get("type") == "standard" and data.get("extract"):
+                        return data["extract"]
+            except Exception as e:
+                log_error(f"Wiki {lng}: {e}")
+                continue
+        return ""
+
+
+class MetadataFetcher:
+    """Фасад: Deezer + iTunes + MusicBrainz + Wikipedia."""
+
+    def __init__(self):
+        self.mb = MusicBrainzAPI()
+        self.wiki = WikipediaAPI()
+
+    def fetch(self, artist, title, album_hint=None, source="auto"):
+        result = {
+            "tags": [],
+            "bio": "",
+            "artist_image": None,
+            "album": album_hint or "",
+            "year": "",
+            "album_image": None,
+            "source_used": []
+        }
+        if source == "off" or not artist:
+            return result
+
+        # --- Deezer (жанр, обложки, альбом) ---
+        if source in ("auto", "deezer"):
+            try:
+                from deezer_api import DeezerAPI
+                dz = DeezerAPI()
+                dz_track = dz.search_track(artist, title)
+                if dz_track:
+                    if dz_track.get("album") and not result["album"]:
+                        result["album"] = dz_track["album"]
+                    if dz_track.get("cover"):
+                        result["album_image"] = dz_track["cover"]
+                        result["source_used"].append("deezer")
+                    if dz_track.get("album_id"):
+                        dz_alb = dz.get_album(dz_track["album_id"])
+                        if dz_alb:
+                            if dz_alb.get("genre") and dz_alb["genre"] not in result["tags"]:
+                                result["tags"].append(dz_alb["genre"])
+                            if dz_alb.get("release_date") and not result["year"]:
+                                result["year"] = dz_alb["release_date"]
+                            if dz_alb.get("cover") and not result["album_image"]:
+                                result["album_image"] = dz_alb["cover"]
+                    if dz_track.get("artist_id"):
+                        dz_art = dz.get_artist(dz_track["artist_id"])
+                        if dz_art and dz_art.get("picture"):
+                            result["artist_image"] = dz_art["picture"]
+            except Exception as e:
+                log_error(f"Metadata Deezer: {e}")
+
+        # --- iTunes (обложки HQ, жанр, год) ---
+        if source in ("auto", "itunes"):
+            try:
+                from itunes_api import iTunesAPI
+                it = iTunesAPI()
+                it_meta = it.get_metadata(artist, title)
+                if it_meta:
+                    if it_meta.get("album") and not result["album"]:
+                        result["album"] = it_meta["album"]
+                    if it_meta.get("year") and not result["year"]:
+                        result["year"] = it_meta["year"]
+                    if it_meta.get("genre") and it_meta["genre"] not in result["tags"]:
+                        result["tags"].append(it_meta["genre"])
+                    if it_meta.get("cover"):
+                        result["album_image"] = it_meta["cover"]
+                    if "itunes" not in result["source_used"]:
+                        result["source_used"].append("itunes")
+            except Exception as e:
+                log_error(f"Metadata iTunes: {e}")
+
+        # --- MusicBrainz (дозаполнение: год, альбом, обложка CAA) ---
+        if source in ("auto", "musicbrainz"):
+            try:
+                need_mb = not result["year"] or not result["album_image"] or not result["album"]
+                if source == "musicbrainz" or need_mb:
+                    mb_rel = self.mb.search_release(artist, title)
+                    if mb_rel:
+                        if not result["album"]:
+                            result["album"] = mb_rel["title"]
+                        if not result["year"]:
+                            result["year"] = mb_rel["date"]
+                        if "musicbrainz" not in result["source_used"]:
+                            result["source_used"].append("musicbrainz")
+                        if not result["album_image"] and mb_rel["id"]:
+                            cover = self.mb.get_cover_url(mb_rel["id"])
+                            if cover:
+                                result["album_image"] = cover
+            except Exception as e:
+                log_error(f"Metadata MB: {e}")
+
+        # --- Wikipedia (биография) ---
+        if source in ("auto", "deezer", "itunes", "musicbrainz"):
+            try:
+                if not result["bio"]:
+                    bio = self.wiki.get_summary(artist, lang="ru")
+                    if bio:
+                        result["bio"] = bio
+            except Exception as e:
+                log_error(f"Metadata Wiki: {e}")
+
+        return result

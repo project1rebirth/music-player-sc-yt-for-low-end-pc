@@ -1,0 +1,90 @@
+"""
+Иконки — два набора:
+1) EMOJI — нормальные цветные эмодзи (Segoe UI Emoji на Windows 10+,
+   variation selector FE0F, чтобы ▶ ⏸ ⏹ ⏮ ⏭ рендерились иконками).
+2) PLAIN — классические Unicode-символы из базового набора (стиль v1.3.5).
+
+Переключаются в настройках (шестерёнка ⚙ в верхней панели).
+Без внешних шрифтов и скачиваний.
+"""
+import tkinter.font as tkfont
+
+# VS16 (\uFE0F) — переключает символ в "эмодзи"-режим, чтобы Windows
+# рендерил ▶ ⏸ ⏹ ⏮ ⏭ цветными иконками, а не квадратиками/текстом.
+_VS = "\ufe0f"
+
+# Ключи совпадают с FA в main.py
+ICONS_EMOJI = {
+    "play": "▶" + _VS,           # ▶️
+    "pause": "⏸" + _VS,          # ⏸️
+    "stop": "⏹" + _VS,           # ⏹️
+    "rewind": "⏪",              # ⏪
+    "forward": "⏩",             # ⏩
+    "prev": "⏮" + _VS,           # ⏮️
+    "next": "⏭" + _VS,           # ⏭️
+    "search": "🔍",              # лупа (была ⌕ — квадратик в большинстве шрифтов)
+    "volume": "🔊",              # динамик
+    "fav_play_all": "🎵",        # Play all (была ▶)
+    "fav_del": "🗑" + _VS,        # корзина (была ❌)
+    "fav_clear": "🧹",           # метла (была ✕)
+    "fav_add": "♥",              # в дереве монохром надёжнее
+    "fav_remove": "♡",
+    "settings": "⚙" + _VS,       # шестерёнка
+    "flag_ru": "🇷🇺",
+    "flag_us": "🇺🇸",
+}
+
+ICONS_PLAIN = {
+    "play": "▶",
+    "pause": "⏸",
+    "stop": "⏹",
+    "rewind": "⏪",
+    "forward": "⏩",
+    "prev": "⏮",
+    "next": "⏭",
+    "search": "⌕",
+    "volume": "♪",
+    "fav_play_all": "♫",
+    "fav_del": "✖",
+    "fav_clear": "✕",
+    "fav_add": "♥",
+    "fav_remove": "♡",
+    "settings": "⚙",
+    # Флаги-эмодзи есть даже в старых системах — оставляем в обоих наборах
+    "flag_ru": "🇷🇺",
+    "flag_us": "🇺🇸",
+}
+
+_SETS = {"emoji": ICONS_EMOJI, "plain": ICONS_PLAIN}
+
+
+def build_icons(mode="emoji"):
+    """Возвращает словарь иконок для режима 'emoji' или 'plain'."""
+    icons = dict(ICONS_EMOJI)  # база — на случай недостающих ключей
+    icons.update(_SETS.get(mode, ICONS_EMOJI))
+    return icons
+
+
+def load_font(root, size=14, emoji=True):
+    """Возвращает tkinter Font. Для эмодзи — Segoe UI Emoji / Noto Color Emoji."""
+    candidates = (
+        ["Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol", "DejaVu Sans",
+         "Noto Sans Symbols", "Arial Unicode MS", "Lucida Sans Unicode"]
+        if emoji else
+        ["Segoe UI Symbol", "Segoe UI Emoji", "DejaVu Sans",
+         "Noto Sans Symbols", "Arial Unicode MS", "Lucida Sans Unicode"]
+    )
+    for family in candidates:
+        try:
+            f = tkfont.Font(family=family, size=size)
+            actual = f.actual("family")
+            if actual and actual.lower() == family.lower():
+                return f
+        except Exception:
+            continue
+    return tkfont.Font(family="Arial", size=size)
+
+
+def get_icon(name, mode="emoji"):
+    """Возвращает unicode-символ иконки по имени (совместимость)."""
+    return build_icons(mode).get(name, "")
