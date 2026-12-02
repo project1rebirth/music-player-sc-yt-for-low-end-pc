@@ -109,6 +109,15 @@ THEMES = {
 
 THEME_ORDER = ("dark", "black", "light", "ocean", "sunset", "forest")
 
+# ЕДИНСТВЕННЫЙ источник COLORS для всего плеера (важно!).
+# Словарь один на процесс: main.py импортирует ЕГО ЖЕ объект, поэтому apply_theme()
+# виден везде мгновенно. В v1.3.14 COLORS лежал в main.py, а apply_theme делал
+# "import main" обратно — при запуске "python main.py" скрипт грузится как модуль
+# __main__, import main создавал ВТОРОЙ экземпляр с ДРУГИМ словарём, палитра
+# применялась не туда, и _setup_styles падал KeyError: 'selection_fg' до отрисовки
+# окна. Теперь обратного импорта нет — двойного экземпляра не возникает в принципе.
+COLORS = dict(THEMES["dark"])
+
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -117,10 +126,10 @@ def is_valid_theme(key):
 
 
 def apply_theme(key):
-    """Мутирует общий COLORS (в main.py) палитрой темы. Возвращает True/False."""
+    """Мутирует общий COLORS (живой словарь этого модуля) палитрой темы.
+    Возвращает True/False."""
     if not is_valid_theme(key):
         return False
-    COLORS = _get_colors()
     COLORS.clear()
     COLORS.update(THEMES[key])
     return True
@@ -173,15 +182,3 @@ def validate_theme(theme):
             if r < min_r:
                 problems.append(f"контраст {f}/{b} = {r:.2f} < {min_r}")
     return problems
-
-
-_COLORS_HOLDER = None
-
-
-def _get_colors():
-    """Ленивый доступ к COLORS main.py без циклического импорта."""
-    global _COLORS_HOLDER
-    if _COLORS_HOLDER is None:
-        import main
-        _COLORS_HOLDER = main.COLORS
-    return _COLORS_HOLDER

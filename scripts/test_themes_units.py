@@ -52,11 +52,22 @@ check("next(bogus)=dark (безопасно)", TH.next_theme("bogus") == "dark")
 check("BRAND_COLORS: 6 сервисов", len(TH.BRAND_COLORS) == 6)
 check("бренды hex", all(str(v).startswith("#") for v in TH.BRAND_COLORS.values()))
 
-# 7. SRC_BADGES в main.py использует бренды (не акцент темы)
+# 7. src_badges() в main.py: бейджи берут адаптированные варианты сервисных
+#    цветов ТЕКУЩЕЙ темы (в dark/light accent = фирменный SoundCloud-оранжевый)
 import importlib
 importlib.reload(M)
-check("SRC_BADGES: 6 бейджей", len(M.SRC_BADGES) == 6)
-check("SC бейдж = бренд-оранжевый", M.SRC_BADGES["soundcloud"][1] == TH.BRAND_COLORS["soundcloud"])
+_palette_before = dict(TH.COLORS)
+check("src_badges(): 6 бейджей", len(M.src_badges()) == 6)
+TH.apply_theme("light")
+check("SC бейдж (light) = бренд-оранжевый",
+      M.src_badges()["soundcloud"][1] == TH.BRAND_COLORS["soundcloud"])
+TH.apply_theme("ocean")
+_ocean_badge = M.src_badges()["soundcloud"][1]
+check("SC бейдж на ocean = акцент темы (живая перекраска)",
+      _ocean_badge == TH.COLORS["accent"] and _ocean_badge != TH.BRAND_COLORS["soundcloud"])
+TH.COLORS.clear(); TH.COLORS.update(_palette_before)  # вернуть состояние скрипта
+check("src_badges(): возврат к прежней палитре",
+      M.src_badges()["soundcloud"][1] == _palette_before["accent"])
 
 # 8. Валидатор ловит битые палитры
 bad = dict(TH.THEMES["dark"])

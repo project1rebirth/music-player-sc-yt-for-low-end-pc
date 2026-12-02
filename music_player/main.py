@@ -1,5 +1,5 @@
 """
-Music Player v1.3.14-lite (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.14a (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
 Метаданные: карточка трека (обложка, альбом, год, жанры, био) + окно «О треке»
 для любого трека из поиска/избранного (ПКМ).
@@ -28,23 +28,16 @@ from audio_player import AudioPlayer, CANCELLED
 from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
 from icons import load_font, build_icons, ui_family
-from themes import THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme, BRAND_COLORS
+# COLORS — ЖИВОЙ словарь текущей темы, единственный экземпляр лежит в themes.py
+# (импорт объекта, а не копия: apply_theme() мутирует его, и все видят новую палитру).
+from themes import (THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme,
+                    BRAND_COLORS, COLORS)
 
-VERSION = "1.3.14-lite"
+VERSION = "1.3.14a"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
 MAX_FALLBACK_DEPTH = 6
-
-COLORS = {
-    "bg": "#0f0f0f", "bg_secondary": "#1a1a1a", "bg_tertiary": "#272727",
-    "fg": "#f1f1f1", "fg_secondary": "#aaaaaa",
-    "accent": "#ff5500", "accent_bc": "#1da0c3", "accent_yt": "#ff0000",
-    "accent_dz": "#c2f950", "accent_it": "#fa57c1", "accent_au": "#7b61ff",
-    "border": "#3f3f3f", "hover": "#3d3d3d", "selection": "#4d4d4d",
-    "btn_bg": "#1a1a1a", "btn_hover": "#2a2a2a", "btn_active": "#3a3a3a",
-    "progress_bg": "#272727", "progress_fill": "#ff5500",
-}
 
 # Активный набор иконок (emoji | plain). Обновляется через build_icons() из настроек.
 FA = build_icons("emoji")
@@ -53,15 +46,18 @@ FA = build_icons("emoji")
 COVER_SIZE = 110
 INFO_COVER_SIZE = 160
 
-# Бейдж источника в карточке метаданных: имя -> (текст, фон, цвет текста)
-SRC_BADGES = {
-    "soundcloud": ("SoundCloud", COLORS["accent"], "#ffffff"),
-    "bandcamp": ("Bandcamp", COLORS["accent_bc"], "#ffffff"),
-    "youtube": ("YouTube", COLORS["accent_yt"], "#ffffff"),
-    "deezer": ("Deezer", COLORS["accent_dz"], "#1a1a1a"),
-    "itunes": ("iTunes", COLORS["accent_it"], "#ffffff"),
-    "audius": ("Audius", COLORS["accent_au"], "#ffffff"),
-}
+def src_badges():
+    """Бейдж источника в карточке метаданных: имя -> (текст, фон, цвет текста).
+    Цвета берутся из ТЕКУЩЕЙ палитры при каждом вызове — в v1.3.14 кортежи
+    фиксировались при импорте и после смены темы бейдж оставался старого цвета."""
+    return {
+        "soundcloud": ("SoundCloud", COLORS["accent"], "#ffffff"),
+        "bandcamp": ("Bandcamp", COLORS["accent_bc"], "#ffffff"),
+        "youtube": ("YouTube", COLORS["accent_yt"], "#ffffff"),
+        "deezer": ("Deezer", COLORS["accent_dz"], "#1a1a1a"),
+        "itunes": ("iTunes", COLORS["accent_it"], "#ffffff"),
+        "audius": ("Audius", COLORS["accent_au"], "#ffffff"),
+    }
 
 I18N = {
     "ru": {
@@ -283,6 +279,12 @@ class MusicPlayer:
         if self.lang not in I18N:
             self.lang = "ru"
 
+        # Тема интерфейса: применяется ДО построения UI.
+        # Читаем config -> ui.theme; если старый конфиг держал theme на верхнем
+        # уровне (как было у части пользователей после обновления) — тоже принимаем.
+        _cfg_theme = self.config.get("ui", {}).get("theme") or self.config.get("theme") or "dark"
+        self.theme_key = _cfg_theme if is_valid_theme(_cfg_theme) else "dark"
+
         # Настройки очереди/fallback (шестерёнка ⚙ -> config.json -> queue)
         qcfg = self.config.get("queue", {})
         self.loop_enabled = bool(qcfg.get("loop", True))
@@ -300,11 +302,8 @@ class MusicPlayer:
         FA.update(build_icons(self.icon_mode))
         emoji_font = self.icon_mode == "emoji"
 
-        # Тема интерфейса: применяется ДО построения UI (config -> ui.theme)
-        self.theme_key = self.config.get("ui", {}).get("theme", "dark")
-        if not is_valid_theme(self.theme_key):
-            self.theme_key = "dark"
-        apply_theme(self.theme_key)
+        apply_theme(self.theme_key)  # палитра готова до создания любых виджетов
+        self.root.configure(bg=COLORS["bg"])  # окно в цвете СТАРТОВОЙ темы (не только dark)
         # Реестр тематических виджетов: (widget, {опция: роль-цвета}) — живая смена темы
         self._themed = []
         self._reg(self.root, bg="bg")  # фон самого окна тоже перекрашивается
@@ -1112,7 +1111,7 @@ class MusicPlayer:
         if not source:
             self.meta_src_label.configure(text="", bg=COLORS["bg_secondary"])
             return
-        name, bg, fg = SRC_BADGES.get(source, (source.upper(), COLORS["bg_tertiary"], COLORS["fg_secondary"]))
+        name, bg, fg = src_badges().get(source, (source.upper(), COLORS["bg_tertiary"], COLORS["fg_secondary"]))
         if not active:
             bg, fg = COLORS["bg_tertiary"], COLORS["fg_secondary"]
         self.meta_src_label.configure(text=name, bg=bg, fg=fg)
@@ -1948,8 +1947,8 @@ class MusicPlayer:
         tk.Label(txts, text=track.get("artist", ""), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
                  font=(self.ui_family, 10), anchor=tk.W, wraplength=430,
                  justify=tk.LEFT).pack(fill=tk.X)
-        badge_name = SRC_BADGES.get(track.get("source", ""),
-                                    (track.get("source", "").upper() or "?",))[0]
+        badge_name = src_badges().get(track.get("source", ""),
+                                      (track.get("source", "").upper() or "?",))[0]
         tk.Label(txts, text=badge_name, bg=COLORS["bg_tertiary"], fg=COLORS["fg_secondary"],
                  font=(self.ui_family, 8, "bold"), padx=8, pady=2).pack(anchor=tk.W, pady=(6, 0))
 
@@ -2575,7 +2574,20 @@ def _set_low_priority():
 def main():
     _set_low_priority()
     root = tk.Tk()
-    MusicPlayer(root)
+    try:
+        MusicPlayer(root)
+    except Exception as e:
+        # Краш при построении интерфейса больше не «молчит»: причина попадает
+        # в player.log с полным трейсом, и если окно уже можно показать —
+        # пользователь видит сообщение вместо тихо умершего процесса.
+        log_error("КРАШ ПРИ ЗАПУСКЕ ИНТЕРФЕЙСА", e)
+        try:
+            messagebox.showerror(
+                "Music Player — ошибка запуска",
+                f"Не удалось запустить плеер:\n{e}\n\nПодробности в player.log рядом с программой.")
+        except Exception:
+            pass
+        raise
     root.mainloop()
 
 
