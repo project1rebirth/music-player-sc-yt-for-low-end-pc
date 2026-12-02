@@ -22,7 +22,8 @@
     "cookies": "chrome"
   },
   "ui": {
-    "icon_mode": "emoji"
+    "icon_mode": "emoji",
+    "theme": "dark"
   },
   "theme": "dark",
   "volume": 0.7,
