@@ -10,7 +10,10 @@ import json
 import threading
 from utils import log_info, log_error
 
-# === Потокобезопасный ОЗУ-кэш ===
+# === Потокобезопасный ОЗУ-кэш (с лимитом — ОЗУ low-end ПК не резиновое) ===
+MAX_META_ENTRIES = 256  # ~1-2 MB потолок (каждая запись — JSON метаданных, килобайты)
+
+
 class _MetaCache:
     __instance = None
     _lock = threading.Lock()
@@ -30,6 +33,9 @@ class _MetaCache:
 
     def set(self, key, value):
         with self._lock:
+            if key not in self._cache and len(self._cache) >= MAX_META_ENTRIES:
+                # Вытесняем самый старый (FIFO): dict хранит порядок вставки
+                self._cache.pop(next(iter(self._cache)))
             self._cache[key] = value
 
 META_CACHE = _MetaCache()
@@ -97,6 +103,11 @@ class MusicBrainzAPI:
 
 class WikipediaAPI:
     def get_summary(self, title, lang="ru"):
+        # Кэш в ОЗУ: повторные треки того же артиста не ходят в сеть заново
+        key = f"wiki_{lang}_{str(title).strip().lower()}"
+        cached = META_CACHE.get(key)
+        if cached is not None:
+            return cached
         for lng in [lang, "en"]:
             for attempt in range(2):  # повтор при капризах сети (лимиты, обрывы)
                 try:
@@ -107,8 +118,14 @@ class WikipediaAPI:
                     with urllib.request.urlopen(req, timeout=10) as resp:
                         data = json.loads(resp.read().decode("utf-8"))
                         if data.get("type") == "standard" and data.get("extract"):
+                            META_CACHE.set(key, data["extract"])
                             return data["extract"]
-                        break  # страница ответила, но био нет — ретраить нечего
+                        # Страница есть, био нет — определённый «мимо», тоже кэшируем,
+                        # чтобы не дёргать Wikipedia на каждый трек
+                        if data.get("type") == "standard":
+                            META_CACHE.set(key, "")
+                            return ""
+                        break  # нестандартный ответ — ретраить нечего
                 except Exception as e:
                     log_error(f"Wiki {lng}: {e}")
                     if attempt == 0:

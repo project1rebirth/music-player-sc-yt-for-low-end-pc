@@ -795,3 +795,263 @@
 2026-12-02 18:37:07,169 [INFO] Results: 1 from iTunes
 2026-12-02 18:37:07,241 [INFO] Language changed: en
 2026-12-02 18:37:07,244 [INFO] Language changed: ru
+2026-12-02 18:56:25,025 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:56:25,025 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:56:25,025 [INFO] SC: найдено 1 треков
+2026-12-02 18:56:25,025 [INFO] SC: related найдено 1
+2026-12-02 18:56:25,025 [INFO] Audius: найдено 1 треков
+2026-12-02 18:56:25,026 [INFO] Избранное: новый пустой список
+2026-12-02 18:56:25,026 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:56:25,026 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 18:56:25,027 [INFO] Избранное сохранено: 0 треков
+2026-12-02 18:57:05,113 [ERROR] YT worker: таймаут 1s, убиваем
+2026-12-02 18:57:05,115 [INFO] YT: поиск 'test' (limit=1)...
+2026-12-02 18:57:07,947 [INFO] YT: найдено 1 треков
+2026-12-02 18:57:07,947 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:57:07,947 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:57:07,947 [ERROR] YT: трек требует авторизации 18+ (обход выключен)
+2026-12-02 18:57:07,947 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:57:07,947 [INFO] YT: попытка клиента 'default' (из 6)
+2026-12-02 18:57:07,947 [ERROR] YT: клиент 'default' не прошёл 18+ — пробуем следующий
+2026-12-02 18:57:07,947 [INFO] YT: попытка клиента 'tv_embedded' (из 6)
+2026-12-02 18:57:07,947 [ERROR] YT: клиент 'tv_embedded' не прошёл 18+ — пробуем следующий
+2026-12-02 18:57:07,947 [INFO] YT: попытка клиента 'web_embedded' (из 6)
+2026-12-02 18:57:07,947 [ERROR] YT: клиент 'web_embedded' не прошёл 18+ — пробуем следующий
+2026-12-02 18:57:07,947 [INFO] YT: попытка клиента 'android' (из 6)
+2026-12-02 18:57:07,947 [ERROR] YT: клиент 'android' не прошёл 18+ — пробуем следующий
+2026-12-02 18:57:07,947 [INFO] YT: попытка клиента 'ios' (из 6)
+2026-12-02 18:57:07,947 [ERROR] YT: клиент 'ios' не прошёл 18+ — пробуем следующий
+2026-12-02 18:57:07,947 [INFO] YT: попытка клиента 'tv' (из 6)
+2026-12-02 18:57:07,948 [ERROR] YT: клиент 'tv' не прошёл 18+ — пробуем следующий
+2026-12-02 18:57:07,948 [ERROR] YT: 18+ обойти не удалось ни одним клиентом
+2026-12-02 18:57:07,948 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:57:07,948 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:57:07,948 [ERROR] YT: клиент 'default': Sign in to confirm you're not a bot
+2026-12-02 18:57:07,948 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 18:57:07,948 [INFO] YT: сохранено 0.01 MB -> /home/z/my-project/scripts/test_yt_hook.py
+2026-12-02 18:57:07,948 [ERROR] YT: файл слишком мал (8974 байт)
+2026-12-02 18:57:07,948 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:57:07,948 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:57:07,948 [ERROR] YT: ошибка скачивания: HTTP Error 403
+2026-12-02 18:57:07,948 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:57:07,948 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:57:07,948 [INFO] YT: загрузка отменена
+2026-12-02 18:57:59,650 [ERROR] YT worker: таймаут 1s, убиваем
+2026-12-02 18:57:59,651 [INFO] YT: поиск 'test' (limit=1)...
+2026-12-02 18:58:02,523 [INFO] YT: найдено 1 треков
+2026-12-02 18:58:02,523 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:02,523 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:58:02,523 [ERROR] YT: трек требует авторизации 18+ (обход выключен)
+2026-12-02 18:58:02,523 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:02,523 [INFO] YT: попытка клиента 'default' (из 6)
+2026-12-02 18:58:02,523 [ERROR] YT: клиент 'default' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:02,523 [INFO] YT: попытка клиента 'tv_embedded' (из 6)
+2026-12-02 18:58:02,523 [ERROR] YT: клиент 'tv_embedded' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:02,523 [INFO] YT: попытка клиента 'web_embedded' (из 6)
+2026-12-02 18:58:02,523 [ERROR] YT: клиент 'web_embedded' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:02,523 [INFO] YT: попытка клиента 'android' (из 6)
+2026-12-02 18:58:02,523 [ERROR] YT: клиент 'android' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:02,523 [INFO] YT: попытка клиента 'ios' (из 6)
+2026-12-02 18:58:02,523 [ERROR] YT: клиент 'ios' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:02,523 [INFO] YT: попытка клиента 'tv' (из 6)
+2026-12-02 18:58:02,523 [ERROR] YT: клиент 'tv' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:02,523 [ERROR] YT: 18+ обойти не удалось ни одним клиентом
+2026-12-02 18:58:02,524 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:02,524 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:58:02,524 [ERROR] YT: клиент 'default': Sign in to confirm you're not a bot
+2026-12-02 18:58:02,524 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 18:58:02,524 [INFO] YT: сохранено 0.20 MB -> /tmp/tmpzt0qcdzs/big_ok.mp3
+2026-12-02 18:58:02,524 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:02,524 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:58:02,524 [ERROR] YT: ошибка скачивания: HTTP Error 403
+2026-12-02 18:58:02,524 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:02,524 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:58:02,524 [INFO] YT: загрузка отменена
+2026-12-02 18:58:36,244 [ERROR] YT worker: таймаут 1s, убиваем
+2026-12-02 18:58:36,246 [INFO] YT: поиск 'test' (limit=1)...
+2026-12-02 18:58:38,051 [INFO] YT: найдено 1 треков
+2026-12-02 18:58:38,051 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:38,051 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:58:38,051 [ERROR] YT: трек требует авторизации 18+ (обход выключен)
+2026-12-02 18:58:38,051 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:38,051 [INFO] YT: попытка клиента 'default' (из 6)
+2026-12-02 18:58:38,051 [ERROR] YT: клиент 'default' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:38,051 [INFO] YT: попытка клиента 'tv_embedded' (из 6)
+2026-12-02 18:58:38,051 [ERROR] YT: клиент 'tv_embedded' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:38,051 [INFO] YT: попытка клиента 'web_embedded' (из 6)
+2026-12-02 18:58:38,052 [ERROR] YT: клиент 'web_embedded' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:38,052 [INFO] YT: попытка клиента 'android' (из 6)
+2026-12-02 18:58:38,052 [ERROR] YT: клиент 'android' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:38,052 [INFO] YT: попытка клиента 'ios' (из 6)
+2026-12-02 18:58:38,052 [ERROR] YT: клиент 'ios' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:38,052 [INFO] YT: попытка клиента 'tv' (из 6)
+2026-12-02 18:58:38,052 [ERROR] YT: клиент 'tv' не прошёл 18+ — пробуем следующий
+2026-12-02 18:58:38,052 [ERROR] YT: 18+ обойти не удалось ни одним клиентом
+2026-12-02 18:58:38,052 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:38,052 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:58:38,052 [ERROR] YT: клиент 'default': Sign in to confirm you're not a bot
+2026-12-02 18:58:38,052 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 18:58:38,052 [INFO] YT: сохранено 0.20 MB -> /tmp/tmp8i30wcls/big_ok.mp3
+2026-12-02 18:58:38,053 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:38,053 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:58:38,053 [ERROR] YT: ошибка скачивания: HTTP Error 403
+2026-12-02 18:58:38,053 [INFO] YT: скачивание https://youtu.be/x...
+2026-12-02 18:58:38,053 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 18:58:38,053 [INFO] YT: загрузка отменена
+2026-12-02 18:59:30,012 [INFO] AudioPlayer инициализирован
+2026-12-02 18:59:30,016 [ERROR] [PLAY] pygame не смог загрузить sine.m4a: Failed loading libmodplug.so.1: libmodplug.so.1: cannot open shared object file: No such file or directory
+2026-12-02 18:59:30,016 [INFO] [CONVERT] sine.m4a -> MP3
+2026-12-02 18:59:30,036 [INFO] [CONVERT] Готово: sine_c.mp3
+2026-12-02 18:59:30,039 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:59:30,041 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:59:30,645 [INFO] [DOWNLOAD] Отменено (выбран другой трек)
+2026-12-02 18:59:30,646 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:59:30,695 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:59:31,300 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:59:31,300 [INFO] [PLAY] Загружаем: /tmp/tmpsn6nouut/soundcloud_cancel_test.mp3
+2026-12-02 18:59:31,305 [INFO] [PLAY] ▶  - t
+2026-12-02 18:59:31,348 [INFO] [DOWNLOAD] Unknown | Source: deezer
+2026-12-02 18:59:31,350 [INFO] [DOWNLOAD] HTTP 200, Type=text/html, Length=20
+2026-12-02 18:59:31,350 [ERROR] [ERROR] Сервер вернул text/html вместо аудио!
+2026-12-02 18:59:31,852 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:59:31,856 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:59:32,461 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:59:32,461 [INFO] [PLAY] Загружаем: /tmp/tmpsn6nouut/soundcloud_cache_keep.mp3
+2026-12-02 18:59:32,467 [INFO] [PLAY] ▶  - t
+2026-12-02 18:59:32,468 [INFO] [DOWNLOAD] t2 | Source: soundcloud
+2026-12-02 18:59:32,510 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:59:33,115 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:59:33,116 [INFO] [PLAY] Загружаем: /tmp/tmpsn6nouut/soundcloud_cache_keep2.mp3
+2026-12-02 18:59:33,120 [INFO] [PLAY] ▶  - t2
+2026-12-02 18:59:33,620 [INFO] [PLAY] Трек завершен
+2026-12-02 18:59:43,364 [ERROR] YT: cookies 'not-a-browser' не распознаны (браузер ['brave', 'chrome', 'chromium', 'edge', 'firefox', 'opera', 'safari', 'vivaldi', 'whale'] или путь к файлу)
+2026-12-02 18:59:43,364 [INFO] Избранное: новый пустой список
+2026-12-02 18:59:43,365 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:59:43,365 [INFO] Избранное сохранено: 2 треков
+2026-12-02 18:59:43,365 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:59:43,366 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 18:59:58,696 [INFO] AudioPlayer инициализирован
+2026-12-02 18:59:58,700 [ERROR] [PLAY] pygame не смог загрузить sine.m4a: Failed loading libmodplug.so.1: libmodplug.so.1: cannot open shared object file: No such file or directory
+2026-12-02 18:59:58,700 [INFO] [CONVERT] sine.m4a -> MP3
+2026-12-02 18:59:58,720 [INFO] [CONVERT] Готово: sine_c.mp3
+2026-12-02 18:59:58,724 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:59:58,727 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:59:59,332 [INFO] [DOWNLOAD] Отменено (выбран другой трек)
+2026-12-02 18:59:59,332 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 18:59:59,381 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 18:59:59,987 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 18:59:59,987 [INFO] [PLAY] Загружаем: /tmp/tmpe7_tstj0/soundcloud_cancel_test.mp3
+2026-12-02 18:59:59,992 [INFO] [PLAY] ▶  - t
+2026-12-02 19:00:00,035 [INFO] [DOWNLOAD] Unknown | Source: deezer
+2026-12-02 19:00:00,038 [INFO] [DOWNLOAD] HTTP 200, Type=text/html, Length=20
+2026-12-02 19:00:00,038 [ERROR] [ERROR] Сервер вернул text/html вместо аудио!
+2026-12-02 19:00:00,539 [INFO] [DOWNLOAD] t | Source: soundcloud
+2026-12-02 19:00:00,541 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 19:00:01,146 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 19:00:01,146 [INFO] [PLAY] Загружаем: /tmp/tmpe7_tstj0/soundcloud_cache_keep.mp3
+2026-12-02 19:00:01,151 [INFO] [PLAY] ▶  - t
+2026-12-02 19:00:01,151 [INFO] [DOWNLOAD] t2 | Source: soundcloud
+2026-12-02 19:00:01,195 [INFO] [DOWNLOAD] HTTP 200, Type=audio/mpeg, Length=3162280
+2026-12-02 19:00:01,799 [INFO] [SAVE] На диске: 3.02 MB
+2026-12-02 19:00:01,800 [INFO] [PLAY] Загружаем: /tmp/tmpe7_tstj0/soundcloud_cache_keep2.mp3
+2026-12-02 19:00:01,803 [INFO] [PLAY] ▶  - t2
+2026-12-02 19:00:02,304 [INFO] [PLAY] Трек завершен
+2026-12-02 19:00:12,049 [ERROR] YT: cookies 'not-a-browser' не распознаны (браузер ['brave', 'chrome', 'chromium', 'edge', 'firefox', 'opera', 'safari', 'vivaldi', 'whale'] или путь к файлу)
+2026-12-02 19:00:12,049 [INFO] Избранное: новый пустой список
+2026-12-02 19:00:12,049 [INFO] Избранное сохранено: 1 треков
+2026-12-02 19:00:12,049 [INFO] Избранное сохранено: 2 треков
+2026-12-02 19:00:12,050 [INFO] Избранное сохранено: 1 треков
+2026-12-02 19:00:12,050 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 19:00:12,953 [INFO] [INFO] Launch v1.3.12-lite | Lang:ru
+2026-12-02 19:00:12,953 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 19:00:12,955 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 19:00:13,149 [INFO] [DEEZER] ▶ Artist 1 - Track 1
+2026-12-02 19:00:13,316 [INFO] [FALLBACK] depth=0 reason=test reason
+2026-12-02 19:00:13,418 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 19:00:13,484 [INFO] [FALLBACK] depth=0 reason=r
+2026-12-02 19:00:13,485 [INFO] [DEEZER] ▶ Artist 3 - Track 3
+2026-12-02 19:00:13,652 [INFO] [DEEZER] ▶ Artist 0 - Track 0
+2026-12-02 19:00:13,819 [INFO] [AUDIUS] ▶ Artist 100 - Track 100
+2026-12-02 19:00:14,429 [INFO] [PLAY] End of playlist
+2026-12-02 19:00:14,591 [INFO] [FALLBACK] depth=0 reason=boom
+2026-12-02 19:00:14,753 [INFO] [FALLBACK] depth=2 reason=deep
+2026-12-02 19:00:14,915 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 19:00:15,082 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 19:00:15,247 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 19:00:15,413 [INFO] [FALLBACK] depth=0 reason=broken fav
+2026-12-02 19:00:15,454 [INFO] [DEEZER] ▶ Artist 10 - Track 10
+2026-12-02 19:00:15,583 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 19:00:15,915 [INFO] [DEEZER] ▶ Artist 11 - Track 11
+2026-12-02 19:00:16,082 [INFO] Results: 6 from Deezer
+2026-12-02 19:00:16,083 [INFO] [DEEZER] ▶ Artist 2 - Track 2
+2026-12-02 19:00:16,315 [INFO] [FALLBACK] depth=0 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 19:00:16,335 [INFO] [FALLBACK] depth=1 reason=[YT] Ошибка: не удалось скачать
+2026-12-02 19:00:16,922 [INFO] Results: 2 from YouTube
+2026-12-02 19:00:16,922 [INFO] [FALLBACK] depth=0 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 19:00:16,943 [INFO] [FALLBACK] depth=1 reason=Трек 18+ — пропущен (можно разрешить в ⚙ настройках).
+2026-12-02 19:00:17,731 [INFO] Results: 1 from YouTube
+2026-12-02 19:00:17,732 [INFO] [FALLBACK] depth=0 reason=18+ не обошли — добавьте cookies в ⚙ или выберите другой трек.
+2026-12-02 19:00:23,001 [INFO] iTunes: найдено 1 треков
+2026-12-02 19:00:23,001 [INFO] iTunes: найдено 1 треков
+2026-12-02 19:00:23,001 [INFO] SC: найдено 1 треков
+2026-12-02 19:00:23,001 [INFO] SC: related найдено 1
+2026-12-02 19:00:23,001 [INFO] Audius: найдено 1 треков
+2026-12-02 19:00:23,002 [INFO] Избранное: новый пустой список
+2026-12-02 19:00:23,002 [INFO] Избранное сохранено: 1 треков
+2026-12-02 19:00:23,002 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 19:00:23,002 [INFO] Избранное сохранено: 0 треков
+2026-12-02 19:00:23,692 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 19:00:23,692 [INFO] SC: реальный URL из JSON: https://cf-media.sndcdn.com/audio128.mp3?Policy=xx...
+2026-12-02 19:00:23,692 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 19:00:23,692 [INFO] SC: запрос stream API: https://media.example/progressive?track_authorization=abc&client_id=testcid12345...
+2026-12-02 19:00:23,692 [ERROR] SC: stream API вернул JSON без url
+2026-12-02 19:00:23,693 [INFO] BC: найдено 2 треков (elastic)
+2026-12-02 19:00:23,693 [INFO] BC: MP3 из data-tralbum
+2026-12-02 19:00:23,693 [ERROR] BC: страница трека закрыта бот-защитой (пустой ответ)
+2026-12-02 19:00:23,694 [ERROR] BC: MP3 URL не найден на странице
+2026-12-02 19:00:23,694 [INFO] BC: MP3 из ld+json
+2026-12-02 19:00:23,694 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 503: Service Unavailable
+2026-12-02 19:00:23,694 [INFO] Audius: stream URL для abc123 (host https://host-b.example)
+2026-12-02 19:00:23,694 [ERROR] Audius: host https://host-a.example вернул 200 application/json для abc123
+2026-12-02 19:00:23,694 [ERROR] Audius: host https://host-b.example вернул 200 application/json для abc123
+2026-12-02 19:00:23,694 [ERROR] Audius: stream abc123 через https://host-a.example: HTTP Error 404: Not Found
+2026-12-02 19:00:23,694 [ERROR] Audius: stream abc123 через https://host-b.example: HTTP Error 404: Not Found
+2026-12-02 19:00:23,694 [INFO] iTunes: preview URL для 1739659144
+2026-12-02 19:00:23,694 [ERROR] iTunes: у трека 1739659144 нет preview
+2026-12-02 19:00:24,387 [INFO] Избранное: новый пустой список
+2026-12-02 19:00:25,142 [INFO] [INFO] Launch v1.3.12-lite | Lang:ru
+2026-12-02 19:00:25,142 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 19:00:25,358 [INFO] Results: 1 from iTunes
+2026-12-02 19:00:25,431 [INFO] Language changed: en
+2026-12-02 19:00:25,433 [INFO] Language changed: ru
+2026-12-02 19:00:30,397 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 19:00:31,951 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 19:00:31,954 [INFO] AudioPlayer инициализирован
+2026-12-02 19:00:31,955 [INFO] Избранное: новый пустой список
+2026-12-02 19:00:32,727 [INFO] [INFO] Launch v1.3.12-lite | Lang:ru
+2026-12-02 19:00:32,727 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 19:00:33,138 [INFO] [SETTINGS] loop=True rec=True fb=True limit=6 icons=emoji yt18=True cookies=да
+2026-12-02 19:00:33,227 [ERROR] SC: ручной client_id не прошёл проверку — пробуем авто
+2026-12-02 19:00:38,382 [INFO] YT: поиск 'kino gruppa krovi' (limit=3)...
+2026-12-02 19:00:39,986 [INFO] YT: найдено 3 треков
+2026-12-02 19:00:49,630 [INFO] YT: поиск 'kino gruppa krovi' (limit=3)...
+2026-12-02 19:00:51,147 [INFO] YT: найдено 3 треков
+2026-12-02 19:00:51,147 [INFO] YT: скачивание https://www.youtube.com/watch?v=EByofhvVRco...
+2026-12-02 19:00:51,147 [INFO] YT: попытка клиента 'default' (из 5)
+2026-12-02 19:00:53,351 [ERROR] YT: клиент 'default': ERROR: [youtube] EByofhvVRco: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 19:00:53,351 [INFO] YT: попытка клиента 'ios' (из 5)
+2026-12-02 19:00:55,153 [ERROR] YT: клиент 'ios': ERROR: [youtube] EByofhvVRco: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 19:00:55,153 [INFO] YT: попытка клиента 'android' (из 5)
+2026-12-02 19:00:57,355 [ERROR] YT: клиент 'android': ERROR: [youtube] EByofhvVRco: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 19:00:57,355 [INFO] YT: попытка клиента 'tv' (из 5)
+2026-12-02 19:00:59,670 [ERROR] YT: клиент 'tv': ERROR: [youtube] EByofhvVRco: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authe
+2026-12-02 19:00:59,670 [INFO] YT: попытка клиента 'web_embedded' (из 5)
+2026-12-02 19:01:01,873 [ERROR] YT: клиент 'web_embedded': ERROR: [youtube] EByofhvVRco: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-
+2026-12-02 19:01:18,496 [INFO] AudioPlayer инициализирован
+2026-12-02 19:01:18,497 [INFO] Избранное: новый пустой список
+2026-12-02 19:01:19,254 [INFO] [INFO] Launch v1.3.12-lite | Lang:ru
+2026-12-02 19:01:19,255 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 19:01:30,359 [INFO] Избранное: новый пустой список
+2026-12-02 19:01:31,111 [INFO] [INFO] Launch v1.3.12-lite | Lang:ru
+2026-12-02 19:01:31,111 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 19:01:31,111 [INFO] Results: 3 from SoundCloud

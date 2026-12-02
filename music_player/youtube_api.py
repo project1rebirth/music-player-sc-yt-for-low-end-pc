@@ -1,28 +1,37 @@
 """
 YouTube API — скачивание аудио в MP3 через встроенный ffmpeg (imageio-ffmpeg).
-Без необходимости отдельной установки ffmpeg — всё ставится через pip.
 
-v1.3.9:
-- 18+ (age-gate): цепочка клиентов-обходчиков (tv_embedded -> web_embedded -> android),
-  включается в настройках (⚙ -> YouTube), работает и для треков из Избранного.
-- Cookies: имя браузера (chrome/firefox/edge/...), "browser:profile" или путь к cookies.txt.
-- Прогресс скачивания в статус-бар и мгновенная отмена при переключении трека.
+v1.3.12 (low-end):
+- ВЕСЬ yt-dlp живёт в отдельном процессе (yt_worker.py). Главный процесс
+  плеера больше не импортирует yt_dlp: экономия ~70 MB ОЗУ постоянно
+  (критично на 2-4 GB, где плеер работает параллельно с играми).
+- Отмена загрузки = kill дочернего процесса: мгновенно и надёжно.
+- Прогресс читается построчно из stdout воркера (троттлинг 0.5с на стороне
+  воркера) — UI-очередь не заливается.
+- Если subprocess недоступен (нестандартная сборка) — yt_worker импортируется
+  в текущий процесс как запасной режим (yt_dlp всё равно ленивый).
+
+v1.3.9 (без изменений по смыслу):
+- 18+ (age-gate): цепочка клиентов-обходчиков (tv_embedded -> web_embedded ->
+  android), включается в настройках (⚙ -> YouTube), работает и в Избранном.
+- Cookies: имя браузера (chrome/firefox/edge/...), "browser:profile" или
+  путь к cookies.txt.
 - Ретрай на «Sign in to confirm you're not a bot» другим клиентом.
 """
 import os
+import sys
+import json
+import glob
 import time
+import threading
+import subprocess
 
-import yt_dlp
-from yt_dlp.utils import DownloadError
-try:
-    from yt_dlp.utils import AgeRestrictedError, DownloadCancelled
-except ImportError:  # старые версии yt-dlp
-    AgeRestrictedError = None
-    DownloadCancelled = None
-from imageio_ffmpeg import get_ffmpeg_exe
 from utils import log_info, log_error, cleanup_cache, CANCELLED
+from imageio_ffmpeg import get_ffmpeg_exe
 
-# Делаем ffmpeg доступным для yt-dlp автоматически
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+WORKER_SCRIPT = os.path.join(APP_DIR, "yt_worker.py")
+
 _ffmpeg_exe = get_ffmpeg_exe()
 _ffmpeg_dir = os.path.dirname(_ffmpeg_exe)
 if _ffmpeg_dir not in os.environ.get("PATH", ""):
@@ -49,6 +58,9 @@ KNOWN_BROWSERS = {"chrome", "chromium", "firefox", "edge", "opera", "brave",
 # Ошибки, при которых стоит попробовать другой player_client
 RETRY_HINTS = ("not a bot", "sign in to confirm", "unable to extract player",
                "player response", "nsig", "age-restricted", "confirm your age")
+
+SEARCH_TIMEOUT_S = 60       # на одну попытку поиска
+DOWNLOAD_TIMEOUT_S = 600    # на одну попытку скачивания (страховка от зависшего воркера)
 
 
 class YouTubeAPI:
@@ -105,85 +117,143 @@ class YouTubeAPI:
 
     @staticmethod
     def _is_age_error(err_str):
-        """Текстовая проверка age-gate (fallback, если AgeRestrictedError недоступен)."""
+        """Текстовая проверка age-gate (для сообщений без класса ошибки)."""
         s = err_str.lower()
         return any(x in s for x in ("age-restricted", "age restricted", "confirm your age",
                                     "sign in to confirm your age", "inappropriate"))
 
     # ============================================================
+    # Запуск воркера (отдельный процесс)
+    # ============================================================
+    def _spawn_worker(self, params):
+        """Запускает yt_worker.py в отдельном процессе. Возвращает Popen | None.
+        Ноль ОЗУ в главном процессе: yt_dlp живёт и умирает в потомке."""
+        cmd = [sys.executable, WORKER_SCRIPT, params.get("cmd", "")]
+        kwargs = {}
+        if os.name == "nt":
+            # Не мигать консольным окном поверх GUI плеера
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            return subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                text=True, encoding="utf-8", cwd=APP_DIR, **kwargs
+            )
+        except Exception as e:
+            log_error("YT worker: не удалось запустить subprocess", e)
+            return None
+
+    def _run_worker(self, params, cancel_check=None, progress_callback=None, timeout=0):
+        """Ждёт результат воркера, читая stdout построчно.
+        Возвращает (result_dict | None, cancelled: bool).
+        None означает «воркер не смог запуститься» (тогда вызывающий
+        переключается на in-process fallback)."""
+        proc = self._spawn_worker(params)
+        if proc is None:
+            return None, False
+
+        try:
+            proc.stdin.write(json.dumps(params, ensure_ascii=False))
+            proc.stdin.close()
+        except Exception as e:
+            log_error("YT worker: не удалось передать параметры", e)
+
+        box = {"result": None}
+
+        def reader():
+            try:
+                for line in proc.stdout:
+                    line = line.strip()
+                    if line.startswith("@@RESULT@"):
+                        try:
+                            box["result"] = json.loads(line[len("@@RESULT@"):])
+                        except Exception:
+                            pass
+                        break
+                    if line.startswith("@@PROG@") and callable(progress_callback):
+                        try:
+                            done_s, _, tot_s = line[len("@@PROG@"):].partition("|")
+                            progress_callback(int(done_s or 0), int(tot_s or 0))
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+
+        t = threading.Thread(target=reader, daemon=True)
+        t.start()
+
+        started = time.time()
+        cancelled = False
+        while True:
+            if box["result"] is not None:
+                break
+            if cancel_check is not None:
+                try:
+                    if cancel_check():
+                        cancelled = True
+                        break
+                except Exception:
+                    pass
+            if timeout and time.time() - started > timeout:
+                log_error(f"YT worker: таймаут {timeout}s, убиваем")
+                break
+            if proc.poll() is not None:
+                # Процесс умер — даём читателю секунду добрать результат
+                t.join(timeout=1.0)
+                break
+            time.sleep(0.2)
+
+        if cancelled or box["result"] is None:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            pass
+        t.join(timeout=2.0)
+        return box["result"], cancelled
+
+    def _run_inprocess(self, params, progress_callback=None):
+        """Запасной режим, если subprocess недоступен: yt_worker импортируется
+        в текущий процесс (yt_dlp внутри него всё равно ленивый)."""
+        try:
+            if APP_DIR not in sys.path:
+                sys.path.insert(0, APP_DIR)
+            import yt_worker
+        except Exception as e:
+            log_error("YT: не удалось загрузить yt_worker", e)
+            return {"status": "error", "err": str(e)[:200]}
+        emit = (lambda d, t: progress_callback(d, t)) if callable(progress_callback) else None
+        try:
+            return yt_worker.run_params(params, emit=emit)
+        except Exception as e:
+            return {"status": "error", "err": str(e)[:300]}
+
+    # ============================================================
     # Поиск
     # ============================================================
     def search(self, query, limit=15):
-        """Поиск треков через ytsearch"""
-        try:
-            opts = {
-                **self.ydl_base_opts,
-                "extract_flat": True,
-                "playlistend": limit,
-            }
-            search_query = f"ytsearch{limit}:{query}"
+        """Поиск треков через ytsearch (yt-dlp в отдельном процессе)."""
+        log_info(f"YT: поиск '{query}' (limit={limit})...")
+        params = {"cmd": "search", "query": query, "limit": limit}
+        result, _ = self._run_worker(params, timeout=SEARCH_TIMEOUT_S)
+        if result is None:
+            result = self._run_inprocess(params)
 
-            log_info(f"YT: поиск '{query}' (limit={limit})...")
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(search_query, download=False)
-
-            entries = info.get("entries", []) if info else []
-            tracks = []
-            for entry in entries:
-                if not entry:
-                    continue
-                duration = entry.get("duration", 0)
-                tracks.append({
-                    "id": entry.get("id", "unknown"),
-                    "title": entry.get("title", "Unknown"),
-                    "artist": entry.get("uploader") or entry.get("channel") or "YouTube",
-                    "url": entry.get("url") or f"https://www.youtube.com/watch?v={entry.get('id')}",
-                    "duration": duration * 1000 if duration else 0,
-                    "duration_str": self._fmt(duration or 0),
-                    "artwork_url": entry.get("thumbnails", [{}])[-1].get("url", "") if entry.get("thumbnails") else "",
-                    "source": "youtube",
-                })
-
-            log_info(f"YT: найдено {len(tracks)} треков")
-            return tracks
-        except Exception as e:
-            log_error(f"YT: ошибка поиска", e)
+        if not result or result.get("status") != "ok":
+            err = (result or {}).get("err", "нет ответа воркера")
+            log_error(f"YT: ошибка поиска: {err[:120]}")
             return []
+
+        tracks = result.get("tracks", [])
+        log_info(f"YT: найдено {len(tracks)} треков")
+        return tracks
 
     # ============================================================
     # Скачивание
     # ============================================================
-    def _make_hook(self, progress_callback):
-        """progress_hook с троттлингом 0.5с — не заваливаем UI-очередь."""
-        last = {"t": 0.0}
-
-        def hook(d):
-            if not callable(progress_callback):
-                return
-            if d.get("status") == "downloading":
-                done = d.get("downloaded_bytes") or 0
-                total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
-                now = time.time()
-                if now - last["t"] < 0.5:
-                    return
-                last["t"] = now
-                try:
-                    progress_callback(done, total)
-                except TypeError:
-                    try:
-                        progress_callback(done)
-                    except Exception:
-                        pass
-                except Exception:
-                    pass
-            elif d.get("status") == "finished" and callable(progress_callback):
-                try:
-                    progress_callback(d.get("total_bytes") or d.get("downloaded_bytes") or 0)
-                except Exception:
-                    pass
-
-        return hook
-
     def download_track(self, url, output_path, progress_callback=None,
                        cancel_check=None, allow_explicit=False, cookies=None):
         """
@@ -208,7 +278,6 @@ class YouTubeAPI:
                 "preferredcodec": "mp3",
                 "preferredquality": "192",
             }],
-            "progress_hooks": [self._make_hook(progress_callback)],
         }
 
         attempts = self._build_attempts(allow_explicit, cookies)
@@ -220,6 +289,7 @@ class YouTubeAPI:
             if cancel_check is not None:
                 try:
                     if cancel_check():
+                        self._clean_partials(base_path)
                         return CANCELLED
                 except Exception:
                     pass
@@ -227,38 +297,52 @@ class YouTubeAPI:
             opts = {**self.ydl_base_opts, **dl_opts, **extra}
             log_info(f"YT: попытка клиента '{label}' (из {len(attempts)})")
 
-            info = None
-            try:
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    info = ydl.extract_info(url, download=True)
+            params = {"cmd": "download", "url": url, "base_path": base_path, "opts": opts}
+            result, cancelled = self._run_worker(
+                params,
+                cancel_check=cancel_check,
+                progress_callback=progress_callback,
+                timeout=DOWNLOAD_TIMEOUT_S,
+            )
+            if result is None and not cancelled:
+                # subprocess недоступен — запасной режим в текущем процессе
+                result = self._run_inprocess(params, progress_callback=progress_callback)
+
+            if cancelled:
+                self._clean_partials(base_path)
+                log_info("YT: загрузка отменена")
+                print("[YT] Загрузка отменена")
+                return CANCELLED
+
+            status = (result or {}).get("status")
+            err_str = str((result or {}).get("err", ""))
+
+            if status == "cancelled":
+                self._clean_partials(base_path)
+                return CANCELLED
+
+            if status == "age_restricted":
+                age_blocked = True
+                if not allow_explicit:
+                    log_error("YT: трек требует авторизации 18+ (обход выключен)")
+                    print(f"[YT] [18+] Трек age-restricted. Разрешите 18+ в настройках (⚙).")
+                    return "AGE_RESTRICTED"
+                log_error(f"YT: клиент '{label}' не прошёл 18+ — пробуем следующий")
+                continue
+
+            if status == "ok":
+                saved_file = result.get("path")
                 break  # успех — выходим из цепочки
-            except Exception as e:
-                name = type(e).__name__
-                err_str = str(e)
 
-                if DownloadCancelled is not None and isinstance(e, DownloadCancelled):
-                    log_info("YT: загрузка отменена")
-                    return CANCELLED
+            # status == "error": ретрай другим клиентом на «знакомых» ошибках
+            if err_str and any(x in err_str.lower() for x in RETRY_HINTS):
+                log_error(f"YT: клиент '{label}': {err_str[:120]}")
+                last_err = err_str
+                continue  # пробуем другой player_client
 
-                is_age = (AgeRestrictedError is not None and isinstance(e, AgeRestrictedError)) or \
-                         (AgeRestrictedError is None and self._is_age_error(err_str))
-                if is_age:
-                    age_blocked = True
-                    if not allow_explicit:
-                        log_error("YT: трек требует авторизации 18+ (обход выключен)")
-                        print(f"[YT] [18+] Трек age-restricted. Разрешите 18+ в настройках (⚙).")
-                        return "AGE_RESTRICTED"
-                    log_error(f"YT: клиент '{label}' не прошёл 18+ — пробуем следующий")
-                    continue
-
-                if isinstance(e, DownloadError) and any(x in err_str.lower() for x in RETRY_HINTS):
-                    log_error(f"YT: клиент '{label}': {err_str[:120]}")
-                    last_err = e
-                    continue  # пробуем другой player_client
-
-                log_error(f"YT: ошибка скачивания", e)
-                print(f"[YT] ОШИБКА: {err_str[:200]}")
-                return None
+            log_error(f"YT: ошибка скачивания: {err_str[:160]}")
+            print(f"[YT] ОШИБКА: {err_str[:200]}")
+            return None
 
         # Все попытки кончились без успеха
         else:
@@ -273,26 +357,10 @@ class YouTubeAPI:
         if cancel_check is not None:
             try:
                 if cancel_check():
+                    self._clean_partials(base_path)
                     return CANCELLED
             except Exception:
                 pass
-
-        # yt-dlp с FFmpegExtractAudio создаст .mp3
-        saved_file = None
-        if info and "requested_downloads" in info:
-            for dl in info.get("requested_downloads", []):
-                fp = dl.get("filepath", "")
-                if fp and os.path.exists(fp):
-                    saved_file = fp
-                    break
-
-        # Fallback — ищем по маске (mp3 в приоритете)
-        if not saved_file:
-            for ext in ["mp3", "webm", "m4a", "ogg", "opus"]:
-                candidate = f"{base_path}.{ext}"
-                if os.path.exists(candidate):
-                    saved_file = candidate
-                    break
 
         if not saved_file or not os.path.exists(saved_file):
             log_error("YT: файл не появился на диске")
@@ -319,6 +387,18 @@ class YouTubeAPI:
 
         print(f"[YT] === СКАЧИВАНИЕ ЗАВЕРШЕНО ===\n")
         return saved_file
+
+    @staticmethod
+    def _clean_partials(base_path):
+        """Убирает недокачанные .part после отмены (диск не замусоривается)."""
+        try:
+            for f in glob.glob(base_path + "*.part") + glob.glob(base_path + "*.ytdl"):
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
+        except Exception:
+            pass
 
     def _fmt(self, sec):
         s = int(sec)

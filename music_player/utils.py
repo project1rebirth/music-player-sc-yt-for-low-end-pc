@@ -3,6 +3,7 @@
 """
 import os
 import json
+import time
 import logging
 import hashlib
 import urllib.request
@@ -153,13 +154,27 @@ def cleanup_cache():
     except Exception as e:
         log_error("Ошибка очистки кэша", e)
 
+# Кэш размера кэша на диске: статус-бар спрашивает его часто, а полный проход
+# по сотням файлов кэша — лишний дисковый I/O (на low-end с HDD это заметно).
+# Обновляем не чаще раза в 30 сек, после скачивания кэш и так подрезается.
+_SIZE_CACHE = {"t": 0.0, "v": 0.0}
+
+
 def get_cache_size_mb():
+    now = time.time()
+    if now - _SIZE_CACHE["t"] < 30:
+        return _SIZE_CACHE["v"]
     total = 0
     for subdir in [COVERS_CACHE, AUDIO_CACHE]:
-        for f in subdir.iterdir():
-            if f.is_file():
-                total += f.stat().st_size
-    return round(total / (1024 * 1024), 1)
+        try:
+            for f in subdir.iterdir():
+                if f.is_file():
+                    total += f.stat().st_size
+        except Exception:
+            pass
+    _SIZE_CACHE["t"] = now
+    _SIZE_CACHE["v"] = round(total / (1024 * 1024), 1)
+    return _SIZE_CACHE["v"]
 
 def download_image_urllib(url, save_path, timeout=10):
     if not url:

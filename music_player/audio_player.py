@@ -18,8 +18,10 @@ from utils import log_info, log_error, cleanup_cache, CANCELLED
 
 MIN_SIZE = 100 * 1024  # 30-сек превью (iTunes/Deezer) весят 200-950 KB — порог в 1 MB отбраковывал их легально!
 CHUNK_SIZE = 4 * 1024 * 1024
-# Файлы больше этого размера не проверяем через mixer.Sound (берегём ОЗУ low-end ПК)
-MAX_SOUND_DURATION_BYTES = 15 * 1024 * 1024
+# Файлы больше этого размера НЕ декодируем через mixer.Sound: он распаковывает
+# ВЕСЬ файл в ОЗУ (PCM в 10+ раз больше файла). 5 MB mp3 -> ~25 MB PCM — потолок.
+# Всё остальное пробуем через ffmpeg (проб не грузит аудио в память).
+MAX_SOUND_DURATION_BYTES = 5 * 1024 * 1024
 
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -100,7 +102,9 @@ class AudioPlayer:
         os.makedirs(self.cache_dir, exist_ok=True)
 
         try:
-            mixer.init(frequency=44100, size=-16, channels=2, buffer=1024)
+            # buffer 2048 (~46 мс): меньше пробуждений микшерного потока = ниже
+            # нагрузка на CPU; при загруженном игрой CPU звук меньше заикается.
+            mixer.init(frequency=44100, size=-16, channels=2, buffer=2048)
             mixer.music.set_volume(self.volume)
             log_info("AudioPlayer инициализирован")
         except Exception as e:
@@ -272,7 +276,11 @@ class AudioPlayer:
             if dur >= 10000:
                 return dur / 1000.0        # миллисекунды (все API, кроме Bandcamp)
             return float(dur)              # секунды (Bandcamp отдаёт секунды)
-        # Метаданных нет — для небольших файлов можно позволить себе Sound
+        # Метаданных нет: сначала ffmpeg-проб (не грузит файл в ОЗУ),
+        # и только для совсем мелких файлов — mixer.Sound (декодирует целиком!)
+        d = self._probe_duration_ffmpeg(file_path)
+        if d and d > 0:
+            return d
         try:
             if os.path.exists(file_path) and os.path.getsize(file_path) <= MAX_SOUND_DURATION_BYTES:
                 snd = mixer.Sound(file_path)
@@ -281,8 +289,7 @@ class AudioPlayer:
                 return length
         except Exception:
             pass
-        # Последний шанс — точный проб через ffmpeg
-        return self._probe_duration_ffmpeg(file_path) or 0
+        return 0
 
     # ============================================================
     # ВОСПРОИЗВЕДЕНИЕ

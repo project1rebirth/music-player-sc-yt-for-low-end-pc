@@ -1,8 +1,10 @@
 """
-Music Player v1.3.11-meta (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.12-lite (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
 Метаданные: карточка трека (обложка, альбом, год, жанры, био) + окно «О треке»
 для любого трека из поиска/избранного (ПКМ).
+Low-end: yt-dlp живёт в отдельном процессе, ОЗУ-кэши с лимитами, низкий
+приоритет процесса — 2-4 GB ОЗУ хватает и плееру, и игре одновременно.
 """
 import os
 import sys
@@ -27,7 +29,7 @@ from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
 from icons import load_font, build_icons
 
-VERSION = "1.3.11-meta"
+VERSION = "1.3.12-lite"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -354,10 +356,15 @@ class MusicPlayer:
         self._ui_queue.put(func)
 
     def _pump_ui_queue(self):
-        """Разгребает очередь UI-задач (вызывается в главном потоке каждые 50 мс)."""
+        """Разгребает очередь UI-задач в главном потоке.
+        Адаптивный интервал: после полезной работы проверяем через 50 мс,
+        при пустой очереди — через 150 мс. В простое CPU почти не тратится,
+        но задержка любого события не превышает 150 мс."""
+        did_work = False
         try:
             while True:
                 func = self._ui_queue.get_nowait()
+                did_work = True
                 try:
                     func()
                 except Exception as e:
@@ -365,7 +372,7 @@ class MusicPlayer:
         except queue.Empty:
             pass
         try:
-            self.root.after(50, self._pump_ui_queue)
+            self.root.after(50 if did_work else 150, self._pump_ui_queue)
         except Exception:
             pass  # окно уже уничтожено
 
@@ -2334,7 +2341,27 @@ class MusicPlayer:
         os._exit(0)
 
 
+def _set_low_priority():
+    """Пониженный приоритет процесса: игра на low-end ПК всегда важнее музыки.
+    Плееру CPU хватает и так (аудио — копеечная нагрузка), а при конкуренции
+    за CPU планировщик сначала обслуживает игру, звук за счёт буфера
+    микшера не заикается. Best-effort: не критично, если не сработало."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+            handle = ctypes.windll.kernel32.GetCurrentProcess()
+            ctypes.windll.kernel32.SetPriorityClass(handle, BELOW_NORMAL_PRIORITY_CLASS)
+            log_info("[INFO] Приоритет процесса: BELOW_NORMAL (играм важнее)")
+        elif hasattr(os, "nice"):
+            os.nice(5)
+            log_info("[INFO] Приоритет процесса понижен (nice +5)")
+    except Exception as e:
+        log_error("Приоритет процесса не изменён", e)
+
+
 def main():
+    _set_low_priority()
     root = tk.Tk()
     MusicPlayer(root)
     root.mainloop()
