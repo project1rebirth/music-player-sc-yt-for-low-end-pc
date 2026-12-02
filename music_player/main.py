@@ -1,6 +1,8 @@
 """
-Music Player v1.3.10-sources (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.11-meta (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
+Метаданные: карточка трека (обложка, альбом, год, жанры, био) + окно «О треке»
+для любого трека из поиска/избранного (ПКМ).
 """
 import os
 import sys
@@ -25,7 +27,7 @@ from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
 from icons import load_font, build_icons
 
-VERSION = "1.3.10-sources"
+VERSION = "1.3.11-meta"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -43,6 +45,20 @@ COLORS = {
 
 # Активный набор иконок (emoji | plain). Обновляется через build_icons() из настроек.
 FA = build_icons("emoji")
+
+# Размеры обложек: карточка метаданных (внизу окна) и окно «О треке» (ПКМ по треку)
+COVER_SIZE = 110
+INFO_COVER_SIZE = 160
+
+# Бейдж источника в карточке метаданных: имя -> (текст, фон, цвет текста)
+SRC_BADGES = {
+    "soundcloud": ("SoundCloud", COLORS["accent"], "#ffffff"),
+    "bandcamp": ("Bandcamp", COLORS["accent_bc"], "#ffffff"),
+    "youtube": ("YouTube", COLORS["accent_yt"], "#ffffff"),
+    "deezer": ("Deezer", COLORS["accent_dz"], "#1a1a1a"),
+    "itunes": ("iTunes", COLORS["accent_it"], "#ffffff"),
+    "audius": ("Audius", COLORS["accent_au"], "#ffffff"),
+}
 
 I18N = {
     "ru": {
@@ -109,6 +125,13 @@ I18N = {
         "set_sc_header": "SoundCloud",
         "set_sc_cid": "client_id (если SoundCloud недоступен — вставьте свой, см. README):",
         "set_sc_cid_hint": "Оставьте пустым, чтобы использовать авто-поиск.",
+        "info": "О треке",
+        "info_title": "О треке",
+        "info_loading": "Загружаем метаданные...",
+        "info_no_meta": "Метаданные не найдены",
+        "info_about": "Об исполнителе",
+        "info_duration": "Длительность: {}",
+        "info_close": "Закрыть",
     },
     "en": {
         "search_tab": "Search", "fav_tab": "Favorites",
@@ -174,6 +197,13 @@ I18N = {
         "set_sc_header": "SoundCloud",
         "set_sc_cid": "client_id (if SoundCloud is unavailable — paste yours, see README):",
         "set_sc_cid_hint": "Leave empty to use automatic discovery.",
+        "info": "Track info",
+        "info_title": "Track info",
+        "info_loading": "Loading metadata...",
+        "info_no_meta": "No metadata found",
+        "info_about": "About the artist",
+        "info_duration": "Duration: {}",
+        "info_close": "Close",
     }
 }
 
@@ -221,9 +251,9 @@ class MusicPlayer:
     def __init__(self, root):
         self.root = root
         self.root.title(f"Music Player v{VERSION}")
-        self.root.geometry("960x780")
+        self.root.geometry("960x820")
         self.root.configure(bg=COLORS["bg"])
-        self.root.minsize(820, 620)
+        self.root.minsize(820, 660)
         try:
             self.root.iconbitmap(default="")
         except:
@@ -397,7 +427,6 @@ class MusicPlayer:
         self._update_lang_buttons()
 
         self.notebook = ttk.Notebook(self.root, style="Custom.TNotebook")
-        self.notebook.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
 
         # ===== SEARCH TAB =====
         search_tab = tk.Frame(self.notebook, bg=COLORS["bg"])
@@ -483,6 +512,8 @@ class MusicPlayer:
         self.tree.bind("<Return>", self._on_track_double_click)
         self.tree.bind("<Button-1>", self._on_tree_click)
         self.tree.bind("<Button-3>", self._show_search_context)
+        # Тултип строки: «Альбом • Год • Жанр» — то, что источник уже отдал при поиске
+        self._bind_row_tooltips(self.tree, lambda: self.current_results)
 
         # ===== FAVORITES TAB =====
         fav_tab = tk.Frame(self.notebook, bg=COLORS["bg"])
@@ -535,44 +566,55 @@ class MusicPlayer:
 
         self.fav_tree.bind("<Double-1>", self._on_fav_double_click)
         self.fav_tree.bind("<Return>", self._on_fav_double_click)
+        self.fav_tree.bind("<Button-3>", self._show_fav_context)
+        self._bind_row_tooltips(self.fav_tree, lambda: (self._fav_results or self.fav_mgr.get_all()))
 
-        # ===== METADATA PANEL =====
-        meta_panel = tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=6)
-        meta_panel.pack(fill=tk.X, padx=12, pady=(0, 6))
+        # ===== МЕТАДАННЫЕ: карточка трека (обложка + альбом/год/жанры/био) =====
+        meta_panel = tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=10)
 
-        self.meta_genre_label = tk.Label(meta_panel, text="", bg=COLORS["bg_secondary"],
-                                         fg=COLORS["accent_dz"], font=("Segoe UI", 9, "bold"), anchor=tk.W)
-        self.meta_genre_label.pack(fill=tk.X)
-
-        self.meta_album_label = tk.Label(meta_panel, text="", bg=COLORS["bg_secondary"],
-                                         fg=COLORS["fg_secondary"], font=("Segoe UI", 9), anchor=tk.W)
-        self.meta_album_label.pack(fill=tk.X)
-
-        self.meta_bio_label = tk.Label(meta_panel, text="", bg=COLORS["bg_secondary"],
-                                       fg=COLORS["fg_secondary"], font=("Segoe UI", 8),
-                                       anchor=tk.W, wraplength=820, justify=tk.LEFT)
-        self.meta_bio_label.pack(fill=tk.X)
-
-        # ===== PLAYER =====
-        ctrl = tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=10)
-        ctrl.pack(fill=tk.X, side=tk.BOTTOM)
-
-        self.cover_label = tk.Label(ctrl, bg=COLORS["bg_secondary"], width=10, height=5, relief=tk.FLAT)
+        self.cover_label = tk.Label(meta_panel, bg=COLORS["bg_tertiary"], relief=tk.FLAT)
         self.cover_label.pack(side=tk.LEFT, padx=(0, 12))
         self._set_default_cover()
 
-        right = tk.Frame(ctrl, bg=COLORS["bg"])
-        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        info = tk.Frame(meta_panel, bg=COLORS["bg_secondary"])
+        info.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
-        self.track_label = tk.Label(right, text=self.t("nothing_playing"), bg=COLORS["bg"],
-                                    fg=COLORS["fg"], font=("Segoe UI", 11, "bold"), anchor=tk.W)
-        self.track_label.pack(fill=tk.X)
-        self.artist_label = tk.Label(right, text=self.t("dash"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                     font=("Segoe UI", 9), anchor=tk.W)
+        head = tk.Frame(info, bg=COLORS["bg_secondary"])
+        head.pack(fill=tk.X)
+        self.track_label = tk.Label(head, text=self.t("nothing_playing"), bg=COLORS["bg_secondary"],
+                                    fg=COLORS["fg"], font=("Segoe UI", 12, "bold"), anchor=tk.W)
+        self.track_label.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.meta_src_label = tk.Label(head, text="", bg=COLORS["bg_tertiary"], fg=COLORS["fg_secondary"],
+                                       font=("Segoe UI", 8, "bold"), padx=8, pady=2)
+        self.meta_src_label.pack(side=tk.RIGHT)
+
+        self.artist_label = tk.Label(info, text=self.t("dash"), bg=COLORS["bg_secondary"],
+                                     fg=COLORS["fg_secondary"], font=("Segoe UI", 10), anchor=tk.W)
         self.artist_label.pack(fill=tk.X)
 
+        self.meta_album_label = tk.Label(info, text="", bg=COLORS["bg_secondary"],
+                                         fg=COLORS["fg_secondary"], font=("Segoe UI", 9), anchor=tk.W)
+        self.meta_album_label.pack(fill=tk.X)
+
+        self.meta_genre_label = tk.Label(info, text="", bg=COLORS["bg_secondary"],
+                                         fg=COLORS["accent_dz"], font=("Segoe UI", 9, "bold"), anchor=tk.W)
+        self.meta_genre_label.pack(fill=tk.X)
+
+        self.meta_bio_label = tk.Label(info, text="", bg=COLORS["bg_secondary"],
+                                       fg=COLORS["fg_secondary"], font=("Segoe UI", 8),
+                                       anchor=tk.W, wraplength=640, justify=tk.LEFT)
+        self.meta_bio_label.pack(fill=tk.X)
+
+        # ===== PLAYER =====
+        # Обложка и название теперь живут в карточке метаданных выше —
+        # здесь только прогресс, кнопки, эквалайзер и громкость.
+        ctrl = tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=10)
+
+        right = tk.Frame(ctrl, bg=COLORS["bg"])
+        right.pack(fill=tk.BOTH, expand=True)
+
         prog = tk.Frame(right, bg=COLORS["bg"])
-        prog.pack(fill=tk.X, pady=(6, 0))
+        prog.pack(fill=tk.X)
         self.progress_label = tk.Label(prog, text="0:00 / 0:00", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
                                        font=("Segoe UI", 8), width=12)
         self.progress_label.pack(side=tk.LEFT)
@@ -681,13 +723,29 @@ class MusicPlayer:
         self.status_label = tk.Label(self.root, text=self.t("ready"), bg=COLORS["bg_secondary"],
                                      fg=COLORS["fg_secondary"], font=("Segoe UI", 8),
                                      anchor=tk.W, padx=12, pady=3)
+
+        # ===== РАСКЛАДКА =====
+        # Порядок упаковки = приоритет места: прибитое к краям живёт всегда,
+        # дефицит высоты забирает на себя прокручиваемый список (notebook).
+        ctrl.pack(fill=tk.X, side=tk.BOTTOM)
         self.status_label.pack(fill=tk.X, side=tk.BOTTOM)
+        meta_panel.pack(fill=tk.X, side=tk.BOTTOM, padx=12, pady=(0, 6))
+        self.notebook.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
 
         self.search_context = tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
                                       fg=COLORS["fg"], activebackground=COLORS["hover"],
                                       activeforeground=COLORS["fg"])
         self.search_context.add_command(label=self.t("context_add"), command=self._add_selected_to_fav)
         self.search_context.add_command(label=self.t("context_play"), command=self._play_selected_search)
+        self.search_context.add_command(label=self.t("info"), command=self._show_info_from_search)
+
+        # Контекстное меню в Избранном (раньше его не было вообще)
+        self.fav_context = tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
+                                   fg=COLORS["fg"], activebackground=COLORS["hover"],
+                                   activeforeground=COLORS["fg"])
+        self.fav_context.add_command(label=self.t("context_play"), command=self._on_fav_double_click)
+        self.fav_context.add_command(label=self.t("context_remove"), command=self.remove_selected_favorite)
+        self.fav_context.add_command(label=self.t("info"), command=self._show_info_from_fav)
 
         self.refresh_favorites()
 
@@ -738,6 +796,74 @@ class MusicPlayer:
                 pass
             self._tooltip_win = None
 
+    def _show_tooltip_at(self, text, x, y):
+        """Тултип с готовым текстом в точке экрана (строки списков)."""
+        self._tooltip_hide()
+        try:
+            tw = tk.Toplevel(self.root)
+            tw.wm_overrideredirect(True)
+            tw.wm_geometry(f"+{x}+{y}")
+            tk.Label(tw, text=text, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+                     font=("Segoe UI", 8), padx=8, pady=4, justify=tk.LEFT).pack()
+            self._tooltip_win = tw
+        except Exception as e:
+            log_error("Tooltip", e)
+
+    def _track_meta_line(self, track):
+        """Строка «Альбом • Год • Жанр» из данных, которые источник уже отдал."""
+        parts = []
+        if track.get("album"):
+            parts.append(str(track["album"]))
+        if track.get("year"):
+            parts.append(str(track["year"]))
+        if track.get("genre"):
+            parts.append(str(track["genre"]))
+        return "  •  ".join(parts)
+
+    def _bind_row_tooltips(self, tree, results_getter):
+        """Тултип строки списка с метаданными трека (без сетевых запросов)."""
+        state = {"row": None, "after_id": None}
+
+        def _cancel():
+            if state["after_id"]:
+                try:
+                    self.root.after_cancel(state["after_id"])
+                except Exception:
+                    pass
+                state["after_id"] = None
+
+        def motion(event):
+            row = tree.identify_row(event.y)
+            if row == state["row"]:
+                return
+            _cancel()
+            state["row"] = row
+            self._tooltip_hide()
+            if row:
+                state["after_id"] = self.root.after(
+                    500, lambda r=row: self._row_tooltip_show(tree, results_getter, r, state))
+
+        def leave(event):
+            _cancel()
+            state["row"] = None
+            self._tooltip_hide()
+
+        tree.bind("<Motion>", motion)
+        tree.bind("<Leave>", leave)
+
+    def _row_tooltip_show(self, tree, results_getter, row, state):
+        state["after_id"] = None
+        try:
+            tags = tree.item(row, "tags") or ()
+            idx = int(tags[0])
+            track = results_getter()[idx]
+        except Exception:
+            return
+        text = self._track_meta_line(track)
+        if not text:
+            return
+        self._show_tooltip_at(text, tree.winfo_pointerx() + 14, tree.winfo_pointery() + 16)
+
     def _update_lang_buttons(self):
         if self.lang == "ru":
             self.lang_ru_btn.configure(bg=COLORS["accent"])
@@ -784,18 +910,49 @@ class MusicPlayer:
         # Тултипы обновлять не нужно — текст берётся из ключа в момент наведения
         self.search_context.entryconfigure(0, label=self.t("context_add"))
         self.search_context.entryconfigure(1, label=self.t("context_play"))
+        self.search_context.entryconfigure(2, label=self.t("info"))
+        self.fav_context.entryconfigure(0, label=self.t("context_play"))
+        self.fav_context.entryconfigure(1, label=self.t("context_remove"))
+        self.fav_context.entryconfigure(2, label=self.t("info"))
+        # Карточка метаданных: перерисовать на текущем языке (без перекачки обложки)
+        if getattr(self, "_last_meta", None):
+            self._apply_metadata(self._last_meta, with_cover=False)
         if not self.player.is_playing and not self.player.is_paused:
             self.track_label.configure(text=self.t("nothing_playing"))
             self.artist_label.configure(text=self.t("dash"))
             self.status_label.configure(text=self.t("ready"))
 
-    def _set_default_cover(self):
+    def _make_placeholder_photo(self, size):
+        """Серая заглушка обложки (PhotoImage — только в главном потоке)."""
         try:
-            img = Image.new("RGB", (80, 80), color=(30, 30, 30))
-            self.cover_photo = ImageTk.PhotoImage(img)
-            self.cover_label.configure(image=self.cover_photo)
+            img = Image.new("RGB", (size, size), color=(30, 30, 30))
+            return ImageTk.PhotoImage(img)
         except Exception as e:
-            log_error("Cover", e)
+            log_error("Cover placeholder", e)
+            return None
+
+    def _set_default_cover(self):
+        photo = self._make_placeholder_photo(COVER_SIZE)
+        if photo:
+            self.cover_photo = photo
+            self.cover_label.configure(image=self.cover_photo)
+
+    def _set_source_badge(self, source, active=True):
+        """Бейдж источника в карточке метаданных (цвет — фирменный цвет сервиса)."""
+        if not source:
+            self.meta_src_label.configure(text="", bg=COLORS["bg_secondary"])
+            return
+        name, bg, fg = SRC_BADGES.get(source, (source.upper(), COLORS["bg_tertiary"], COLORS["fg_secondary"]))
+        if not active:
+            bg, fg = COLORS["bg_tertiary"], COLORS["fg_secondary"]
+        self.meta_src_label.configure(text=name, bg=bg, fg=fg)
+
+    def _artist_line(self, track):
+        """Строка «Исполнитель • Жанр» без пустых кусков."""
+        parts = [track.get("artist", "")]
+        if track.get("genre"):
+            parts.append(str(track["genre"]))
+        return "  •  ".join(p for p in parts if p) or self.t("dash")
 
     def _on_search_focus(self, focused):
         placeholder = self._last_placeholder
@@ -1154,6 +1311,8 @@ class MusicPlayer:
         self._ui(lambda: self.meta_genre_label.configure(text=""))
         self._ui(lambda: self.meta_album_label.configure(text=""))
         self._ui(lambda: self.meta_bio_label.configure(text=""))
+        self._last_meta = {}
+        self._ui(lambda s=source: self._set_source_badge(s, active=False))
         self._ui(lambda: self.play_btn.configure(text=FA["play"]))
         self._ui(lambda: self.progress_bar.set_value(0))
         self._ui(lambda: self.progress_label.configure(text="0:00 / 0:00"))
@@ -1271,8 +1430,9 @@ class MusicPlayer:
             self._failed_keys.clear()  # цепочка fallback завершена успешно
             src_label = source[:2].upper()
             self._ui(lambda: self.play_btn.configure(text=FA["pause"]))
-            self._ui(lambda: self.track_label.configure(text=track["title"][:55]))
-            self._ui(lambda: self.artist_label.configure(text=f"{track['artist']} • {track.get('genre', '')}"))
+            self._ui(lambda: self.track_label.configure(text=track["title"][:70]))
+            self._ui(lambda: self.artist_label.configure(text=self._artist_line(track)))
+            self._ui(lambda s=source: self._set_source_badge(s, active=True))
             self._ui_set_status(f"[{src_label}] ▶ {track['artist']} — {track['title'][:30]}... | Cache: {get_cache_size_mb()} MB")
             self._ui(self._highlight_playing)
             self._ui(lambda: self.root.title(f"▶ {track['artist']} — {track['title'][:40]}"))
@@ -1293,7 +1453,7 @@ class MusicPlayer:
                         cp = self.au_api.download_cover(track.get("artwork_url", ""))
                     if cp and os.path.exists(cp):
                         img = Image.open(cp)
-                        img = img.resize((80, 80), Image.LANCZOS)
+                        img = img.resize((COVER_SIZE, COVER_SIZE), Image.LANCZOS)
                         # PhotoImage создаём в главном потоке — Tk не потокобезопасен
                         self._ui(lambda i=img: self._set_cover_from_img(i))
                     else:
@@ -1312,6 +1472,9 @@ class MusicPlayer:
                         track["artist"], track["title"],
                         track.get("album"), source=meta_key
                     )
+                    # Данные, которые источник уже отдал при поиске — тоже метаданные:
+                    # даже если сеть мета-источников молчит, карточка покажет альбом/жанр/год
+                    self._merge_track_meta(meta, track)
                     self._ui(lambda m=meta: self._apply_metadata(m))
                 except Exception as e:
                     log_error("Metadata thread", e)
@@ -1513,8 +1676,20 @@ class MusicPlayer:
         self._ui(lambda: (_mark(self.tree, self.current_results),
                           _mark(self.fav_tree, self._fav_results)))
 
-    def _apply_metadata(self, meta):
+    def _merge_track_meta(self, meta, track):
+        """Дополняет метаданные полями, которые источник отдал вместе с треком."""
+        if not isinstance(meta, dict):
+            return
+        if not meta.get("album") and track.get("album"):
+            meta["album"] = track["album"]
+        if not meta.get("year") and track.get("year"):
+            meta["year"] = track["year"]
+        if not meta.get("tags") and track.get("genre"):
+            meta["tags"] = [track["genre"]]
+
+    def _apply_metadata(self, meta, with_cover=True):
         try:
+            self._last_meta = meta or {}
             if meta.get("tags"):
                 self.meta_genre_label.configure(text=self.t("genre", ", ".join(meta["tags"])))
             else:
@@ -1533,14 +1708,14 @@ class MusicPlayer:
 
             bio = meta.get("bio", "")
             if bio:
-                if len(bio) > 220:
-                    bio = bio[:217] + "..."
+                if len(bio) > 320:
+                    bio = bio[:317] + "..."
                 self.meta_bio_label.configure(text=bio)
             else:
                 self.meta_bio_label.configure(text="")
 
             img_url = meta.get("album_image") or meta.get("artist_image")
-            if img_url:
+            if with_cover and img_url:
                 def load_img():
                     try:
                         from io import BytesIO
@@ -1550,7 +1725,7 @@ class MusicPlayer:
                         with urllib.request.urlopen(req, timeout=10) as resp:
                             data = resp.read()
                             img = Image.open(BytesIO(data))
-                            img = img.resize((80, 80), Image.LANCZOS)
+                            img = img.resize((COVER_SIZE, COVER_SIZE), Image.LANCZOS)
                             # PhotoImage/виджеты — только в главном потоке
                             self._ui(lambda i=img: self._set_cover_from_img(i))
                     except Exception as e:
@@ -1558,6 +1733,222 @@ class MusicPlayer:
                 threading.Thread(target=load_img, daemon=True).start()
         except Exception as e:
             log_error("Apply metadata", e)
+
+    # ============================================================
+    # ОКНО «О ТРЕКЕ» — полные метаданные любого трека (по запросу)
+    # ПКМ по треку в поиске или в избранном -> «О треке»
+    # ============================================================
+    def _track_duration_str(self, track):
+        s = track.get("duration_str")
+        if s:
+            return str(s)
+        try:
+            d = float(track.get("duration") or 0)
+        except Exception:
+            d = 0
+        if d <= 0:
+            return self.t("dash")
+        return self._fmt_time(d / 1000.0 if d >= 10000 else d)
+
+    def _show_track_info(self, track):
+        """Окно «О треке»: альбом, год, жанр, длительность, обложка, биография."""
+        if not track:
+            return
+        win = tk.Toplevel(self.root)
+        win.title(self.t("info_title"))
+        win.configure(bg=COLORS["bg"])
+        win.transient(self.root)
+        win.resizable(False, False)
+
+        top = tk.Frame(win, bg=COLORS["bg"])
+        top.pack(fill=tk.X, padx=16, pady=(14, 6))
+
+        cover_lbl = tk.Label(top, bg=COLORS["bg_tertiary"])
+        cover_lbl.pack(side=tk.LEFT, padx=(0, 14))
+        photo = self._make_placeholder_photo(INFO_COVER_SIZE)
+        if photo:
+            win._info_photo = photo  # держим ссылку, иначе Tk удалит картинку
+            cover_lbl.configure(image=photo)
+
+        txts = tk.Frame(top, bg=COLORS["bg"])
+        txts.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        tk.Label(txts, text=track.get("title", ""), bg=COLORS["bg"], fg=COLORS["fg"],
+                 font=("Segoe UI", 13, "bold"), anchor=tk.W, wraplength=430,
+                 justify=tk.LEFT).pack(fill=tk.X)
+        tk.Label(txts, text=track.get("artist", ""), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=("Segoe UI", 10), anchor=tk.W, wraplength=430,
+                 justify=tk.LEFT).pack(fill=tk.X)
+        badge_name = SRC_BADGES.get(track.get("source", ""),
+                                    (track.get("source", "").upper() or "?",))[0]
+        tk.Label(txts, text=badge_name, bg=COLORS["bg_tertiary"], fg=COLORS["fg_secondary"],
+                 font=("Segoe UI", 8, "bold"), padx=8, pady=2).pack(anchor=tk.W, pady=(6, 0))
+
+        fields = tk.Frame(win, bg=COLORS["bg"])
+        fields.pack(fill=tk.X, padx=16, pady=(2, 4))
+        lbl_album = tk.Label(fields, text="", bg=COLORS["bg"], fg=COLORS["fg"],
+                             font=("Segoe UI", 9), anchor=tk.W)
+        lbl_album.pack(fill=tk.X)
+        lbl_year = tk.Label(fields, text="", bg=COLORS["bg"], fg=COLORS["fg"],
+                            font=("Segoe UI", 9), anchor=tk.W)
+        lbl_year.pack(fill=tk.X)
+        lbl_genre = tk.Label(fields, text="", bg=COLORS["bg"], fg=COLORS["fg"],
+                             font=("Segoe UI", 9), anchor=tk.W)
+        lbl_genre.pack(fill=tk.X)
+        lbl_duration = tk.Label(fields, text="", bg=COLORS["bg"], fg=COLORS["fg"],
+                                font=("Segoe UI", 9), anchor=tk.W)
+        lbl_duration.pack(fill=tk.X)
+
+        tk.Label(win, text=self.t("info_about"), bg=COLORS["bg"], fg=COLORS["accent"],
+                 font=("Segoe UI", 10, "bold"), anchor=tk.W).pack(fill=tk.X, padx=16, pady=(8, 2))
+        bio_frame = tk.Frame(win, bg=COLORS["bg"])
+        bio_frame.pack(fill=tk.X, padx=16)
+        bio_text = tk.Text(bio_frame, height=7, wrap=tk.WORD, bg=COLORS["bg_secondary"],
+                           fg=COLORS["fg"], font=("Segoe UI", 9), relief=tk.FLAT,
+                           highlightthickness=1, highlightbackground=COLORS["border"],
+                           insertbackground=COLORS["fg"])
+        bio_sb = ttk.Scrollbar(bio_frame, orient=tk.VERTICAL, command=bio_text.yview,
+                               style="Custom.Vertical.TScrollbar")
+        bio_text.configure(yscrollcommand=bio_sb.set)
+        bio_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        bio_sb.pack(side=tk.RIGHT, fill=tk.Y)
+        bio_text.insert("1.0", self.t("info_loading"))
+        bio_text.configure(state=tk.DISABLED)
+
+        info_status = tk.Label(win, text=self.t("info_loading"), bg=COLORS["bg"],
+                               fg=COLORS["fg_secondary"], font=("Segoe UI", 8), anchor=tk.W)
+        info_status.pack(fill=tk.X, padx=16, pady=(4, 0))
+
+        btns = tk.Frame(win, bg=COLORS["bg"])
+        btns.pack(fill=tk.X, padx=16, pady=12)
+        tk.Button(btns, text=self.t("context_play"), command=lambda: self._play_track_ref(track),
+                  bg=COLORS["accent"], fg="#ffffff", relief=tk.FLAT, cursor="hand2",
+                  font=("Segoe UI", 9, "bold"), padx=14, pady=4).pack(side=tk.RIGHT)
+        tk.Button(btns, text=self.t("info_close"), command=win.destroy,
+                  bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
+                  font=("Segoe UI", 9), padx=14, pady=4).pack(side=tk.RIGHT, padx=(0, 8))
+
+        # Центрируем окно над главным
+        win.update_idletasks()
+        try:
+            w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+            x = self.root.winfo_x() + max(0, (self.root.winfo_width() - w) // 2)
+            y = self.root.winfo_y() + max(0, (self.root.winfo_height() - h) // 3)
+            win.geometry(f"+{x}+{y}")
+        except Exception:
+            pass
+
+        # --- Фоновая загрузка метаданных (UI не блокируем) ---
+        def worker():
+            meta = {}
+            try:
+                meta_key = getattr(self, "_meta_source_key", "auto")
+                meta = self.meta_fetcher.fetch(
+                    track.get("artist", ""), track.get("title", ""),
+                    track.get("album"), source=meta_key
+                ) or {}
+                self._merge_track_meta(meta, track)
+            except Exception as e:
+                log_error("Track info fetch", e)
+
+            # Обложка: artwork трека -> альбомная из мета -> портрет артиста
+            img_url = track.get("artwork_url") or meta.get("album_image") or meta.get("artist_image")
+            pil_img = None
+            if img_url:
+                try:
+                    from io import BytesIO
+                    req = urllib.request.Request(img_url, headers={
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+                    })
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        data = resp.read()
+                    pil_img = Image.open(BytesIO(data)).convert("RGB")
+                    pil_img = pil_img.resize((INFO_COVER_SIZE, INFO_COVER_SIZE), Image.LANCZOS)
+                except Exception as e:
+                    log_error("Track info cover", e)
+
+            def apply():
+                try:
+                    if not win.winfo_exists():
+                        return  # окно уже закрыли, пока шли запросы
+                except Exception:
+                    return
+                genre_txt = (", ".join(meta.get("tags") or []) or track.get("genre")
+                             or self.t("info_no_meta"))
+                album_txt = meta.get("album") or track.get("album") or self.t("info_no_meta")
+                year_txt = meta.get("year") or track.get("year") or self.t("info_no_meta")
+                lbl_album.configure(text=self.t("album", album_txt))
+                lbl_year.configure(text=self.t("year", year_txt))
+                lbl_genre.configure(text=self.t("genre", genre_txt))
+                lbl_duration.configure(text=self.t("info_duration", self._track_duration_str(track)))
+                info_status.configure(text="")
+                bio = (meta.get("bio") or "").strip()
+                try:
+                    bio_text.configure(state=tk.NORMAL)
+                    bio_text.delete("1.0", tk.END)
+                    bio_text.insert("1.0", bio or self.t("info_no_meta"))
+                    bio_text.configure(state=tk.DISABLED)
+                except Exception:
+                    pass
+                if pil_img is not None:
+                    try:
+                        photo2 = ImageTk.PhotoImage(pil_img)  # PhotoImage — только в главном потоке
+                        win._info_photo = photo2
+                        cover_lbl.configure(image=photo2)
+                    except Exception as e:
+                        log_error("Track info photo", e)
+
+            self._ui(apply)
+
+        threading.Thread(target=worker, daemon=True).start()
+        return win
+
+    def _show_info_from_search(self):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        idx = int(self.tree.item(sel[0]).get("tags", ["0"])[0])
+        if 0 <= idx < len(self.current_results):
+            self._show_track_info(self.current_results[idx])
+
+    def _show_info_from_fav(self):
+        sel = self.fav_tree.selection()
+        if not sel:
+            return
+        idx = int(self.fav_tree.item(sel[0]).get("tags", ["0"])[0])
+        tracks = self._fav_results or self.fav_mgr.get_all()
+        if 0 <= idx < len(tracks):
+            self._show_track_info(tracks[idx])
+
+    def _show_fav_context(self, event):
+        row = self.fav_tree.identify_row(event.y)
+        if row:
+            self.fav_tree.selection_set(row)
+            self.fav_context.post(event.x_root, event.y_root)
+
+    def _play_track_ref(self, track):
+        """Запуск трека из окна «О треке»: ищем его в очереди/избранном,
+        нет — добавляем в конец текущей очереди."""
+        if not track:
+            return
+        key = self._track_key(track)
+        for i, t in enumerate(self.current_results):
+            if self._track_key(t) == key:
+                self.playlist_context = "search"
+                self._failed_keys.clear()
+                self.play_track(i)
+                return
+        favs = self._fav_results or self.fav_mgr.get_all()
+        for i, t in enumerate(favs):
+            if self._track_key(t) == key:
+                self.current_results = favs
+                self.playlist_context = "favorites"
+                self._failed_keys.clear()
+                self.play_track(i)
+                return
+        self.current_results = list(self.current_results) + [track]
+        self.playlist_context = "search"
+        self._failed_keys.clear()
+        self.play_track(len(self.current_results) - 1)
 
     def toggle_play(self):
         if not self.player.is_playing and not self.player.is_paused:
@@ -1602,6 +1993,8 @@ class MusicPlayer:
         self.meta_genre_label.configure(text="")
         self.meta_album_label.configure(text="")
         self.meta_bio_label.configure(text="")
+        self._set_source_badge("", active=False)
+        self._last_meta = {}
         self.status_label.configure(
             text=f"{self.t('stopped')} | ♥:{len(self.fav_mgr.get_all())} | Cache: {get_cache_size_mb()} MB"
         )

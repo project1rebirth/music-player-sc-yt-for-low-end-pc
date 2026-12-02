@@ -45,6 +45,9 @@ class iTunesAPI:
                     "title": r.get("trackName", "Unknown"),
                     "artist": r.get("artistName", "Unknown"),
                     "album": r.get("collectionName", ""),
+                    # Метаданные, которые API уже отдал: раньше терялись при разборе
+                    "year": (r.get("releaseDate") or "")[:4],
+                    "genre": r.get("primaryGenreName", ""),
                     "duration": duration_ms,
                     "duration_str": self._fmt(duration_ms // 1000),
                     "artwork_url": art,
@@ -92,8 +95,9 @@ class iTunesAPI:
             "track": r.get("title"),
             "artist": r.get("artist"),
             "album": r.get("album"),
-            "year": "",
-            "genre": "",
+            # Теперь реально заполнены (см. search: releaseDate / primaryGenreName)
+            "year": r.get("year", ""),
+            "genre": r.get("genre", ""),
             "cover": art,
         }
 

@@ -676,3 +676,122 @@
 2026-12-02 18:14:03,374 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
 2026-12-02 18:14:03,569 [INFO] [SETTINGS] loop=True rec=True fb=True limit=6 icons=emoji yt18=True cookies=да
 2026-12-02 18:14:03,615 [ERROR] SC: ручной client_id не прошёл проверку — пробуем авто
+2026-12-02 18:27:48,252 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:27:48,252 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:27:48,252 [INFO] SC: найдено 1 треков
+2026-12-02 18:27:48,253 [INFO] SC: related найдено 1
+2026-12-02 18:27:48,253 [INFO] Audius: найдено 1 треков
+2026-12-02 18:27:48,253 [INFO] Избранное: новый пустой список
+2026-12-02 18:27:48,253 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:27:48,253 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 18:27:48,253 [INFO] Избранное сохранено: 0 треков
+2026-12-02 18:28:28,066 [ERROR] Ошибка инициализации pygame.mixer: ALSA: Couldn't open audio device: No such file or directory
+2026-12-02 18:28:51,390 [INFO] Избранное: новый пустой список
+2026-12-02 18:28:52,153 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:28:52,153 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:28:52,369 [INFO] Results: 1 from iTunes
+2026-12-02 18:29:32,782 [INFO] Избранное: новый пустой список
+2026-12-02 18:29:33,567 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:29:33,567 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:29:33,783 [INFO] Results: 1 from iTunes
+2026-12-02 18:29:48,521 [INFO] Избранное: новый пустой список
+2026-12-02 18:29:49,269 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:29:49,270 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:29:49,481 [INFO] Results: 1 from iTunes
+2026-12-02 18:30:07,627 [INFO] Избранное: новый пустой список
+2026-12-02 18:30:08,395 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:30:08,396 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:30:08,608 [INFO] Results: 1 from iTunes
+2026-12-02 18:30:22,019 [INFO] Избранное: новый пустой список
+2026-12-02 18:30:22,790 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:30:22,790 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:30:23,005 [INFO] Results: 1 from iTunes
+2026-12-02 18:30:23,055 [INFO] Language changed: en
+2026-12-02 18:30:23,058 [INFO] Language changed: ru
+2026-12-02 18:30:45,936 [INFO] iTunes: найдено 3 треков
+2026-12-02 18:30:46,244 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:30:46,291 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 18:30:46,721 [ERROR] SC: НЕТ РАБОЧЕГО client_id. SoundCloud недоступен. Вставьте client_id в настройках (⚙ -> SoundCloud).
+2026-12-02 18:30:47,843 [INFO] Audius endpoint: https://api.audius.co
+2026-12-02 18:30:48,712 [INFO] Audius: найдено 5 треков
+2026-12-02 18:30:48,849 [ERROR] Wiki ru: HTTP Error 403: Too Many Reqs (1862a4b)
+2026-12-02 18:30:48,978 [ERROR] Wiki en: HTTP Error 429: Too many requests - contact noc@wikimedia.org for a less disruptive approach
+2026-12-02 18:30:49,110 [ERROR] Deezer /search/track: HTTP Error 403: Forbidden
+2026-12-02 18:30:49,136 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:30:49,270 [ERROR] Wiki ru: HTTP Error 429: Too many requests - contact noc@wikimedia.org for a less disruptive approach
+2026-12-02 18:30:49,393 [ERROR] Wiki en: HTTP Error 429: Too many requests - contact noc@wikimedia.org for a less disruptive approach
+2026-12-02 18:31:06,811 [ERROR] Wiki ru: HTTP Error 403: Too Many Reqs (1862a4b)
+2026-12-02 18:31:06,936 [ERROR] Wiki en: HTTP Error 429: Too many requests - contact noc@wikimedia.org for a less disruptive approach
+2026-12-02 18:32:07,845 [INFO] Избранное: новый пустой список
+2026-12-02 18:32:08,586 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:32:08,586 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:32:08,587 [INFO] Results: 3 from SoundCloud
+2026-12-02 18:34:43,007 [INFO] Избранное: новый пустой список
+2026-12-02 18:34:43,776 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:34:43,776 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:34:43,991 [INFO] Results: 1 from iTunes
+2026-12-02 18:34:44,026 [INFO] Language changed: en
+2026-12-02 18:34:44,029 [INFO] Language changed: ru
+2026-12-02 18:34:45,086 [INFO] Избранное: новый пустой список
+2026-12-02 18:34:45,825 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:34:45,826 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:34:46,039 [INFO] Results: 1 from iTunes
+2026-12-02 18:34:46,074 [INFO] Language changed: en
+2026-12-02 18:34:46,076 [INFO] Language changed: ru
+2026-12-02 18:34:47,122 [INFO] Избранное: новый пустой список
+2026-12-02 18:34:47,865 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:34:47,865 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:34:47,866 [INFO] Results: 3 from SoundCloud
+2026-12-02 18:35:05,494 [INFO] Избранное: новый пустой список
+2026-12-02 18:35:06,265 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:35:06,265 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:35:06,494 [INFO] Results: 1 from iTunes
+2026-12-02 18:35:06,529 [INFO] Language changed: en
+2026-12-02 18:35:06,531 [INFO] Language changed: ru
+2026-12-02 18:35:36,286 [INFO] Избранное: новый пустой список
+2026-12-02 18:35:37,029 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:35:37,029 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:35:37,242 [INFO] Results: 1 from iTunes
+2026-12-02 18:35:37,315 [INFO] Language changed: en
+2026-12-02 18:35:37,317 [INFO] Language changed: ru
+2026-12-02 18:35:38,393 [INFO] Избранное: новый пустой список
+2026-12-02 18:35:39,149 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:35:39,149 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:35:39,366 [INFO] Results: 1 from iTunes
+2026-12-02 18:35:39,440 [INFO] Language changed: en
+2026-12-02 18:35:39,443 [INFO] Language changed: ru
+2026-12-02 18:35:46,562 [INFO] Избранное: новый пустой список
+2026-12-02 18:35:47,339 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:35:47,339 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:35:47,340 [INFO] Results: 3 from SoundCloud
+2026-12-02 18:36:14,803 [INFO] Избранное: новый пустой список
+2026-12-02 18:36:15,546 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:36:15,546 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:36:15,758 [INFO] Results: 1 from iTunes
+2026-12-02 18:36:15,809 [INFO] Language changed: en
+2026-12-02 18:36:15,811 [INFO] Language changed: ru
+2026-12-02 18:36:16,809 [INFO] Избранное: новый пустой список
+2026-12-02 18:36:17,550 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:36:17,551 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:36:17,551 [INFO] Results: 3 from SoundCloud
+2026-12-02 18:37:01,974 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:37:01,974 [INFO] iTunes: найдено 1 треков
+2026-12-02 18:37:01,974 [INFO] SC: найдено 1 треков
+2026-12-02 18:37:01,974 [INFO] SC: related найдено 1
+2026-12-02 18:37:01,974 [INFO] Audius: найдено 1 треков
+2026-12-02 18:37:01,974 [INFO] Избранное: новый пустой список
+2026-12-02 18:37:01,975 [INFO] Избранное сохранено: 1 треков
+2026-12-02 18:37:01,975 [INFO] Избранное загружено (основной): 1 треков
+2026-12-02 18:37:01,975 [INFO] Избранное сохранено: 0 треков
+2026-12-02 18:37:04,093 [INFO] Избранное: новый пустой список
+2026-12-02 18:37:04,849 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:37:04,849 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:37:05,066 [INFO] Results: 1 from iTunes
+2026-12-02 18:37:05,138 [INFO] Language changed: en
+2026-12-02 18:37:05,140 [INFO] Language changed: ru
+2026-12-02 18:37:06,208 [INFO] Избранное: новый пустой список
+2026-12-02 18:37:06,955 [INFO] [INFO] Launch v1.3.11-meta | Lang:ru
+2026-12-02 18:37:06,955 [INFO] [INFO] SC:НЕТ BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:0
+2026-12-02 18:37:07,169 [INFO] Results: 1 from iTunes
+2026-12-02 18:37:07,241 [INFO] Language changed: en
+2026-12-02 18:37:07,244 [INFO] Language changed: ru

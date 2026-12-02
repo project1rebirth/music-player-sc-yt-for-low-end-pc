@@ -26,5 +26,6 @@
   },
   "theme": "dark",
   "volume": 0.7,
-  "cache_limit_mb": 500
+  "cache_limit_mb": 500,
+  "lang": "ru"
 }

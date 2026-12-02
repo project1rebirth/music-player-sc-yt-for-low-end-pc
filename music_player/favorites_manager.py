@@ -75,6 +75,9 @@ class FavoritesManager:
                 "title": track.get("title", "Unknown"),
                 "artist": track.get("artist", "Unknown"),
                 "album": track.get("album", ""),
+                # Метаданные источника больше не отбрасываются при сохранении
+                "genre": track.get("genre", ""),
+                "year": track.get("year", ""),
                 "duration": track.get("duration", 0),
                 "duration_str": track.get("duration_str", "0:00"),
                 "artwork_url": track.get("artwork_url", ""),

@@ -2,6 +2,7 @@
 Метаданные: Deezer + iTunes + MusicBrainz + Wikipedia
 Всё через urllib (без requests). ОЗУ-кэш + потокобезопасность.
 """
+import time
 import urllib.request
 import urllib.parse
 import urllib.error
@@ -97,18 +98,22 @@ class MusicBrainzAPI:
 class WikipediaAPI:
     def get_summary(self, title, lang="ru"):
         for lng in [lang, "en"]:
-            try:
-                endpoint = f"https://{lng}.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(title)}"
-                req = urllib.request.Request(endpoint, headers={
-                    "User-Agent": "MusicPlayer/1.3 (private use)"
-                })
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                    if data.get("type") == "standard" and data.get("extract"):
-                        return data["extract"]
-            except Exception as e:
-                log_error(f"Wiki {lng}: {e}")
-                continue
+            for attempt in range(2):  # повтор при капризах сети (лимиты, обрывы)
+                try:
+                    endpoint = f"https://{lng}.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(title)}"
+                    req = urllib.request.Request(endpoint, headers={
+                        "User-Agent": "MusicPlayer/1.3 (private use)"
+                    })
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                        if data.get("type") == "standard" and data.get("extract"):
+                            return data["extract"]
+                        break  # страница ответила, но био нет — ретраить нечего
+                except Exception as e:
+                    log_error(f"Wiki {lng}: {e}")
+                    if attempt == 0:
+                        time.sleep(1.2)
+                    continue
         return ""
 
 

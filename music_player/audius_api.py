@@ -106,6 +106,9 @@ class AudiusAPI:
                     "title": t.get("title", "Unknown"),
                     "artist": t.get("user", {}).get("name", "Unknown"),
                     "album": "",
+                    # Метаданные из выдачи Audius: жанр и год релиза
+                    "genre": t.get("genre") or "",
+                    "year": (t.get("release_date") or "")[:4],
                     "duration": dur * 1000,
                     "duration_str": self._fmt(dur),
                     "artwork_url": art,

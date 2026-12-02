@@ -160,6 +160,7 @@ class SoundCloudAPI:
                     "id": item.get("id"),
                     "title": item.get("title", "Unknown"),
                     "artist": item.get("user", {}).get("username", "Unknown"),
+                    "genre": item.get("genre") or "",   # жанр из выдачи (раньше терялся)
                     "duration": item.get("duration", 0),
                     "duration_str": self._fmt(item.get("duration", 0)),
                     "artwork_url": (item.get("artwork_url") or "").replace("-large", "-t500x500"),
@@ -249,6 +250,7 @@ class SoundCloudAPI:
                     "id": item.get("id"),
                     "title": item.get("title", "Unknown"),
                     "artist": item.get("user", {}).get("username", "Unknown"),
+                    "genre": item.get("genre") or "",
                     "duration": item.get("duration", 0),
                     "duration_str": self._fmt(item.get("duration", 0)),
                     "artwork_url": (item.get("artwork_url") or "").replace("-large", "-t500x500"),
