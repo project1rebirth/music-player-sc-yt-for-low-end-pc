@@ -104,7 +104,7 @@ def base_cfg(**over):
 def main():
     edge = "--config-edge" in sys.argv
     if not edge:
-        for theme in ["dark", "black", "light", "ocean", "sunset", "forest"]:
+        for theme in ["dark", "black", "light", "ocean", "sunset", "forest", "gta6"]:
             for icons in ["emoji", "plain"]:
                 for lang in ["ru", "en"]:
                     run_case(f"{theme}/{icons}/{lang}", "write", base_cfg(ui={"theme": theme, "icon_mode": icons}, lang=lang))

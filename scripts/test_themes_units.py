@@ -18,7 +18,7 @@ def check(name, cond, extra=""):
     print(("PASS " if cond else "FAIL ") + name + (f" | {extra}" if extra and not cond else ""))
 
 # 1. Полнота палитр
-check("6 тем в реестре", len(TH.THEMES) == 6, str(list(TH.THEMES.keys())))
+check("7 тем в реестре", len(TH.THEMES) == 7, str(list(TH.THEMES.keys())))
 check("THEME_ORDER совпадает с THEMES", set(TH.THEME_ORDER) == set(TH.THEMES.keys()))
 for key, pal in TH.THEMES.items():
     problems = TH.validate_theme(pal)
@@ -45,7 +45,8 @@ check("COLORS после фейка не изменился", M.COLORS["bg"] == 
 
 # 5. next_theme по кругу
 check("next(light)=ocean", TH.next_theme("light") == "ocean")
-check("next(forest)=dark (замыкание круга)", TH.next_theme("forest") == "dark")
+check("next(forest)=gta6", TH.next_theme("forest") == "gta6")
+check("next(gta6)=dark (замыкание круга)", TH.next_theme("gta6") == "dark")
 check("next(bogus)=dark (безопасно)", TH.next_theme("bogus") == "dark")
 
 # 6. Бренд-цвета не зависят от темы: 6 сервисов, все hex

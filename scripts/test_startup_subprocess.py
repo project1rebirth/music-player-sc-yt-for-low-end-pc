@@ -100,6 +100,7 @@ def main():
         ("ocean",      {"ui": {"theme": "ocean"}}),
         ("sunset",     {"ui": {"theme": "sunset"}}),
         ("forest",     {"ui": {"theme": "forest"}}),
+        ("gta6",       {"ui": {"theme": "gta6"}}),
         # legacy: theme на верхнем уровне (как в старом config.json пользователя)
         ("legacy_top", {"theme": "light", "ui": {"icon_mode": "plain"}}),
         # битая тема не должна крашить — фолбэк на dark

@@ -105,9 +105,22 @@ THEMES = {
         "btn_bg": "#18231c", "btn_hover": "#223126", "btn_active": "#2c3f31",
         "progress_bg": "#213025", "progress_fill": "#58c470", "zebra": "#121a14",
     },
+    # 7. GTA VI — неоновый Vice City: тёмный пурпур ночи и градиент лого
+    #    (розовый акцент -> оранжевый прогресс-бар, как переход в градиенте GTA VI)
+    "gta6": {
+        "bg": "#120d1a", "bg_secondary": "#1a1226", "bg_tertiary": "#291c3b",
+        "fg": "#ffeffb", "fg_secondary": "#c39ad0",
+        "accent": "#ff1f8f", "accent_fg": "#ffffff", "accent_hover": "#ff4dab",
+        "accent_bc": "#3ad6f5", "accent_yt": "#ff6b6b", "accent_dz": "#b8e986",
+        "accent_it": "#ff86d9", "accent_au": "#b39dff",
+        "border": "#3d2b57", "hover": "#342451",
+        "selection": "#4d2e6e", "selection_fg": "#ffeffb",
+        "btn_bg": "#1e1530", "btn_hover": "#2a1e42", "btn_active": "#362752",
+        "progress_bg": "#291c3b", "progress_fill": "#ff7a1f", "zebra": "#150f20",
+    },
 }
 
-THEME_ORDER = ("dark", "black", "light", "ocean", "sunset", "forest")
+THEME_ORDER = ("dark", "black", "light", "ocean", "sunset", "forest", "gta6")
 
 # ЕДИНСТВЕННЫЙ источник COLORS для всего плеера (важно!).
 # Словарь один на процесс: main.py импортирует ЕГО ЖЕ объект, поэтому apply_theme()

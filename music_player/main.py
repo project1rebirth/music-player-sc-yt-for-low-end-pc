@@ -33,7 +33,7 @@ from icons import load_font, build_icons, ui_family
 from themes import (THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme,
                     BRAND_COLORS, COLORS)
 
-VERSION = "1.3.15a"
+VERSION = "1.3.16"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -133,6 +133,7 @@ I18N = {
         "info_close": "Закрыть",
         "theme_dark": "Тёмная", "theme_black": "Чёрная (OLED)", "theme_light": "Светлая",
         "theme_ocean": "Океан", "theme_sunset": "Синтвейв", "theme_forest": "Лес",
+        "theme_gta6": "GTA VI",
         "theme_changed": "Тема: {}",
         "tooltip_theme": "Сменить тему (Ctrl+T)",
         "set_theme": "Тема интерфейса:",
@@ -210,6 +211,7 @@ I18N = {
         "info_close": "Close",
         "theme_dark": "Dark", "theme_black": "Black (OLED)", "theme_light": "Light",
         "theme_ocean": "Ocean", "theme_sunset": "Synthwave", "theme_forest": "Forest",
+        "theme_gta6": "GTA VI",
         "theme_changed": "Theme: {}",
         "tooltip_theme": "Switch theme (Ctrl+T)",
         "set_theme": "Interface theme:",

@@ -100,7 +100,7 @@ def shot(name):
     img.save(path)
     print("saved", path, img.size)
 
-for key in ("dark", "light", "ocean", "sunset"):
+for key in ("dark", "light", "ocean", "sunset", "gta6"):
     mp._set_theme(key, save=False)
     root.update()
     time.sleep(0.3)
