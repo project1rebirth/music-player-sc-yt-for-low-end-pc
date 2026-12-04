@@ -178,8 +178,12 @@ class SoundCloudAPI:
     def get_stream_url(self, track_id):
         """Прямой stream URL трека SoundCloud.
 
-        progressive media-API отвечает JSON {"url": "<аудио>"} — парсим его
-        явно; на случай другого ответа остаётся редирект-вариант.
+        Приоритет — progressive (прямой mp3, без сборки). Но SoundCloud всё чаще
+        отдаёт треки ТОЛЬКО через HLS (медиа-плейлист m3u8, сегменты mp3 или
+        fMP4/AAC) — раньше на этом функция падала с «нет progressive transcoding»,
+        и фолбэк выжигал весь список, не сыграв ни одного трека.
+        Теперь перебираем HLS-варианты: сначала mpegurl (mp3-сегменты, играет без
+        конвертации), затем AAC/fMP4 (плеер сам соберёт и сконвертирует в mp3).
         """
         if not self.client_id:
             return None
@@ -196,38 +200,63 @@ class SoundCloudAPI:
 
             transcodings = data.get("media", {}).get("transcodings", [])
             progressive_url = None
+            hls_urls = []  # (приоритет, url транскодинга): 0 = mp3-HLS, 1 = AAC/fMP4
             for t in transcodings:
                 fmt = t.get("format", {})
-                if fmt.get("protocol") == "progressive":
+                proto = fmt.get("protocol")
+                mime = str(fmt.get("mime_type", ""))
+                if proto == "progressive" and not progressive_url:
                     progressive_url = t.get("url", "")
-                    break
+                elif proto == "hls" and t.get("url"):
+                    hls_urls.append((0 if "mpegurl" in mime else 1, t.get("url", "")))
+            hls_urls.sort(key=lambda x: x[0])
 
-            if not progressive_url:
-                log_error(f"SC: нет progressive transcoding для {track_id}")
+            if not progressive_url and not hls_urls:
+                log_error(f"SC: нет доступных транскодингов для {track_id}")
                 return None
 
-            sep = "&" if "?" in progressive_url else "?"
-            api_url = f"{progressive_url}{sep}client_id={self.client_id}"
+            if progressive_url:
+                sep = "&" if "?" in progressive_url else "?"
+                api_url = f"{progressive_url}{sep}client_id={self.client_id}"
 
-            log_info(f"SC: запрос stream API: {api_url[:80]}...")
-            stream_r = self.s.get(api_url, timeout=15, allow_redirects=True)
+                log_info(f"SC: запрос stream API: {api_url[:80]}...")
+                stream_r = self.s.get(api_url, timeout=15, allow_redirects=True)
 
-            ctype = stream_r.headers.get("Content-Type", "").lower()
-            if "json" in ctype:
+                ctype = stream_r.headers.get("Content-Type", "").lower()
+                if "json" in ctype:
+                    try:
+                        real = stream_r.json().get("url")
+                        if real:
+                            log_info(f"SC: реальный URL из JSON: {real[:80]}...")
+                            return real
+                    except Exception:
+                        pass
+                    # JSON без url — ответ не про аудио (ошибка/лимиты)
+                    log_error("SC: stream API вернул JSON без url")
+                elif "audio" in ctype or "mpeg" in ctype:
+                    return stream_r.url
+                else:
+                    log_error(f"SC: stream API вернул {ctype[:40] or 'неизвестный тип'}")
+
+            # Progressive нет или не сработал — HLS-варианты (mp3-плейлист первым)
+            for prio, hls_url in hls_urls:
                 try:
-                    real = stream_r.json().get("url")
-                    if real:
-                        log_info(f"SC: реальный URL из JSON: {real[:80]}...")
-                        return real
-                except Exception:
-                    pass
-                # JSON без url — ответ не про аудио (ошибка/лимиты)
-                log_error(f"SC: stream API вернул JSON без url")
-                return None
-            if "audio" in ctype or "mpeg" in ctype:
-                return stream_r.url
+                    sep = "&" if "?" in hls_url else "?"
+                    hls_r = self.s.get(f"{hls_url}{sep}client_id={self.client_id}", timeout=15)
+                    m3u8 = ""
+                    if hls_r.status_code == 200:
+                        try:
+                            m3u8 = hls_r.json().get("url") or ""
+                        except Exception:
+                            m3u8 = ""
+                    if m3u8:
+                        log_info(f"SC: HLS-плейлист для {track_id} (тип {prio}): {m3u8[:70]}...")
+                        return m3u8
+                    log_error(f"SC: HLS-вариант {prio} недоступен (HTTP {hls_r.status_code}) для {track_id}")
+                except Exception as e:
+                    log_error("SC: ошибка HLS API", e)
 
-            log_error(f"SC: stream API вернул {ctype[:40] or 'неизвестный тип'}")
+            log_error(f"SC: ни progressive, ни HLS не сработали для {track_id}")
             return None
 
         except Exception as e:

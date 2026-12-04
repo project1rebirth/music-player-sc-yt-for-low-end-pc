@@ -11,6 +11,7 @@ import threading
 import json
 import requests
 import subprocess
+from urllib.parse import urljoin
 import pygame
 from pygame import mixer
 from imageio_ffmpeg import get_ffmpeg_exe
@@ -374,7 +375,16 @@ class AudioPlayer:
                     log_error(f"[CACHE] Битый файл ({fsize} байт), удаляем: {filename}")
                     os.remove(file_path)
 
-            if not os.path.exists(file_path):
+            # SoundCloud часть треков отдаёт ТОЛЬКО через HLS: stream URL —
+            # медиа-плейлист m3u8 (сегменты mp3 или AAC/fMP4). Собираем его
+            # в файл до обычной скачки; дальше общий путь (sniff -> play/convert).
+            if ".m3u8" in url.lower() and not os.path.exists(file_path):
+                hres = self._download_hls(url, file_path, headers, cancel_check, progress_callback)
+                if hres == CANCELLED:
+                    return CANCELLED
+                if not hres:
+                    return False
+            elif not os.path.exists(file_path):
                 title = self.current_track.get('title', 'Unknown')
                 log_info(f"[DOWNLOAD] {title} | Source: {source}")
                 print(f"\n[AUDIO] === НАЧАЛО СКАЧИВАНИЯ ===")
@@ -539,6 +549,160 @@ class AudioPlayer:
                 os.remove(path)
         except Exception as e:
             log_error(f"[CLEANUP] Не удалось удалить {path}: {e}")
+
+    # ============================================================
+    # HLS-плейлисты (SoundCloud HLS-only треки)
+    # ============================================================
+    def _download_hls(self, playlist_url, file_path, headers, cancel_check=None, progress_callback=None):
+        """Скачивает HLS-плейлист (m3u8) и склеивает сегменты в file_path.
+
+        SoundCloud всё чаще не даёт прямой mp3 (progressive) — только
+        media-плейлист: init-сегмент (#EXT-X-MAP) + сегменты (AAC/fMP4 или
+        mp3-чанки). Склеиваем подряд: mp3-чанки играют сразу, fMP4 проходит
+        обычный путь (sniff -> m4a -> конвертация в mp3 при загрузке).
+        Возвращает True | False | CANCELLED."""
+        try:
+            print("[AUDIO] === СКАЧИВАНИЕ HLS ===")
+            log_info(f"[HLS] Плейлист: {playlist_url[:90]}...")
+            pl_text = self._hls_fetch_text(playlist_url, headers)
+            if not pl_text:
+                return False
+
+            # master-плейлист: выбираем вариант с максимальным BANDWIDTH
+            if "#EXT-X-STREAM-INF" in pl_text:
+                variant = self._hls_pick_variant(pl_text, playlist_url)
+                if not variant:
+                    log_error("[HLS] master-плейлист без вариантов")
+                    return False
+                pl_text = self._hls_fetch_text(variant, headers)
+                if not pl_text or "#EXT-X-STREAM-INF" in pl_text:
+                    log_error("[HLS] не удалось получить media-плейлист")
+                    return False
+
+            segments = self._hls_parse_segments(pl_text, playlist_url)
+            if not segments:
+                log_error("[HLS] плейлист без сегментов")
+                return False
+
+            total = len(segments)
+            log_info(f"[HLS] Сегментов: {total}")
+            written = 0
+            cancelled = False
+            with open(file_path, "wb") as f:
+                for i, seg_url in enumerate(segments):
+                    if cancel_check is not None:
+                        try:
+                            if cancel_check():
+                                cancelled = True
+                                break
+                        except Exception:
+                            pass
+                    r = self._session.get(seg_url, headers=headers, timeout=30, stream=True)
+                    # 206 Partial Content — нормальный ответ: в заголовках плеера
+                    # есть Range: bytes=0-, сервер честно отдаёт «частичное» содержимое
+                    if r.status_code not in (200, 206):
+                        log_error(f"[HLS] сегмент {i + 1}/{total}: HTTP {r.status_code}")
+                        r.close()
+                        self._safe_remove(file_path)
+                        return False
+                    for chunk in r.iter_content(chunk_size=CHUNK_SIZE):
+                        if cancel_check is not None:
+                            try:
+                                if cancel_check():
+                                    cancelled = True
+                                    break
+                            except Exception:
+                                pass
+                        if chunk:
+                            f.write(chunk)
+                            written += len(chunk)
+                            if progress_callback:
+                                try:
+                                    progress_callback(written)
+                                except Exception:
+                                    pass
+                    r.close()
+                    if cancelled:
+                        break
+
+            if cancelled:
+                log_info("[HLS] Отменено (выбран другой трек)")
+                print("[AUDIO] Загрузка HLS отменена")
+                self._safe_remove(file_path)
+                return CANCELLED
+
+            size = os.path.getsize(file_path) if os.path.exists(file_path) else 0
+            if size < MIN_SIZE:
+                log_error(f"[HLS] Файл слишком мал ({size} байт)")
+                self._safe_remove(file_path)
+                return False
+
+            with open(file_path, "rb") as f:
+                header = f.read(12)
+            fmt = sniff_audio_format(header)
+            if fmt is None:
+                log_error(f"[HLS] Собранное не аудио. Header: {header[:12]!r}")
+                self._safe_remove(file_path)
+                return False
+
+            print(f"[AUDIO] ✅ HLS собран ({fmt}): {size / 1024 / 1024:.2f} MB")
+            print("[AUDIO] === СКАЧИВАНИЕ ЗАВЕРШЕНО ===\n")
+            log_info(f"[HLS] Готово: {os.path.basename(file_path)} ({fmt})")
+            try:
+                cleanup_cache()
+            except Exception:
+                pass
+            return True
+        except Exception as e:
+            log_error(f"[HLS] Ошибка: {e}")
+            print(f"[AUDIO] ОШИБКА HLS: {e}")
+            self._safe_remove(file_path)
+            return False
+
+    def _hls_fetch_text(self, url, headers):
+        """Скачивает текст плейлиста. None при ошибке."""
+        try:
+            r = self._session.get(url, headers=headers, timeout=30)
+            if r.status_code != 200:
+                log_error(f"[HLS] плейлист HTTP {r.status_code}")
+                return None
+            return r.text
+        except Exception as e:
+            log_error("[HLS] плейлист недоступен", e)
+            return None
+
+    def _hls_pick_variant(self, master_text, master_url):
+        """Из master-плейлиста берёт URI варианта с максимальным BANDWIDTH."""
+        best_uri, best_bw = None, -1
+        lines = master_text.splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith("#EXT-X-STREAM-INF"):
+                m = re.search(r"BANDWIDTH=(\d+)", line)
+                bw = int(m.group(1)) if m else 0
+                for j in range(i + 1, len(lines)):
+                    nxt = lines[j].strip()
+                    if not nxt:
+                        continue
+                    if not nxt.startswith("#"):
+                        if bw > best_bw:
+                            best_bw, best_uri = bw, nxt
+                        break
+                    break  # атрибуты тега в одной строке: пустые строки пропускаем, комменты — нет
+        if not best_uri:
+            return None
+        return urljoin(master_url, best_uri)
+
+    def _hls_parse_segments(self, pl_text, base_url):
+        """Сегменты плейлиста в порядке воспроизведения; init (#EXT-X-MAP) первым."""
+        segments = []
+        m = re.search(r'#EXT-X-MAP:URI="([^"]+)"', pl_text)
+        if m:
+            segments.append(m.group(1))
+        for line in pl_text.splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                segments.append(line)
+        return [u if u.startswith("http") else urljoin(base_url, u) for u in segments]
 
     def _start_progress(self):
         self._stop_progress.clear()

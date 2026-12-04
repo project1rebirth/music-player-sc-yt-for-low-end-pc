@@ -172,8 +172,28 @@ try:
             su = sc.get_stream_url(res[0]["id"])
             report("SC: stream URL", bool(su), (su or "None")[:100])
             if su:
-                ok, det = download_and_validate(su, "SC", referer="https://soundcloud.com/")
-                report("SC: скачивание+валидация", ok, det)
+                if ".m3u8" in su.lower():
+                    # HLS-only трек: валидируем РЕАЛЬНЫМ сборщиком плеера
+                    from audio_player import AudioPlayer
+                    hp = AudioPlayer.__new__(AudioPlayer)
+                    hp._session = requests.Session()
+                    hp._session.headers.update(HEADERS)
+                    tmpf = os.path.join(tempfile.mkdtemp(), "sc_hls_check.mp3")
+                    t0 = time.time()
+                    got = hp._download_hls(su, tmpf, dict(HEADERS))
+                    dt = time.time() - t0
+                    fmt = ""
+                    if got is True and os.path.exists(tmpf):
+                        with open(tmpf, "rb") as f:
+                            fmt = sniff(f.read(16)) or "?"
+                        ok = got is True and fmt in ("mp3", "m4a") and os.path.getsize(tmpf) >= 100 * 1024
+                        report("SC: HLS-сборка+валидация", ok,
+                               f"формат={fmt}, {os.path.getsize(tmpf)/1024/1024:.2f} MB за {dt:.1f}s")
+                    else:
+                        report("SC: HLS-сборка+валидация", False, str(got))
+                else:
+                    ok, det = download_and_validate(su, "SC", referer="https://soundcloud.com/")
+                    report("SC: скачивание+валидация", ok, det)
 except Exception as e:
     report("SC: полный цикл", False, f"{type(e).__name__}: {e}")
 
@@ -231,7 +251,24 @@ try:
     from youtube_api import YouTubeAPI
     yt = YouTubeAPI()
     res = yt.search("ambient study 1 minute", limit=5)
-    report("YT: поиск", len(res) > 0, f"{len(res)} треков")
+    if not res:
+        # страница поиска может быть бот-стеной для датацентра: если в сыром ответе
+        # нет ytInitialData — это блокировка сети, не баг разбора
+        try:
+            rr = requests.get("https://www.youtube.com/results", params={"search_query": "ambient study"},
+                              headers={"User-Agent": UA}, timeout=15)
+            low = rr.text.lower()
+            if rr.status_code in (403, 503) or "sign in to confirm" in low or "consent" in low or "ytinitialdata" not in low:
+                RESULTS.append(("YT: поиск", "SKIP",
+                                f"YouTube отдаёт этому IP бот-стену/consent вместо выдачи (с домашнего IP работает): HTTP {rr.status_code}"))
+                print("SKIP | YT: поиск | YouTube bot-check этого датацентра, не баг")
+            else:
+                report("YT: поиск", False, "0 треков при живой выдаче — баг разбора")
+        except Exception as ee:
+            RESULTS.append(("YT: поиск", "SKIP", f"сеть недоступна: {ee}"))
+            print("SKIP | YT: поиск | сеть недоступна")
+    else:
+        report("YT: поиск", True, f"{len(res)} треков")
     if res:
         t = res[0]
         out = os.path.join(tempfile.mkdtemp(), "youtube_" + str(t["id"]))
@@ -298,7 +335,24 @@ try:
     from itunes_api import iTunesAPI
     it = iTunesAPI()
     res = it.search("billie eilish", limit=5)
-    report("iT: поиск", len(res) > 0, f"{len(res)} треков")
+    if not res:
+        # жив ли сам сервис из этой сети (rate-limit/geo датацентра — не баг кода)
+        try:
+            rr = requests.get("https://itunes.apple.com/search",
+                              params={"term": "billie eilish", "media": "music", "limit": 5},
+                              headers={"User-Agent": UA}, timeout=15)
+            raw_n = len(rr.json().get("results", [])) if rr.status_code == 200 else -1
+            if raw_n <= 0:
+                RESULTS.append(("iT: поиск", "SKIP",
+                                f"iTunes недоступен из этой сети: HTTP {rr.status_code}, results={raw_n}"))
+                print("SKIP | iT: поиск | сервис недоступен из датацентра, не баг")
+            else:
+                report("iT: поиск", False, f"0 треков при живом сервисе (raw отдал {raw_n})")
+        except Exception as ee:
+            RESULTS.append(("iT: поиск", "SKIP", f"сеть недоступна: {ee}"))
+            print("SKIP | iT: поиск | сеть недоступна")
+    else:
+        report("iT: поиск", True, f"{len(res)} треков")
     if res:
         tid = res[0]["id"]
         print(f"    [iT] trackId={tid}, track={res[0]['title']}")
@@ -332,7 +386,14 @@ try:
     res = au.search("electronic", limit=5)
     report("AU: поиск", len(res) > 0, f"{len(res)} треков")
     if res:
-        su = au.get_stream_url(res[0]["id"])
+        #Audius-ноды нестабильны: пробуем первые 3 трека, None на одном — не баг
+        su = None
+        used = None
+        for tr in res[:3]:
+            su = au.get_stream_url(tr["id"])
+            if su:
+                used = tr
+                break
         if not su:
             # 503 только на стриме? проба редиректа до контент-ноды
             try:
