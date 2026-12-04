@@ -51,6 +51,10 @@ class FakeAudioPlayer:
     def get_progress(self):
         return 0.0, 0.0
 
+    def get_position(self):
+        pos, _ = self.get_progress()
+        return pos
+
     def get_progress_str(self):
         return "0:00 / 0:00"
 

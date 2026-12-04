@@ -13,6 +13,7 @@ import sys
 import queue
 import urllib.request
 import threading
+import gc  # размет мусора после тяжёлых пайплайнов (PIL/Tk циклы) — только после крупных событий
 import tkinter as tk
 from tkinter import ttk, messagebox
 from PIL import Image, ImageTk
@@ -36,7 +37,7 @@ from icons import load_font, build_icons, ui_family
 from themes import (THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme,
                     BRAND_COLORS, COLORS)
 
-VERSION = "1.3.18"
+VERSION = "1.3.19"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -144,6 +145,7 @@ I18N = {
         "set_theme": "Тема интерфейса:",
         "tooltip_lyrics": "Текст песни (Ctrl+L)",
         "lyrics_title": "Текст песни",
+        "lyrics_shift_hint": "Синхронизация текста (±0.5 с)",
         "lyrics_loading": "Ищем текст...",
         "lyrics_state_synced": "LRCLIB • синхронизировано",
         "lyrics_state_plain": "LRCLIB • без таймингов",
@@ -154,6 +156,12 @@ I18N = {
         "lyrics_state_error": "Сеть недоступна — текст не загрузился",
         "lyrics_no_track": "Включите трек — текст ищется по нему",
         "lyrics_follow": "↓ к текущей строке",
+        "eq_off": "Выкл", "eq_bass": "Басы", "eq_vocal": "Вокал",
+        "eq_rock": "Рок", "eq_electronic": "Электро", "eq_vshape": "V-форма",
+        "eq_custom": "Свои",
+        "eq_processing": "Эквалайзер: обработка...",
+        "eq_applied": "Эквалайзер применён",
+        "eq_error": "Ошибка эквалайзера",
     },
     "en": {
         "search_tab": "\U0001F50D Search", "fav_tab": "\u2665 Favorites",
@@ -236,6 +244,7 @@ I18N = {
         "set_theme": "Interface theme:",
         "tooltip_lyrics": "Lyrics (Ctrl+L)",
         "lyrics_title": "Lyrics",
+        "lyrics_shift_hint": "Lyrics sync (±0.5 s)",
         "lyrics_loading": "Searching lyrics...",
         "lyrics_state_synced": "LRCLIB • time-synced",
         "lyrics_state_plain": "LRCLIB • unsynced",
@@ -246,6 +255,12 @@ I18N = {
         "lyrics_state_error": "Network unavailable — lyrics not loaded",
         "lyrics_no_track": "Play a track first — lyrics are looked up by it",
         "lyrics_follow": "↓ to current line",
+        "eq_off": "Off", "eq_bass": "Bass", "eq_vocal": "Vocal",
+        "eq_rock": "Rock", "eq_electronic": "Electronic", "eq_vshape": "V-Shape",
+        "eq_custom": "Custom",
+        "eq_processing": "Equalizer: processing...",
+        "eq_applied": "Equalizer applied",
+        "eq_error": "Equalizer error",
     }
 }
 
@@ -379,6 +394,14 @@ class MusicPlayer:
         # ключи битых треков в текущей цепочке fallback
         self._play_seq = 0
         self._failed_keys = set()
+        # Живая смена EQ: поколение обработки + флаг «слайдеры двигает пресет»
+        # (tk.Scale шлёт command при программном var.set — без флага пресет
+        # мгновенно превращался бы в «Свои»)
+        self._eq_seq = 0
+        self._eq_preset_guard = False
+        # Сдвиг текста песни (калибровка ± из шапки панели), мс — глобальный,
+        # как в Spotify: у некоторых треков/источников метки системно врут
+        self._lyrics_shift_ms = int(self.config.get("lyrics_shift_ms", 0) or 0)
         self._last_placeholder = self.t("search_placeholder")
         # Зеркало выбора мета-источника (чтобы worker-потоки не читали Tk-переменные)
         self._meta_source_key = self.config.get("metadata", {}).get("source", "auto")
@@ -405,6 +428,7 @@ class MusicPlayer:
         self._init_hotkeys()
         self._setup_styles()
         self._build_ui()
+        self._restore_eq_config()  # EQ переживает перезапуск (v1.3.19)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self._pump_ui_queue()
         self._schedule_ui_update()
@@ -1014,10 +1038,11 @@ class MusicPlayer:
         eq_frame = self._reg(tk.Frame(btn_row, bg=COLORS["bg"]), bg="bg")
         eq_frame.pack(side=tk.RIGHT, padx=(0, 8))
 
-        # Preset
-        self.eq_preset_var = tk.StringVar(value="Off")
+        # Preset — значения комбо локализованы; стабильные ключи лежат в
+        # EQ_PRESET_KEYS и пишутся в конфиг (v1.3.19: пресетов стало больше)
+        self.eq_preset_var = tk.StringVar(value=self.t("eq_off"))
         self.eq_preset_combo = ttk.Combobox(eq_frame, textvariable=self.eq_preset_var,
-                                            values=["Off", "Light", "Medium", "Heavy", "V-Shape", "Custom"],
+                                            values=self._eq_values(),
                                             width=10, state="readonly", font=(self.ui_family, 8),
                                             style="Custom.TCombobox")
         self.eq_preset_combo.pack(side=tk.LEFT, padx=(0, 6))
@@ -1308,6 +1333,8 @@ class MusicPlayer:
                 self.lyrics_panel.refresh_texts()
             except tk.TclError:
                 pass
+        # Эквалайзер: подписи пресетов локализованы
+        self.refresh_eq_combo()
         if not self.player.is_playing and not self.player.is_paused:
             self.track_label.configure(text=self.t("nothing_playing"))
             self.artist_label.configure(text=self.t("dash"))
@@ -1824,6 +1851,13 @@ class MusicPlayer:
 
             # Успех — обновляем UI
             self._failed_keys.clear()  # цепочка fallback завершена успешно
+            # Тяжёлый пайплайн (yt-dlp/ffmpeg/PIL обложек/Tk-виджеты карточки)
+            # оставляет циклы мусора — разовый gc не даёт ему копиться между
+            # треками (низкофоново: раз в трек, ~10 мс в worker-потоке)
+            try:
+                gc.collect()
+            except Exception:
+                pass
             src_label = source[:2].upper()
             self._ui(lambda: self.play_btn.configure(text=FA["pause"]))
             self._ui(lambda: self.track_label.configure(text=track["title"][:70]))
@@ -1849,6 +1883,14 @@ class MusicPlayer:
                         cp = self.au_api.download_cover(track.get("artwork_url", ""))
                     if cp and os.path.exists(cp):
                         img = Image.open(cp)
+                        # draft(): JPEG декодируется сразу в уменьшенном масштабе —
+                        # пик ОЗУ на обложку падает в разы (1000×1000 RGB ≈ 12 МБ
+                        # полного декода против ~1-2 МБ после draft). Для PNG/WEBP —
+                        # тихий no-op.
+                        try:
+                            img.draft("RGB", (COVER_SIZE * 2, COVER_SIZE * 2))
+                        except Exception:
+                            pass
                         img = img.resize((COVER_SIZE, COVER_SIZE), Image.LANCZOS)
                         # PhotoImage создаём в главном потоке — Tk не потокобезопасен
                         self._ui(lambda i=img: self._set_cover_from_img(i))
@@ -1896,6 +1938,10 @@ class MusicPlayer:
         """Вызывается из воркера при ошибке. Подбирает замену и запускает её."""
         log_info(f"[FALLBACK] depth={depth} reason={reason}")
         self._failed_keys.add(self._track_key(track))
+        # Капа от долгих сессий: список нужен только внутри одной цепочки
+        # fallback — копить его бесконечно значит дарить ОЗУ
+        if len(self._failed_keys) > 1000:
+            self._failed_keys.clear()
 
         if not self.fallback_enabled:
             self._ui_set_status(reason[:90])
@@ -2029,13 +2075,20 @@ class MusicPlayer:
         self.cover_label.configure(image=self.cover_photo)
 
     def _set_cover_from_img(self, img):
-        """Создаёт PhotoImage и применяет обложку (только в главном потоке)."""
+        """Создаёт PhotoImage и применяет обложку (только в главном потоке).
+        PIL-изображение закрываем: PhotoImage копирует пиксели в C-стор,
+        питоновский буфер больше не нужен — держать его значит дарить ОЗУ."""
         try:
             self.cover_photo = ImageTk.PhotoImage(img)
             self.cover_label.configure(image=self.cover_photo)
             self._cover_is_real = True  # реальная обложка — смена темы её не трогает
         except Exception as e:
             log_error("Cover apply", e)
+        finally:
+            try:
+                img.close()
+            except Exception:
+                pass
 
     def _download_progress_safe(self, downloaded, total=0):
         """Thread-safe callback для прогресса скачивания (audio_player и yt-dlp)."""
@@ -2261,8 +2314,15 @@ class MusicPlayer:
                     })
                     with urllib.request.urlopen(req, timeout=10) as resp:
                         data = resp.read()
-                    pil_img = Image.open(BytesIO(data)).convert("RGB")
+                    pil_img = Image.open(BytesIO(data))
+                    # draft() до resize: пик ОЗУ на JPEG-обложку ниже в разы
+                    try:
+                        pil_img.draft("RGB", (INFO_COVER_SIZE * 2, INFO_COVER_SIZE * 2))
+                    except Exception:
+                        pass
+                    pil_img = pil_img.convert("RGB")
                     pil_img = pil_img.resize((INFO_COVER_SIZE, INFO_COVER_SIZE), Image.LANCZOS)
+                    data = None  # сырые байты ответа больше не нужны
                 except Exception as e:
                     log_error("Track info cover", e)
 
@@ -2454,10 +2514,15 @@ class MusicPlayer:
         self._vol_save_id = self.root.after(800, save_config, self.config)
 
     def _schedule_ui_update(self):
+        """Тик UI 250 мс (v1.3.19: было 500). Позиция читается ЖИВО из
+        player.get_position() — не из self.position, который фоновый поток
+        обновляет раз в 0.5 с (суммарное устаревание достигало ~1 с —
+        текст песни отставал). Время бора не растёт: чтение float из SDL
+        и один set_value — копейки даже для слабых машин."""
         if self.player.is_playing:
-            pos, dur = self.player.get_progress()
-            if dur > 0:
-                self.progress_bar.set_value(pos / dur)
+            pos = self.player.get_position()
+            if self.player.duration > 0:
+                self.progress_bar.set_value(pos / self.player.duration)
             self.progress_label.configure(text=self.player.get_progress_str())
             # Текст песни: подсветка текущей строки (только при открытой панели)
             if self._lyrics_open and self.lyrics_panel is not None:
@@ -2465,7 +2530,7 @@ class MusicPlayer:
                     self.lyrics_panel.update_position(pos)
                 except tk.TclError:
                     pass
-        self._update_job = self.root.after(500, self._schedule_ui_update)
+        self._update_job = self.root.after(250, self._schedule_ui_update)
 
     # ============================================================
     # ТЕКСТ ПЕСНИ (v1.3.18) — как в Spotify: 🎤 / Ctrl+L.
@@ -2498,7 +2563,8 @@ class MusicPlayer:
         self.lyrics_panel = LyricsPanel(
             self.root, t_func=self.t, ui_family=self.ui_family,
             fa_font=self.fa_font_small, seek_callback=self._lyrics_seek,
-            on_close=self._hide_lyrics_panel)
+            on_close=self._hide_lyrics_panel,
+            shift_ms=self._lyrics_shift_ms, on_shift_change=self._on_lyrics_shift)
         # before=self.notebook — панель встает над карточкой метаданных,
         # под списками (списки остаются растягиваемыми)
         self.lyrics_panel.pack(fill=tk.X, side=tk.BOTTOM, before=self.notebook)
@@ -2606,6 +2672,13 @@ class MusicPlayer:
         except Exception as e:
             log_error("Lyrics seek", e)
 
+    def _on_lyrics_shift(self, ms):
+        """Калибровка ± в шапке панели: сдвиг подсветки текста, мс.
+        Глобальный (как в Spotify) — сохраняем в config."""
+        self._lyrics_shift_ms = int(ms)
+        self.config["lyrics_shift_ms"] = self._lyrics_shift_ms
+        save_config(self.config)
+
     def _init_tray(self):
         try:
             import pystray
@@ -2651,53 +2724,167 @@ class MusicPlayer:
         except Exception as e:
             log_error("Hotkeys", e)
 
-    def _on_eq_preset(self, event=None):
-        preset = self.eq_preset_var.get()
-        presets = {
-            "Off":       {"enabled": False, "bass": 0,  "freq": 80,  "width": 80,  "mid": 0,  "treble": 0},
-            "Light":     {"enabled": True,  "bass": 4,  "freq": 80,  "width": 100, "mid": 0,  "treble": 2},
-            "Medium":    {"enabled": True,  "bass": 8,  "freq": 90,  "width": 80,  "mid": 0,  "treble": 3},
-            "Heavy":     {"enabled": True,  "bass": 12, "freq": 100, "width": 60,  "mid": -1, "treble": 5},
-            "V-Shape":   {"enabled": True,  "bass": 7,  "freq": 70,  "width": 120, "mid": -3, "treble": 7},
-            "Custom":    {"enabled": True,  "bass": self.eq_bass_var.get(), "freq": self.eq_bass_freq_var.get(),
-                          "width": self.eq_bass_w_var.get(), "mid": self.eq_mid_var.get(), "treble": self.eq_treble_var.get()},
-        }
-        p = presets.get(preset, presets["Off"])
-        self.eq_bass_var.set(p["bass"])
-        self.eq_bass_freq_var.set(p["freq"])
-        self.eq_bass_w_var.set(p["width"])
-        self.eq_mid_var.set(p["mid"])
-        self.eq_treble_var.set(p["treble"])
-        self.player.eq_enabled = p["enabled"]
-        self.player.eq_preset = preset
-        self.player.eq_bass_gain = p["bass"]
-        self.player.eq_bass_freq = p["freq"]
-        self.player.eq_bass_width = p["width"]
-        self.player.eq_mid_gain = p["mid"]
-        self.player.eq_treble_gain = p["treble"]
-        log_info(f"[EQ] Preset: {preset}")
-        if self.player.is_playing and self.current_track_idx >= 0 and self.current_results:
-            idx = self.current_track_idx
-            self.root.after(100, lambda i=idx: self.play_track(i))
+    # ============================================================
+    # ЭКВАЛАЙЗЕР (v1.3.19): пресеты локализованы и переживают перезапуск,
+    # смена полос НЕ перезапускает трек с 0:00 — ffmpeg считает новую
+    # версию в worker-потоке (GUI не замирает), затем файл подменяется
+    # с сохранением позиции (swap_eq_file). Подъём полос ограничивается
+    # alimiter'ом — бас +12дБ больше не хрипит на громких пиках.
+    # ============================================================
+    EQ_PRESET_KEYS = ("off", "bass", "vocal", "rock", "electronic", "vshape", "custom")
+    EQ_PRESETS = {
+        "off":        {"enabled": False, "bass": 0,  "freq": 80,  "width": 80,  "mid": 0,  "treble": 0},
+        "bass":       {"enabled": True,  "bass": 10, "freq": 90,  "width": 80,  "mid": -1, "treble": 2},
+        "vocal":      {"enabled": True,  "bass": -2, "freq": 80,  "width": 80,  "mid": 5,  "treble": 3},
+        "rock":       {"enabled": True,  "bass": 6,  "freq": 90,  "width": 90,  "mid": 2,  "treble": 4},
+        "electronic": {"enabled": True,  "bass": 9,  "freq": 70,  "width": 110, "mid": 0,  "treble": 6},
+        "vshape":     {"enabled": True,  "bass": 7,  "freq": 70,  "width": 120, "mid": -3, "treble": 7},
+    }
 
-    def _on_eq_param(self, val=None):
-        if self.eq_preset_var.get() != "Custom":
-            self.eq_preset_var.set("Custom")
-        self.player.eq_enabled = True
-        self.player.eq_preset = "Custom"
+    def _eq_values(self):
+        return [self.t("eq_" + k) for k in self.EQ_PRESET_KEYS]
+
+    def _eq_key(self):
+        """Ключ пресета по текущей (локализованной) подписи комбо."""
+        label = self.eq_preset_var.get()
+        for k in self.EQ_PRESET_KEYS:
+            if label == self.t("eq_" + k):
+                return k
+        return "custom"
+
+    def refresh_eq_combo(self):
+        """Язык сменился — переподписываем значения комбо, ключ сохраняем."""
+        self.eq_preset_combo.configure(values=self._eq_values())
+        key = getattr(self.player, "eq_preset", "off")
+        if key not in self.EQ_PRESET_KEYS:
+            key = "off"
+        self.eq_preset_var.set(self.t("eq_" + key))
+
+    def _save_eq_config(self):
+        self.config["eq"] = {
+            "preset": getattr(self.player, "eq_preset", "off") or "off",
+            "enabled": bool(self.player.eq_enabled),
+            "bass": float(self.eq_bass_var.get()),
+            "freq": int(self.eq_bass_freq_var.get()),
+            "width": int(self.eq_bass_w_var.get()),
+            "mid": float(self.eq_mid_var.get()),
+            "treble": float(self.eq_treble_var.get()),
+        }
+        save_config(self.config)
+
+    def _restore_eq_config(self):
+        cfg = self.config.get("eq") or {}
+        key = cfg.get("preset", "off")
+        if key not in self.EQ_PRESET_KEYS:
+            key = "off"
+        p = self.EQ_PRESETS.get(key) or {}
+        self.eq_preset_var.set(self.t("eq_" + key))
+        # «Свои» — дефолты слайдеров (как были до персиста)
+        self.eq_bass_var.set(float(cfg.get("bass", p.get("bass", 5))))
+        self.eq_bass_freq_var.set(float(cfg.get("freq", p.get("freq", 80))))
+        self.eq_bass_w_var.set(float(cfg.get("width", p.get("width", 80))))
+        self.eq_mid_var.set(float(cfg.get("mid", p.get("mid", 0))))
+        self.eq_treble_var.set(float(cfg.get("treble", p.get("treble", 2))))
+        self.player.eq_enabled = bool(cfg.get("enabled", p.get("enabled", False)))
+        self.player.eq_preset = key
+        self.player.eq_bass_gain = float(self.eq_bass_var.get())
+        self.player.eq_bass_freq = int(self.eq_bass_freq_var.get())
+        self.player.eq_bass_width = int(self.eq_bass_w_var.get())
+        self.player.eq_mid_gain = float(self.eq_mid_var.get())
+        self.player.eq_treble_gain = float(self.eq_treble_var.get())
+
+    def _on_eq_preset(self, event=None):
+        key = self._eq_key()
+        if key not in self.EQ_PRESET_KEYS and key != "custom":
+            return
+        # Двигаем слайдеры сами: tk.Scale шлёт command при программном
+        # var.set — флаг не даёт пресету мгновенно стать «Свои»
+        self._eq_preset_guard = True
+        try:
+            if key != "custom":
+                p = self.EQ_PRESETS[key]
+                self.eq_bass_var.set(p["bass"])
+                self.eq_bass_freq_var.set(p["freq"])
+                self.eq_bass_w_var.set(p["width"])
+                self.eq_mid_var.set(p["mid"])
+                self.eq_treble_var.set(p["treble"])
+        finally:
+            self._eq_preset_guard = False
+        self.player.eq_enabled = True if key == "custom" else self.EQ_PRESETS[key]["enabled"]
+        self.player.eq_preset = key
         self.player.eq_bass_gain = self.eq_bass_var.get()
         self.player.eq_bass_freq = self.eq_bass_freq_var.get()
         self.player.eq_bass_width = self.eq_bass_w_var.get()
         self.player.eq_mid_gain = self.eq_mid_var.get()
         self.player.eq_treble_gain = self.eq_treble_var.get()
-        # Debounced restart
+        log_info(f"[EQ] Preset: {key}")
+        self._save_eq_config()
+        self._eq_apply_now()
+
+    def _on_eq_param(self, val=None):
+        if getattr(self, "_eq_preset_guard", False):
+            return
+        if self._eq_key() != "custom":
+            self.eq_preset_var.set(self.t("eq_custom"))
+        self.player.eq_enabled = True
+        self.player.eq_preset = "custom"
+        self.player.eq_bass_gain = self.eq_bass_var.get()
+        self.player.eq_bass_freq = self.eq_bass_freq_var.get()
+        self.player.eq_bass_width = self.eq_bass_w_var.get()
+        self.player.eq_mid_gain = self.eq_mid_var.get()
+        self.player.eq_treble_gain = self.eq_treble_var.get()
+        self._save_eq_config()
+        # Debounced live apply
         if hasattr(self, '_eq_restart_id'):
             self.root.after_cancel(self._eq_restart_id)
         self._eq_restart_id = self.root.after(400, self._eq_apply_now)
 
     def _eq_apply_now(self):
-        if self.player.is_playing and self.current_track_idx >= 0 and self.current_results:
-            self.play_track(self.current_track_idx)
+        """Пересчитать EQ для играющего трека. ffmpeg в worker-потоке —
+        GUI не зависает на секунды, как раньше (subprocess.run блокировал
+        главный поток до 90 с). Не играем — параметры уже сохранены,
+        следующий трек возьмёт их при старте."""
+        if not self.player.is_playing:
+            return
+        if self.current_track_idx < 0 or self.current_track_idx >= len(self.current_results):
+            return
+        orig = getattr(self.player, "_current_original", None)
+        if not orig or not os.path.exists(orig):
+            return  # нет исходника (трек ещё качается) — применится при следующем старте
+        self._eq_seq += 1
+        seq = self._eq_seq
+        play_seq = self._play_seq
+        self._ui_set_status(self.t("eq_processing"))
+        log_info(f"[EQ] Live apply: enabled={self.player.eq_enabled} preset={self.player.eq_preset}")
+
+        def worker():
+            try:
+                if self.player.eq_enabled:
+                    eqf = self.player.apply_eq(orig)
+                else:
+                    eqf = orig  # «Выкл» — подменяем обратно исходником
+            except Exception as e:
+                log_error("EQ worker", e)
+                eqf = None
+            self._ui(lambda f=eqf, s=seq, ps=play_seq: self._eq_swapped(f, s, ps))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _eq_swapped(self, eqf, seq, play_seq):
+        """ffmpeg закончил: подменяем файл, если трек и позиция актуальны."""
+        if seq != self._eq_seq or play_seq != self._play_seq:
+            return  # трек сменили / пресет трогают снова — результат не актуален
+        if not eqf:
+            self._ui_set_status(self.t("eq_error"))
+            self.root.after(1500, self._restore_status)
+            return
+        ok = self.player.swap_eq_file(eqf)
+        self._ui_set_status(self.t("eq_applied") if ok else self.t("eq_error"))
+        try:
+            gc.collect()  # после пайплайна ffmpeg/PIL cycles не копим
+        except Exception:
+            pass
+        self.root.after(1500, self._restore_status)
 
     # ============================================================
     # НАСТРОЙКИ (шестерёнка ⚙) — очередь, fallback и иконки

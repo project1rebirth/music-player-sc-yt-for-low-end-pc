@@ -98,6 +98,9 @@ class AudioPlayer:
         # Старый поток прогресса не должен вызывать on_track_end, если уже
         # начали играть другой трек (гонка «конец трека + ручной клик»).
         self._gen = 0
+        # Файл БЕЗ EQ (исходник кэша): живая смена EQ подменяет его за играющий
+        # файл без перекачки из сети.
+        self._current_original = None
 
         self.cache_dir = os.path.join(os.path.dirname(__file__), "cache", "audio")
         os.makedirs(self.cache_dir, exist_ok=True)
@@ -115,14 +118,46 @@ class AudioPlayer:
     # ============================================================
     # EQ
     # ============================================================
+    def _eq_chain(self, limiter):
+        """Строка -af для EQ. limiter=True добавляет alimiter: защита от клиппинга,
+        когда бас/высокие задраны вверх (+12дБ баса на тихом файле иначе перегружает
+        микшер и хрипит). Чистые срезы (все гейны <= 0) клиппинг не создают."""
+        af = (
+            f"equalizer=f={self.eq_bass_freq}:width_type=h:width={self.eq_bass_width}:g={self.eq_bass_gain},"
+            f"equalizer=f=1000:width_type=h:width=200:g={self.eq_mid_gain},"
+            f"equalizer=f=8000:width_type=h:width=200:g={self.eq_treble_gain}"
+        )
+        if limiter:
+            af += ",alimiter=level_in=1:level_out=1:limit=0.95:attack=3:release=60"
+        return af
+
+    def _needs_limiter(self):
+        return (self.eq_bass_gain > 0 or self.eq_mid_gain > 0 or self.eq_treble_gain > 0)
+
+    def _run_ffmpeg_af(self, input_path, output_path, af):
+        cmd = [
+            self._ffmpeg, "-y", "-i", input_path,
+            "-af", af,
+            "-vn", "-ar", "44100", "-ac", "2", "-b:a", "192k",
+            output_path
+        ]
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+        return result
+
     def apply_eq(self, input_path):
-        """Применяет 3-полосный EQ через ffmpeg equalizer. Возвращает путь к обработанному файлу."""
+        """Применяет 3-полосный EQ через ffmpeg equalizer. Возвращает путь к обработанному файлу.
+        v1.3.19: 192k CBR (было ~128k VBR по умолчанию), alimiter против клиппинга
+        при подъеме полос, с автопадением на версию без лимитера, если сборка
+        ffmpeg его не знает (старые сборки Ubuntu). Формат имени не менялся —
+        старый кэш остаётся валидным."""
         if not self.eq_enabled or not os.path.exists(input_path):
             return input_path
 
         base, ext = os.path.splitext(input_path)
         base = base.split("_eq")[0]
         sig = f"b{int(self.eq_bass_gain)}f{int(self.eq_bass_freq)}w{int(self.eq_bass_width)}m{int(self.eq_mid_gain)}t{int(self.eq_treble_gain)}"
+        if self._needs_limiter():
+            sig += "L"
         output_path = f"{base}_eq{sig}.mp3"
 
         if os.path.exists(output_path) and os.path.getsize(output_path) > MIN_SIZE:
@@ -131,28 +166,27 @@ class AudioPlayer:
 
         try:
             log_info(f"[EQ] Применяем: Bass {self.eq_bass_gain:+.0f}dB@{self.eq_bass_freq}Hz(w{self.eq_bass_width}), Mid {self.eq_mid_gain:+.0f}dB, Treble {self.eq_treble_gain:+.0f}dB")
-            af = (
-                f"equalizer=f={self.eq_bass_freq}:width_type=h:width={self.eq_bass_width}:g={self.eq_bass_gain},"
-                f"equalizer=f=1000:width_type=h:width=200:g={self.eq_mid_gain},"
-                f"equalizer=f=8000:width_type=h:width=200:g={self.eq_treble_gain}"
-            )
-            cmd = [
-                self._ffmpeg, "-y", "-i", input_path,
-                "-af", af,
-                "-vn", "-ar", "44100", "-ac", "2",
-                output_path
-            ]
-            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+            limiter = self._needs_limiter()
+            result = self._run_ffmpeg_af(input_path, output_path, self._eq_chain(limiter))
+            if result.returncode != 0 and limiter:
+                # alimiter может отсутствовать в урезанных сборках ffmpeg —
+                # пробуем без него, звук тот же, но пики не ограничены
+                err = result.stderr.decode("utf-8", errors="replace")[:200]
+                log_info(f"[EQ] alimiter недоступен ({err}), повтор без лимитера")
+                result = self._run_ffmpeg_af(input_path, output_path, self._eq_chain(False))
             if result.returncode != 0:
                 err = result.stderr.decode("utf-8", errors="replace")[:200]
                 log_error(f"[EQ] ffmpeg ошибка: {err}")
+                self._safe_remove(output_path)
                 return input_path
             if os.path.exists(output_path) and os.path.getsize(output_path) > MIN_SIZE:
                 log_info(f"[EQ] Готово: {output_path}")
                 return output_path
+            self._safe_remove(output_path)
             return input_path
         except Exception as e:
             log_error(f"[EQ] Ошибка: {e}")
+            self._safe_remove(output_path)
             return input_path
 
     # ============================================================
@@ -311,6 +345,7 @@ class AudioPlayer:
                 return False
 
             file_to_play = file_path
+            self._current_original = file_path
             if self.eq_enabled:
                 eq_file = self.apply_eq(file_path)
                 if eq_file and eq_file != file_path:
@@ -514,6 +549,7 @@ class AudioPlayer:
 
             # EQ-версию кладём рядом, но исходник НЕ удаляем:
             # смена пресета EQ не должна заставлять перекачивать трек из сети.
+            self._current_original = file_path
             if self.eq_enabled:
                 eq_file = self.apply_eq(file_path)
                 if eq_file and eq_file != file_path:
@@ -792,15 +828,63 @@ class AudioPlayer:
         except Exception as e:
             log_error("Seek", e)
 
+    def get_position(self):
+        """Точная позиция БЕЗ ожидания тика прогресс-потока (v1.3.19).
+
+        Раньше UI читал self.position, который фоновый поток обновлял раз в
+        0.5 сек — текст песни отставал до ~1 сек (0.5 поток + 0.5 тик UI).
+        Пока музыка играет, mixer.music.get_pos() читается напрямую: это
+        дешёвый вызов SDL (счётчик микшера), потокобезопасный как уже
+        используемый в _track_progress; пауза его замораживает, поэтому при
+        паузе/тишине возвращаем накопленное self.position."""
+        if self.is_playing and not self.is_paused:
+            try:
+                if mixer.music.get_busy():
+                    return max(0.0, mixer.music.get_pos() / 1000.0 + self._seek_offset)
+            except Exception:
+                pass
+        return self.position
+
+    def swap_eq_file(self, new_file):
+        """Подмена файла на лету (смена EQ во время игры) С СОХРАНЕНИЕМ ПОЗИЦИИ.
+
+        Раньше изменение EQ перезапускало трек с 0:00 — музыка обрывалась.
+        Теперь: позиция читается точно, load+play(start=pos) продолжают с той
+        же секунды, пауза сохраняется. Декодер SDL при play(start=) сам
+        ставит стрим на нужный фрейм, get_pos() обнуляется — offset
+        компенсирует, как после seek()."""
+        if not new_file or not os.path.exists(new_file):
+            return False
+        pos = self.get_position()
+        was_paused = self.is_paused
+        try:
+            mixer.music.stop()
+            mixer.music.unload()
+            mixer.music.load(new_file)
+            mixer.music.play(start=pos)
+            self._seek_offset = pos
+            self.position = pos
+            if was_paused:
+                mixer.music.pause()
+            self._current_file = new_file
+            log_info(f"[EQ] Подмена файла на лету с {pos:.1f} сек (пауза={was_paused})")
+            return True
+        except Exception as e:
+            log_error("EQ swap", e)
+            return False
+
     def get_progress(self):
-        return self.position, self.duration
+        # живая позиция (v1.3.19): перемотка ±10 с и прогресс-бар больше не
+        # пляшут по 0.5-секундному устареванию фонового потока
+        return self.get_position(), self.duration
 
     def get_progress_str(self):
         def fmt(s):
             m = int(s) // 60
             sec = int(s) % 60
             return f"{m}:{sec:02d}"
-        return f"{fmt(self.position)} / {fmt(self.duration)}"
+        # живая позиция: пока играет — без устаревания полсекундного потока
+        return f"{fmt(self.get_position())} / {fmt(self.duration)}"
 
     def cleanup_all(self):
         try:

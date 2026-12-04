@@ -322,6 +322,9 @@ class FakePlayer:
     def set_volume(self, v): self.volume = v
     def seek(self, p): pass
     def get_progress(self): return 0.0, 0.0
+    def get_position(self):
+        pos, _ = self.get_progress()
+        return pos
     def get_progress_str(self): return "0:00 / 0:00"
     def cleanup_all(self): pass
     def cleanup(self): pass

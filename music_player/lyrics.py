@@ -34,12 +34,19 @@ from tkinter import ttk
 from themes import COLORS  # живой словарь темы, мутируется apply_theme()
 from utils import log_error, CACHE_DIR
 
-VERSION_TXT = "1.3.18"
+VERSION_TXT = "1.3.19"
 USER_AGENT = f"MusicPlayer/{VERSION_TXT} (desktop player; low-end friendly)"
 LRCLIB_GET = "https://lrclib.net/api/get"
 LRCLIB_SEARCH = "https://lrclib.net/api/search"
 HTTP_TIMEOUT = 10
 NEG_TTL = 600  # сек — сколько помним «текста нет», чтобы не ходить в сеть повторно
+
+# Подсветка строки сработает на LEAD секунд РАНЬШЕ её метки: LRC-тайминги
+# набиты людьми и часто чуть запаздывают, а глаз считает «в такт» только
+# подсветку, пришедшую одновременно с вокалом (поздняя = отстаёт).
+LINE_LEAD = 0.15
+SHIFT_STEP = 0.5   # шаг кнопок калибровки ±
+SHIFT_LIMIT = 10.0 # предел ручного сдвига, сек
 
 # kinds результата
 K_SYNCED = "synced"          # [(sec, text), ...] — подсветка по времени
@@ -194,6 +201,11 @@ class LyricsFetcher:
     def _cache_put(self, key, result):
         with self._lock:
             self._mem[key] = dict(result)
+            # Капа памяти: тексты небольшие, но за долгую сессию их набегает
+            # много — держим последние 64, старые вытесняются по порядку вставки
+            if len(self._mem) > 64:
+                for old in list(self._mem.keys())[:-64]:
+                    self._mem.pop(old, None)
         try:
             with open(self._cache_path(key), "w", encoding="utf-8") as f:
                 json.dump(result, f, ensure_ascii=False)
@@ -359,16 +371,21 @@ class LyricsPanel(tk.Frame):
     Обычный режим (plain): те же строки без таймингов, прокрутка вручную."""
 
     def __init__(self, master, t_func, ui_family, fa_font=None,
-                 seek_callback=None, on_close=None, canvas_height=200):
+                 seek_callback=None, on_close=None, canvas_height=200,
+                 shift_ms=0, on_shift_change=None):
         super().__init__(master, bg=COLORS["bg"], padx=10, pady=4)
         self._t = t_func
         self._family = ui_family
         self._fa_font = fa_font
         self._seek_cb = seek_callback
         self._on_close = on_close
+        self._on_shift_change = on_shift_change
+        self._shift = max(-SHIFT_LIMIT, min(SHIFT_LIMIT, (shift_ms or 0) / 1000.0))
+        self._last_pos = None
 
         # состояние контента
         self._lines = []            # [(sec, text)] — synced
+        self._times = []            # тайминги отдельно: bisect каждый тик без аллокаций
         self._plain = None
         self._kind = K_NONE
         self._source = None
@@ -396,6 +413,28 @@ class LyricsPanel(tk.Frame):
                                    font=(ui_family, 9, "bold"), padx=8, pady=1,
                                    command=self._close_clicked)
         self.btn_close.pack(side=tk.RIGHT)
+        # --- калибровка ±: если трек/источник врут на полсекунды, юзер сам
+        #     подгоняет подсветку как в Spotify, без правки .lrc ---
+        # pack(side=RIGHT) вставляет каждый следующий виджет левее предыдущего,
+        # поэтому упаковываем в обратном порядке: получится [−][±0.0 s][+][✕]
+        self.btn_shift_minus = tk.Button(head, text="−", width=2,
+                                         bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                                         activebackground=COLORS["hover"], activeforeground=COLORS["fg"],
+                                         relief=tk.FLAT, cursor="hand2", bd=0,
+                                         font=(ui_family, 9, "bold"), padx=2, pady=1,
+                                         command=lambda: self._shift_delta(-SHIFT_STEP))
+        self.lbl_shift = tk.Label(head, text=self._shift_label(), bg=COLORS["bg"],
+                                  fg=COLORS["fg_secondary"], width=7,
+                                  font=(ui_family, 8), anchor="e")
+        self.btn_shift_plus = tk.Button(head, text="+", width=2,
+                                        bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                                        activebackground=COLORS["hover"], activeforeground=COLORS["fg"],
+                                        relief=tk.FLAT, cursor="hand2", bd=0,
+                                        font=(ui_family, 9, "bold"), padx=2, pady=1,
+                                        command=lambda: self._shift_delta(SHIFT_STEP))
+        self.btn_shift_plus.pack(side=tk.RIGHT)
+        self.lbl_shift.pack(side=tk.RIGHT)
+        self.btn_shift_minus.pack(side=tk.RIGHT)
         self.lbl_state = tk.Label(head, text="", bg=COLORS["bg"],
                                   fg=COLORS["fg_secondary"],
                                   font=(ui_family, 8), anchor="e")
@@ -449,9 +488,10 @@ class LyricsPanel(tk.Frame):
                 pass
         self.lbl_title.configure(fg=COLORS["fg"])
         self.lbl_state.configure(fg=COLORS["fg_secondary"])
-        self.btn_close.configure(bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                                 activebackground=COLORS["hover"],
-                                 activeforeground=COLORS["fg"])
+        self.lbl_shift.configure(fg=COLORS["fg_secondary"])
+        for b in (self.btn_close, self.btn_shift_minus, self.btn_shift_plus):
+            b.configure(bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                        activebackground=COLORS["hover"], activeforeground=COLORS["fg"])
         self.canvas.configure(bg=COLORS["bg"])
         self.btn_follow.configure(bg=COLORS["accent"], fg=COLORS["accent_fg"],
                                   activebackground=COLORS["accent_hover"],
@@ -463,6 +503,7 @@ class LyricsPanel(tk.Frame):
         """Произвольное сообщение вместо строк (загрузка / нет трека / ошибка)."""
         self._kind = K_NONE
         self._lines = []
+        self._times = []
         self._plain = None
         self._cur = -1
         self._state_key = key
@@ -477,6 +518,7 @@ class LyricsPanel(tk.Frame):
         self._kind = result.get("kind", K_NONE)
         self._source = result.get("source")
         self._lines = [tuple(x) for x in result.get("lines", [])]
+        self._times = [t for (t, _) in self._lines]
         self._plain = result.get("plain")
         self._cur = -1
         self._follow = True
@@ -494,10 +536,17 @@ class LyricsPanel(tk.Frame):
         self._rebuild_content()
 
     def update_position(self, pos):
-        """Тик позиции (раз в 500 мс). При смене строки трогаем 2 айтема."""
+        """Тик позиции. При смене строки трогаем 2 айтема.
+
+        v1.3.19: pos теперь точный (player.get_position() — без устаревания
+        полсекундного потока), подсветка с опережением LINE_LEAD и ручным
+        сдвигом ± из калибровки. Последняя позиция запоминается — кнопки ±
+        пересвечивают строки немедленно, не дожидаясь следующего тика."""
+        self._last_pos = pos
         if self._kind != K_SYNCED or not self._lines:
             return
-        idx = self._line_index_at(pos)
+        eff = (float(pos or 0) + LINE_LEAD + self._shift)
+        idx = self._line_index_at(eff)
         if idx == self._cur:
             return
         old = self._cur
@@ -509,15 +558,31 @@ class LyricsPanel(tk.Frame):
             self._scroll_to_current()
 
     # ---------- внутреннее ----------
+    def _shift_label(self):
+        return f"{self._shift:+.1f} s" if self._shift else "±0.0 s"
+
+    def _shift_delta(self, d):
+        """Калибровка подсветки: −/+ по 0.5 с в пределах ±SHIFT_LIMIT.
+        Сохраняется в конфиг через колбэк и применяется сразу."""
+        self._shift = round(max(-SHIFT_LIMIT, min(SHIFT_LIMIT, self._shift + d)), 1)
+        self.lbl_shift.configure(text=self._shift_label())
+        if self._on_shift_change:
+            try:
+                self._on_shift_change(int(round(self._shift * 1000)))
+            except Exception as e:
+                log_error("Lyrics shift cb", e)
+        if self._last_pos is not None:
+            self.update_position(self._last_pos)
+
     def _set_state_text(self):
         self.lbl_state.configure(text=self._t(self._state_key))
 
     def _line_index_at(self, pos):
-        """Индекс строки, которая сейчас поёт: последняя с t <= pos."""
-        if not self._lines:
+        """Индекс строки, которая сейчас поёт: последняя с t <= pos.
+        Тайминги предвычислены (self._times) — тик не аллоцирует список."""
+        if not self._times:
             return -1
-        times = [t for (t, _) in self._lines]
-        return max(-1, bisect.bisect_right(times, float(pos or 0)) - 1)
+        return max(-1, bisect.bisect_right(self._times, float(pos or 0)) - 1)
 
     def _fonts(self):
         if self._font_small is None:
