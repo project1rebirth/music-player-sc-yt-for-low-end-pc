@@ -33,7 +33,7 @@ from icons import load_font, build_icons, ui_family
 from themes import (THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme,
                     BRAND_COLORS, COLORS)
 
-VERSION = "1.3.15"
+VERSION = "1.3.15a"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit

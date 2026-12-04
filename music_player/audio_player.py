@@ -588,7 +588,11 @@ class AudioPlayer:
             log_info(f"[HLS] Сегментов: {total}")
             written = 0
             cancelled = False
-            with open(file_path, "wb") as f:
+            # Атомарная сборка: пишем в .part и переименовываем только при
+            # успехе — если процесс убит посреди сборки (диспетчер задач,
+            # выключение), в кэше не останется битого «готового» файла.
+            part_path = file_path + ".part"
+            with open(part_path, "wb") as f:
                 for i, seg_url in enumerate(segments):
                     if cancel_check is not None:
                         try:
@@ -603,7 +607,7 @@ class AudioPlayer:
                     if r.status_code not in (200, 206):
                         log_error(f"[HLS] сегмент {i + 1}/{total}: HTTP {r.status_code}")
                         r.close()
-                        self._safe_remove(file_path)
+                        self._safe_remove(part_path)
                         return False
                     for chunk in r.iter_content(chunk_size=CHUNK_SIZE):
                         if cancel_check is not None:
@@ -628,22 +632,24 @@ class AudioPlayer:
             if cancelled:
                 log_info("[HLS] Отменено (выбран другой трек)")
                 print("[AUDIO] Загрузка HLS отменена")
-                self._safe_remove(file_path)
+                self._safe_remove(part_path)
                 return CANCELLED
 
-            size = os.path.getsize(file_path) if os.path.exists(file_path) else 0
+            size = os.path.getsize(part_path) if os.path.exists(part_path) else 0
             if size < MIN_SIZE:
                 log_error(f"[HLS] Файл слишком мал ({size} байт)")
-                self._safe_remove(file_path)
+                self._safe_remove(part_path)
                 return False
 
-            with open(file_path, "rb") as f:
+            with open(part_path, "rb") as f:
                 header = f.read(12)
             fmt = sniff_audio_format(header)
             if fmt is None:
                 log_error(f"[HLS] Собранное не аудио. Header: {header[:12]!r}")
-                self._safe_remove(file_path)
+                self._safe_remove(part_path)
                 return False
+
+            os.replace(part_path, file_path)
 
             print(f"[AUDIO] ✅ HLS собран ({fmt}): {size / 1024 / 1024:.2f} MB")
             print("[AUDIO] === СКАЧИВАНИЕ ЗАВЕРШЕНО ===\n")
@@ -657,6 +663,7 @@ class AudioPlayer:
             log_error(f"[HLS] Ошибка: {e}")
             print(f"[AUDIO] ОШИБКА HLS: {e}")
             self._safe_remove(file_path)
+            self._safe_remove(file_path + ".part")
             return False
 
     def _hls_fetch_text(self, url, headers):
