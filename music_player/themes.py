@@ -69,6 +69,20 @@ THEMES = {
         "btn_bg": "#eceef2", "btn_hover": "#dfe3e9", "btn_active": "#d0d5dd",
         "progress_bg": "#e6e8ec", "progress_fill": "#ff5500", "zebra": "#f2f4f7",
     },
+    # 3а. Латте — тёплая светлая: крем и кофе с карамельным акцентом.
+    #    Для тех, кому холодно-серый light не нравится: мягкий тёплый фон,
+    #    читаемость та же (все сервисные цвета затемнены, как в light).
+    "latte": {
+        "bg": "#f6f1e7", "bg_secondary": "#fffdf8", "bg_tertiary": "#e9e1d2",
+        "fg": "#2e2418", "fg_secondary": "#6e5d47",
+        "accent": "#c2762b", "accent_fg": "#ffffff", "accent_hover": "#d58538",
+        "accent_bc": "#147aa8", "accent_yt": "#cc0000", "accent_dz": "#5a9e1f",
+        "accent_it": "#c72486", "accent_au": "#5b3fd6",
+        "border": "#d8cdb8", "hover": "#e7ddc9",
+        "selection": "#f0dcbd", "selection_fg": "#2e2418",
+        "btn_bg": "#efe8d9", "btn_hover": "#e7ddc9", "btn_active": "#dccfb4",
+        "progress_bg": "#e9e1d2", "progress_fill": "#c2762b", "zebra": "#f1ebe0",
+    },
     # 4. Океан — глубокий сине-бирюзовый, холодный и спокойный
     "ocean": {
         "bg": "#0d1420", "bg_secondary": "#131c2b", "bg_tertiary": "#1e2a3d",
@@ -81,13 +95,13 @@ THEMES = {
         "btn_bg": "#16202f", "btn_hover": "#1f2c40", "btn_active": "#28374f",
         "progress_bg": "#1e2a3d", "progress_fill": "#4db6e2", "zebra": "#101826",
     },
-    # 5. Синтвейв — вечерний пурпур с неоново-розовым, для атмосферы
+    # 5. Синтвейв — вечерний пурпур с неоново-розовым и неон-магента бейджей
     "sunset": {
         "bg": "#14101f", "bg_secondary": "#1c1530", "bg_tertiary": "#2a1f44",
         "fg": "#f3eaff", "fg_secondary": "#a89ec8",
         "accent": "#ff3e8a", "accent_fg": "#ffffff", "accent_hover": "#ff5f9f",
         "accent_bc": "#4fc3f7", "accent_yt": "#ff6b6b", "accent_dz": "#b8e986",
-        "accent_it": "#f78ac1", "accent_au": "#b39dff",
+        "accent_it": "#ff5fd7", "accent_au": "#b39dff",
         "border": "#3a2c5e", "hover": "#322653",
         "selection": "#4a2f6b", "selection_fg": "#f3eaff",
         "btn_bg": "#221940", "btn_hover": "#2e2250", "btn_active": "#3a2c60",
@@ -118,9 +132,22 @@ THEMES = {
         "btn_bg": "#1e1530", "btn_hover": "#2a1e42", "btn_active": "#362752",
         "progress_bg": "#291c3b", "progress_fill": "#ff7a1f", "zebra": "#150f20",
     },
+    # 8. Киберпанк — почти чёрный с кислотно-зелёным терминальным акцентом
+    #    и неон-магента/циан бейджами; максимум контраста, стиль «хакерской» темы
+    "cyber": {
+        "bg": "#070b09", "bg_secondary": "#0c120e", "bg_tertiary": "#14201a",
+        "fg": "#d6ffe3", "fg_secondary": "#79a98c",
+        "accent": "#00e87b", "accent_fg": "#04150b", "accent_hover": "#3cff9c",
+        "accent_bc": "#35e0ff", "accent_yt": "#ff5566", "accent_dz": "#b8ff9e",
+        "accent_it": "#ff5fd7", "accent_au": "#8f7bff",
+        "border": "#1e3327", "hover": "#16271e",
+        "selection": "#14402a", "selection_fg": "#d6ffe3",
+        "btn_bg": "#0d1711", "btn_hover": "#15241b", "btn_active": "#1d3125",
+        "progress_bg": "#14201a", "progress_fill": "#00e87b", "zebra": "#080f0b",
+    },
 }
 
-THEME_ORDER = ("dark", "black", "light", "ocean", "sunset", "forest", "gta6")
+THEME_ORDER = ("dark", "black", "light", "latte", "ocean", "sunset", "forest", "gta6", "cyber")
 
 # ЕДИНСТВЕННЫЙ источник COLORS для всего плеера (важно!).
 # Словарь один на процесс: main.py импортирует ЕГО ЖЕ объект, поэтому apply_theme()
@@ -186,9 +213,11 @@ def validate_theme(theme):
             problems.append(f"нет ключа {k}")
         elif not _HEX.match(str(theme[k])):
             problems.append(f"{k}: не hex-цвет {theme[k]!r}")
-    pairs = [("fg", "bg", 4.5), ("fg_secondary", "bg_secondary", 3.0),
+    pairs = [("fg", "bg", 4.5), ("fg", "bg_secondary", 4.0),
+             ("fg_secondary", "bg_secondary", 3.0),
              ("selection_fg", "selection", 3.0), ("accent_fg", "accent", 3.0),
-             ("fg", "bg_tertiary", 4.0), ("fg", "btn_bg", 4.0)]
+             ("fg", "bg_tertiary", 4.0), ("fg", "btn_bg", 4.0),
+             ("fg_secondary", "bg", 3.0)]
     for f, b, min_r in pairs:
         if f in theme and b in theme:
             r = contrast_ratio(theme[f], theme[b])

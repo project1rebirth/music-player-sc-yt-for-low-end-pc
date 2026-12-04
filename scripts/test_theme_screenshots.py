@@ -100,12 +100,27 @@ def shot(name):
     img.save(path)
     print("saved", path, img.size)
 
-for key in ("dark", "light", "ocean", "sunset", "gta6"):
+for key in ("dark", "light", "latte", "ocean", "sunset", "forest", "gta6", "cyber"):
     mp._set_theme(key, save=False)
     root.update()
     time.sleep(0.3)
     root.update()
     shot(key)
+
+# галерея тем поверх светлой темы + настройки с чипами поверх тёмной
+mp._set_theme("light", save=False)
+mp._open_theme_picker()
+root.update(); time.sleep(0.3); root.update()
+shot("picker_light")
+mp._picker_cancel()
+mp._set_theme("dark", save=False)
+mp._open_theme_picker()
+root.update(); time.sleep(0.3); root.update()
+shot("picker_dark")
+mp._picker_cancel()
+mp._open_settings()
+root.update(); time.sleep(0.3); root.update()
+shot("settings_chips")
 
 root.destroy()
 print("DONE")

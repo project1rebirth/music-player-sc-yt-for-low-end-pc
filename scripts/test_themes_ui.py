@@ -1,6 +1,7 @@
 """
-UI-тесты тем (под xvfb): живая смена без рестарта, окно настроек с предпросмотром,
-кнопка 🎨, Ctrl+T, сохранение в config, реестр виджетов не протекает.
+UI-тесты тем (под xvfb): живая смена без рестарта, галерея карточек на кнопке 🎨
+(предпросмотр/двойной клик/отмена), чипы-свотчи в настройках, Ctrl+T,
+сохранение в config, реестр виджетов не протекает.
 """
 import os
 import sys
@@ -157,45 +158,53 @@ check("зебра: теги even/odd расставлены", "even" in tags0 an
 even_bg = mp.tree.tag_configure("even")["background"]
 check("зебра: цвет тега = цвет темы", even_bg == THEMES["ocean"]["zebra"], str(even_bg))
 
-# 6. Кнопка 🎨 циклит и сохраняет в конфиг
+# 6. Кнопка 🎨 открывает галерею тем: карточки, живой предпросмотр, отмена/применение
+check("кнопка темы есть", getattr(mp, "theme_btn", None) is not None)
 first = mp.theme_key
-mp._cycle_theme()
-pump(0.2)
-check("цикл: тема сменилась", mp.theme_key != first)
-check("цикл: конфиг сохранён", mp.config.get("ui", {}).get("theme") == mp.theme_key)
+mp._open_theme_picker(); pump(0.4)
+check("галерея: открылась", mp._theme_win is not None and mp._theme_win.winfo_exists())
+check("галерея: хук рамки зарегистрирован", len(mp._theme_ui_hooks) == 1)
+mp._theme_preview("latte"); pump(0.3)
+check("галерея: предпросмотр latte применился", mp.theme_key == "latte")
+check("галерея: предпросмотр НЕ сохранён", mp.config.get("ui", {}).get("theme") != "latte")
+mp._picker_cancel(); pump(0.3)
+check("галерея: отмена вернула тему", mp.theme_key == first, mp.theme_key)
+check("галерея: окно закрылось", mp._theme_win is None)
+check("галерея: хук снят", len(mp._theme_ui_hooks) == 0)
+# двойной клик по карточке = применить и сохранить в конфиг
+mp._open_theme_picker(); pump(0.3)
+mp._theme_preview("cyber"); pump(0.2)
+mp._picker_apply(); pump(0.3)
+check("галерея: apply применил и сохранил",
+      mp.theme_key == "cyber" and mp.config.get("ui", {}).get("theme") == "cyber")
+check("галерея: apply закрыл окно", mp._theme_win is None)
+check("галерея: apply снял хук", len(mp._theme_ui_hooks) == 0)
+# повторный вызов не плодит окон
+mp._open_theme_picker(); pump(0.2)
+mp._open_theme_picker(); pump(0.2)
+_tops = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+check("галерея: повторное открытие — одно окно", len(_tops) == 1, str(len(_tops)))
+mp._picker_cancel(); pump(0.2)
 
-# 7. Ctrl+T тоже циклит
+# 7. Ctrl+T тоже циклит (слепой перебор остался как быстрый путь)
 before = mp.theme_key
 mp._hotkey_next_theme()
 pump(0.2)
 check("Ctrl+T: тема сменилась", mp.theme_key != before)
+check("Ctrl+T: конфиг сохранён", mp.config.get("ui", {}).get("theme") == mp.theme_key)
 
-# 8. Настройки: предпросмотр и отмена возвращают тему
+# 8. Настройки: чипы-свотчи вместо комбобокса — предпросмотр и отмена возвращают тему
 theme_before = mp.theme_key
 mp._open_settings()
 pump(0.4)
 check("настройки: окно открылось", getattr(mp, "_dialog_themed", None) is not None)
-# найдём комбо темы среди детей тoplevel'а (Combobox темы — единственный readonly ttk.Combobox в окне настроек,
-# кроме него в окне нет ttk.Combobox вообще)
-tcombo = None
-for tl in list(root.winfo_children()):
-    if isinstance(tl, tk.Toplevel):
-        for w in tl.winfo_children():
-            if isinstance(w, ttk.Combobox):
-                tcombo = w
-            for c in w.winfo_children():
-                if isinstance(c, ttk.Combobox):
-                    tcombo = c
-check("настройки: комбо темы найдено", tcombo is not None)
-if tcombo:
-    # предпросмотр: выбираем светлую
-    names = {v: k for k, v in ((mp.t(f"theme_{k}"), k) for k in THEME_ORDER)}
-    light_name = mp.t("theme_light")
-    tcombo.set(light_name)
-    tcombo.event_generate("<<ComboboxSelected>>")
-    pump(0.3)
-    check("предпросмотр: тема применилась", mp.theme_key == "light")
-    check("предпросмотр: НЕ сохранена в конфиг", mp.config.get("ui", {}).get("theme") != "light")
+chips = getattr(mp, "_settings_chips", None)
+check("настройки: 9 чипов тем", isinstance(chips, dict) and len(chips) == len(THEME_ORDER),
+      str(type(chips)) + str(len(chips) if chips else 0))
+if chips:
+    mp._theme_preview("light"); pump(0.3)
+    check("чипы: предпросмотр применился", mp.theme_key == "light")
+    check("чипы: предпросмотр НЕ сохранён", mp.config.get("ui", {}).get("theme") != "light")
     # отмена — тема возвращается
     cancel_btn = None
     for tl2 in root.winfo_children():
@@ -208,11 +217,14 @@ if tcombo:
     if cancel_btn:
         cancel_btn.invoke()
         pump(0.3)
-        check("отмена: тема вернулась", mp.theme_key == theme_before, mp.theme_key)
+        check("чипы: отмена вернула тему", mp.theme_key == theme_before, mp.theme_key)
+    else:
+        check("чипы: кнопка отмены найдена", False)
 
-# 9. Реестр чист: умершие диалоги выкинуты
+# 9. Реестр чист: умершие диалоги выкинуты, хуки выбора тем сняты
 dead = [w for w, _ in mp._themed if not w.winfo_exists()]
 check("реестр: без мёртвых виджетов", len(dead) == 0, str(len(dead)))
+check("хуки выбора тем сняты", len(mp._theme_ui_hooks) == 0, str(len(mp._theme_ui_hooks)))
 
 # 10. Светлая тема: Play-кнопка остаётся акцентной и читаемой
 mp._set_theme("light", save=False); pump(0.2)

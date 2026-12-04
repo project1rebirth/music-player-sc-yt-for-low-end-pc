@@ -1,5 +1,5 @@
 """
-Юнит-тесты системы тем Music Player v1.3.14:
+Юнит-тесты системы тем Music Player v1.3.17:
 1) в каждой теме есть ВСЕ обязательные ключи и корректные hex-цвета
 2) читабельность: контраст fg/bg по WCAG-подобной формуле
 3) apply_theme мутирует COLORS, next_theme ходит по кругу
@@ -18,8 +18,9 @@ def check(name, cond, extra=""):
     print(("PASS " if cond else "FAIL ") + name + (f" | {extra}" if extra and not cond else ""))
 
 # 1. Полнота палитр
-check("7 тем в реестре", len(TH.THEMES) == 7, str(list(TH.THEMES.keys())))
+check("9 тем в реестре", len(TH.THEMES) == 9, str(list(TH.THEMES.keys())))
 check("THEME_ORDER совпадает с THEMES", set(TH.THEME_ORDER) == set(TH.THEMES.keys()))
+check("THEME_ORDER без дублей", len(TH.THEME_ORDER) == len(set(TH.THEME_ORDER)))
 for key, pal in TH.THEMES.items():
     problems = TH.validate_theme(pal)
     check(f"тема {key}: валидна", not problems, "; ".join(problems))
@@ -44,9 +45,11 @@ check("apply_theme(bogus) -> False", TH.apply_theme("нет такой") is Fals
 check("COLORS после фейка не изменился", M.COLORS["bg"] == TH.THEMES["light"]["bg"])
 
 # 5. next_theme по кругу
-check("next(light)=ocean", TH.next_theme("light") == "ocean")
+check("next(light)=latte", TH.next_theme("light") == "latte")
+check("next(latte)=ocean", TH.next_theme("latte") == "ocean")
 check("next(forest)=gta6", TH.next_theme("forest") == "gta6")
-check("next(gta6)=dark (замыкание круга)", TH.next_theme("gta6") == "dark")
+check("next(gta6)=cyber", TH.next_theme("gta6") == "cyber")
+check("next(cyber)=dark (замыкание круга)", TH.next_theme("cyber") == "dark")
 check("next(bogus)=dark (безопасно)", TH.next_theme("bogus") == "dark")
 
 # 6. Бренд-цвета не зависят от темы: 6 сервисов, все hex
@@ -80,6 +83,15 @@ check("validate: ловит не-hex", any("не hex" in p for p in TH.validate_
 bad3 = dict(TH.THEMES["dark"])
 bad3["fg"] = "#101010"  # почти как фон — нечитабельно
 check("validate: ловит низкий контраст", any("контраст" in p for p in TH.validate_theme(bad3)))
+
+# 9. Новые темы v1.3.17: латте — светлая, киберпанк — тёмная; не путаются местами
+check("latte: светлая (bg светлее fg)",
+      TH.contrast_ratio(TH.THEMES["latte"]["fg"], TH.THEMES["latte"]["bg"]) > 7)
+check("cyber: тёмная с кислотным акцентом",
+      TH.THEMES["cyber"]["bg"] in ("#070b09",)
+      and TH.THEMES["cyber"]["accent"].lower() == "#00e87b")
+check("9 тем дают 9 разных bg (сетка галереи не имеет повторов)",
+      len({pal["bg"].lower() for pal in TH.THEMES.values()}) == 9)
 
 print(f"\n===== ИТОГ: PASS={len(PASS)} FAIL={len(FAIL)} =====")
 for f in FAIL:

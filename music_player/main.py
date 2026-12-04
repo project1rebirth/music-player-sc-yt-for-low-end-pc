@@ -1,5 +1,5 @@
 """
-Music Player v1.3.15 (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.17 (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
 Метаданные: карточка трека (обложка, альбом, год, жанры, био) + окно «О треке»
 для любого трека из поиска/избранного (ПКМ).
@@ -33,7 +33,7 @@ from icons import load_font, build_icons, ui_family
 from themes import (THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme,
                     BRAND_COLORS, COLORS)
 
-VERSION = "1.3.16"
+VERSION = "1.3.17"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -132,10 +132,12 @@ I18N = {
         "info_duration": "Длительность: {}",
         "info_close": "Закрыть",
         "theme_dark": "Тёмная", "theme_black": "Чёрная (OLED)", "theme_light": "Светлая",
-        "theme_ocean": "Океан", "theme_sunset": "Синтвейв", "theme_forest": "Лес",
-        "theme_gta6": "GTA VI",
+        "theme_latte": "Латте", "theme_ocean": "Океан", "theme_sunset": "Синтвейв",
+        "theme_forest": "Лес", "theme_gta6": "GTA VI", "theme_cyber": "Киберпанк",
         "theme_changed": "Тема: {}",
-        "tooltip_theme": "Сменить тему (Ctrl+T)",
+        "theme_picker_title": "Выбор темы",
+        "theme_hint": "Клик — предпросмотр • Двойной клик — применить • Ctrl+T — следующая",
+        "tooltip_theme": "Выбрать тему (Ctrl+T — следующая)",
         "set_theme": "Тема интерфейса:",
     },
     "en": {
@@ -210,10 +212,12 @@ I18N = {
         "info_duration": "Duration: {}",
         "info_close": "Close",
         "theme_dark": "Dark", "theme_black": "Black (OLED)", "theme_light": "Light",
-        "theme_ocean": "Ocean", "theme_sunset": "Synthwave", "theme_forest": "Forest",
-        "theme_gta6": "GTA VI",
+        "theme_latte": "Latte", "theme_ocean": "Ocean", "theme_sunset": "Synthwave",
+        "theme_forest": "Forest", "theme_gta6": "GTA VI", "theme_cyber": "Cyberpunk",
         "theme_changed": "Theme: {}",
-        "tooltip_theme": "Switch theme (Ctrl+T)",
+        "theme_picker_title": "Pick a theme",
+        "theme_hint": "Click — preview • Double-click — apply • Ctrl+T — next",
+        "tooltip_theme": "Pick a theme (Ctrl+T — next)",
         "set_theme": "Interface theme:",
     }
 }
@@ -309,6 +313,9 @@ class MusicPlayer:
         # Реестр тематических виджетов: (widget, {опция: роль-цвета}) — живая смена темы
         self._themed = []
         self._reg(self.root, bg="bg")  # фон самого окна тоже перекрашивается
+        # Хуки контролов выбора тем (галерея/чипы настроек): их рамки/подписи
+        # перекрашиваются при каждом предпросмотре; снимаются при закрытии окна
+        self._theme_ui_hooks = []
 
         # YouTube 18+: разрешение обхода age-gate + cookies (⚙ -> config.json -> youtube)
         ycfg = self.config.get("youtube", {})
@@ -503,6 +510,12 @@ class MusicPlayer:
             save_config(self.config)
             log_info(f"Theme: {key}")
             self._ui_set_status(self.t("theme_changed", self._theme_name(key)))
+        # Рамки/подписи открытых контролов выбора тем (галерея, чипы настроек)
+        for hook in list(self._theme_ui_hooks):
+            try:
+                hook()
+            except tk.TclError:
+                pass
         return True
 
     def _cycle_theme(self):
@@ -518,6 +531,160 @@ class MusicPlayer:
         self.search_entry.focus_set()
         return "break"
 
+    # ============================================================
+    # ГАЛЕРЕЯ ТЕМ — визуальный выбор вместо слепого перебора.
+    # Каждая карточка рисуется ЦВЕТАМИ СВОЕЙ темы (мини-макет: заголовок,
+    # бейджи источников, прогресс-бар), поэтому карточки не перекрашиваются
+    # при предпросмотре — меняется только рамка выбранной. Клик — живой
+    # предпросмотр, двойной клик — применить. Ноль картинок — low-end ок.
+    # ============================================================
+    @staticmethod
+    def _bind_tree(widget, seq, handler):
+        """Вешает обработчик на виджет и всех потомков (иначе дети съедают клик)."""
+        try:
+            widget.bind(seq, handler)
+        except tk.TclError:
+            return
+        for ch in widget.winfo_children():
+            MusicPlayer._bind_tree(ch, seq, handler)
+
+    def _theme_preview(self, key):
+        """Живой предпросмотр из галереи/чипов: применяется на лету, конфиг не трогает."""
+        if self._set_theme(key, save=False):
+            self._ui_set_status(self.t("theme_changed", self._theme_name(key)))
+
+    def _open_theme_picker(self):
+        # окно уже открыто — просто поднимаем поверх, а не плодим копии
+        win = getattr(self, "_theme_win", None)
+        if win is not None:
+            try:
+                if win.winfo_exists():
+                    win.deiconify()
+                    win.lift()
+                    win.focus_force()
+                    return
+            except tk.TclError:
+                self._theme_win = None
+
+        self._dialog_themed = []
+        dlg = lambda w, **spec: self._dialog_themed.append((w, spec)) or w
+        win = tk.Toplevel(self.root)
+        self._theme_win = win
+        win.title(self.t("theme_picker_title"))
+        win.configure(bg=COLORS["bg"])
+        win.transient(self.root)
+        win.resizable(False, False)
+        theme_before = self.theme_key
+        self._picker_done = False
+
+        dlg(tk.Label(win, text=self.t("theme_picker_title"), bg=COLORS["bg"], fg=COLORS["accent"],
+                     font=(self.ui_family, 11, "bold"), anchor="w"),
+            bg="bg", fg="accent").pack(fill="x", padx=16, pady=(12, 2))
+
+        grid = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        grid.pack(padx=12, pady=(2, 4))
+        cards = {}
+        for i, key in enumerate(THEME_ORDER):
+            pal = THEMES[key]
+            r, c = divmod(i, 3)
+            cell = tk.Frame(grid, bg=COLORS["bg"])
+            cell.grid(row=r, column=c, padx=6, pady=6)
+            card = tk.Frame(cell, bg=pal["bg"], width=156, height=96, cursor="hand2",
+                            highlightthickness=2, highlightbackground=pal["border"],
+                            highlightcolor=pal["border"])
+            card.pack()
+            card.pack_propagate(False)
+            top = tk.Frame(card, bg=pal["bg"])
+            top.pack(fill="x", padx=8, pady=(7, 0))
+            tk.Label(top, text="Aa ♪", bg=pal["bg"], fg=pal["fg"],
+                     font=(self.ui_family, 11, "bold")).pack(side=tk.LEFT)
+            badges = tk.Frame(top, bg=pal["bg"])
+            badges.pack(side=tk.RIGHT)
+            for color in (pal["accent_dz"], pal["accent_bc"], pal["accent_it"]):
+                tk.Frame(badges, bg=color, width=14, height=8).pack(side=tk.LEFT, padx=(3, 0))
+            pb = tk.Frame(card, bg=pal["progress_bg"], height=6)
+            pb.pack(fill="x", padx=8, pady=(6, 0))
+            pb.pack_propagate(False)
+            tk.Frame(pb, bg=pal["progress_fill"], width=90, height=6).pack(side=tk.LEFT)
+            tk.Label(card, text=self._theme_name(key), bg=pal["bg"], fg=pal["fg_secondary"],
+                     font=(self.ui_family, 8)).pack(side=tk.BOTTOM, anchor="w", padx=8, pady=(0, 5))
+            cards[key] = card
+
+        def _on_card(key, dbl=False):
+            def handler(_e):
+                if dbl:
+                    if self.theme_key != key:
+                        self._theme_preview(key)
+                    _apply_close()
+                else:
+                    self._theme_preview(key)
+                return "break"
+            return handler
+
+        for key, card in cards.items():
+            MusicPlayer._bind_tree(card, "<Button-1>", _on_card(key))
+            MusicPlayer._bind_tree(card, "<Double-Button-1>", _on_card(key, dbl=True))
+
+        def _rings():
+            for k, card in cards.items():
+                ring = COLORS["fg"] if k == self.theme_key else THEMES[k]["border"]
+                card.configure(highlightbackground=ring, highlightcolor=ring)
+        self._theme_ui_hooks.append(_rings)
+        _rings()
+
+        def _apply_close():
+            self._picker_done = True
+            if self.theme_key != theme_before:
+                self._set_theme(self.theme_key, save=True)
+            win.destroy()
+
+        def _cancel_close():
+            self._picker_done = True
+            if self.theme_key != theme_before:
+                self._set_theme(theme_before, save=False)
+            win.destroy()
+
+        self._picker_apply = _apply_close      # двойной клик / кнопка «Сохранить»
+        self._picker_cancel = _cancel_close    # Esc / крестик / «Отмена»
+
+        def _destroyed(e=None):
+            if e is not None and e.widget is not win:
+                return
+            if _rings in self._theme_ui_hooks:
+                self._theme_ui_hooks.remove(_rings)
+            self._dialog_themed = []
+            self._theme_win = None
+            if not self._picker_done and self.theme_key != theme_before:
+                self._set_theme(theme_before, save=False)
+
+        win.bind("<Destroy>", _destroyed)
+        win.protocol("WM_DELETE_WINDOW", _cancel_close)
+        win.bind("<Escape>", lambda _e: _cancel_close())
+
+        dlg(tk.Label(win, text=self.t("theme_hint"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                     font=(self.ui_family, 8), anchor="w"),
+            bg="bg", fg="fg_secondary").pack(fill="x", padx=16)
+        btns = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        btns.pack(fill="x", padx=16, pady=(8, 12))
+        dlg(tk.Button(btns, text=self.t("set_save"), command=_apply_close,
+                      bg=COLORS["accent"], fg=COLORS["accent_fg"], relief=tk.FLAT, cursor="hand2",
+                      font=(self.ui_family, 9, "bold"), padx=14, pady=4),
+            bg="accent", fg="accent_fg").pack(side=tk.RIGHT)
+        dlg(tk.Button(btns, text=self.t("set_cancel"), command=_cancel_close,
+                      bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
+                      font=(self.ui_family, 9), padx=14, pady=4),
+            bg="btn_bg", fg="fg").pack(side=tk.RIGHT, padx=(0, 8))
+
+        # Центрируем галерею над главным окном
+        win.update_idletasks()
+        try:
+            w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+            x = self.root.winfo_x() + max(0, (self.root.winfo_width() - w) // 2)
+            y = self.root.winfo_y() + max(0, (self.root.winfo_height() - h) // 3)
+            win.geometry(f"+{x}+{y}")
+        except Exception:
+            pass
+
     def _build_ui(self):
         lang_bar = self._reg(tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=4), bg="bg")
         lang_bar.pack(fill=tk.X)
@@ -527,8 +694,8 @@ class MusicPlayer:
         self.settings_btn.pack(side=tk.LEFT)
         self._add_tooltip(self.settings_btn, "tooltip_settings")
 
-        # Быстрая смена темы — 🎨 рядом с шестерёнкой (плюс Ctrl+T)
-        self.theme_btn = self._make_fa_btn(lang_bar, FA["theme"], self._cycle_theme,
+        # Быстрая смена темы — 🎨 открывает галерею карточек с предпросмотром (Ctrl+T — по кругу)
+        self.theme_btn = self._make_fa_btn(lang_bar, FA["theme"], self._open_theme_picker,
                                            font=self.fa_font_small, padx=6)
         self.theme_btn.pack(side=tk.LEFT, padx=(6, 0))
         self._add_tooltip(self.theme_btn, "tooltip_theme")
@@ -2336,7 +2503,17 @@ class MusicPlayer:
         win.resizable(False, False)
         self._dialog_themed = []
         dlg = lambda w, **spec: self._dialog_themed.append((w, spec)) or w
-        win.bind("<Destroy>", lambda e: setattr(self, "_dialog_themed", []) if e.widget is win else None)
+        _settings_hooks = []  # хуки чипов темы — снимаются при закрытии окна
+
+        def _settings_destroyed(e=None):
+            if e is not None and e.widget is not win:
+                return
+            self._dialog_themed = []
+            for h in _settings_hooks:
+                if h in self._theme_ui_hooks:
+                    self._theme_ui_hooks.remove(h)
+
+        win.bind("<Destroy>", _settings_destroyed)
 
         dlg(tk.Label(win, text=self.t("settings_queue"), bg=COLORS["bg"], fg=COLORS["accent"],
                  font=(self.ui_family, 10, "bold"), anchor="w"),
@@ -2417,21 +2594,49 @@ class MusicPlayer:
                        bg="bg", fg="fg", selectcolor="bg_tertiary",
                        activebackground="bg", activeforeground="fg").pack(fill="x", padx=16, pady=2)
 
-        # ===== Тема: живой предпросмотр при выборе =====
+        # ===== Тема: свотчи-чипы — живой предпросмотр одним кликом без выпадающих списков =====
         theme_row = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
-        theme_row.pack(fill="x", padx=16, pady=(4, 2))
+        theme_row.pack(fill="x", padx=16, pady=(4, 0))
         dlg(tk.Label(theme_row, text=self.t("set_theme"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
-                 font=(self.ui_family, 9)), bg="bg", fg="fg_secondary").pack(side=tk.LEFT, padx=(0, 6))
-        theme_names = {k: self.t(f"theme_{k}") for k in THEME_ORDER}
-        var_theme = tk.StringVar(value=theme_names.get(self.theme_key, self.theme_key))
-        _name_to_key = {v: k for k, v in theme_names.items()}
+                 font=(self.ui_family, 9)), bg="bg", fg="fg_secondary").pack(side=tk.LEFT, padx=(0, 8))
         _theme_before_dialog = self.theme_key
-        theme_combo = ttk.Combobox(theme_row, textvariable=var_theme,
-                                   values=list(theme_names.values()), width=14, state="readonly",
-                                   font=(self.ui_family, 9), style="Custom.TCombobox")
-        theme_combo.pack(side=tk.LEFT)
-        theme_combo.bind("<<ComboboxSelected>>", lambda e: self._set_theme(
-            _name_to_key.get(var_theme.get(), self.theme_key), save=False))
+        chips = {}
+        for key in THEME_ORDER:
+            pal = THEMES[key]
+            chip = tk.Frame(theme_row, bg=pal["bg"], width=34, height=34, cursor="hand2",
+                            highlightthickness=2, highlightbackground=pal["border"],
+                            highlightcolor=pal["border"])
+            chip.pack(side=tk.LEFT, padx=(0, 5), pady=2)
+            chip.pack_propagate(False)
+            tk.Frame(chip, bg=pal["accent"], height=8).pack(side=tk.BOTTOM, fill=tk.X)
+            chips[key] = chip
+            self._add_tooltip(chip, f"theme_{key}")
+        self._settings_chips = chips  # доступ для тестов
+
+        def _chip_handler(key):
+            def handler(_e):
+                self._theme_preview(key)
+                return "break"
+            return handler
+
+        for key, chip in chips.items():
+            MusicPlayer._bind_tree(chip, "<Button-1>", _chip_handler(key))
+
+        theme_name_lbl = dlg(tk.Label(win, text=self._theme_name(self.theme_key),
+                                      bg=COLORS["bg"], fg=COLORS["fg"],
+                                      font=(self.ui_family, 9, "bold"), anchor="w"),
+                             bg="bg", fg="fg")
+        theme_name_lbl.pack(anchor="w", padx=16, pady=(2, 0))
+
+        def _chip_rings():
+            for k, ch in chips.items():
+                ring = COLORS["fg"] if k == self.theme_key else THEMES[k]["border"]
+                ch.configure(highlightbackground=ring, highlightcolor=ring)
+            theme_name_lbl.configure(text=self._theme_name(self.theme_key))
+
+        self._theme_ui_hooks.append(_chip_rings)
+        _settings_hooks.append(_chip_rings)
+        _chip_rings()
 
         btns = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
         btns.pack(fill="x", padx=16, pady=(10, 14))

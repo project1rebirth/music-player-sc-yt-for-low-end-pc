@@ -1,6 +1,6 @@
-"""MATRIX v1.3.15: полная матрица запусков "python main.py" + крайние случаи конфига.
+"""MATRIX v1.3.17: полная матрица запусков "python main.py" + крайние случаи конфига.
 
-Часть 1: 6 тем x 2 icon_mode (emoji/plain) x 2 языка (ru/en) = 24 запуска.
+Часть 1: 9 тем x 2 icon_mode (emoji/plain) x 2 языка (ru/en) = 36 запусков.
 Часть 2 (флаг --config-edge): 8 крайних случаев config.json:
   нет файла / битый JSON / пустой {} / None client_id / без секции soundcloud /
   theme не строкой / неизвестный язык / неизвестные лишние ключи.
@@ -104,7 +104,7 @@ def base_cfg(**over):
 def main():
     edge = "--config-edge" in sys.argv
     if not edge:
-        for theme in ["dark", "black", "light", "ocean", "sunset", "forest", "gta6"]:
+        for theme in ["dark", "black", "light", "latte", "ocean", "sunset", "forest", "gta6", "cyber"]:
             for icons in ["emoji", "plain"]:
                 for lang in ["ru", "en"]:
                     run_case(f"{theme}/{icons}/{lang}", "write", base_cfg(ui={"theme": theme, "icon_mode": icons}, lang=lang))
