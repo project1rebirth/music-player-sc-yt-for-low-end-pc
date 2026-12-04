@@ -1,8 +1,10 @@
 """
-Music Player v1.3.17 (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.18 (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
 Метаданные: карточка трека (обложка, альбом, год, жанры, био) + окно «О треке»
 для любого трека из поиска/избранного (ПКМ).
+Текст песни как в Spotify (🎤 / Ctrl+L): синхронизированные строки LRCLIB/.lrc,
+подсветка по ходу песни, клик по строке = перемотка.
 Low-end: yt-dlp живёт в отдельном процессе, ОЗУ-кэши с лимитами, низкий
 приоритет процесса — 2-4 GB ОЗУ хватает и плееру, и игре одновременно.
 """
@@ -27,13 +29,14 @@ from audius_api import AudiusAPI
 from audio_player import AudioPlayer, CANCELLED
 from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
+from lyrics import LyricsFetcher, LyricsPanel
 from icons import load_font, build_icons, ui_family
 # COLORS — ЖИВОЙ словарь текущей темы, единственный экземпляр лежит в themes.py
 # (импорт объекта, а не копия: apply_theme() мутирует его, и все видят новую палитру).
 from themes import (THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme,
                     BRAND_COLORS, COLORS)
 
-VERSION = "1.3.17"
+VERSION = "1.3.18"
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -139,6 +142,18 @@ I18N = {
         "theme_hint": "Клик — предпросмотр • Двойной клик — применить • Ctrl+T — следующая",
         "tooltip_theme": "Выбрать тему (Ctrl+T — следующая)",
         "set_theme": "Тема интерфейса:",
+        "tooltip_lyrics": "Текст песни (Ctrl+L)",
+        "lyrics_title": "Текст песни",
+        "lyrics_loading": "Ищем текст...",
+        "lyrics_state_synced": "LRCLIB • синхронизировано",
+        "lyrics_state_plain": "LRCLIB • без таймингов",
+        "lyrics_state_local": "Локальный .lrc • синхронизировано",
+        "lyrics_state_local_plain": "Локальный файл • без таймингов",
+        "lyrics_state_instrumental": "Инструментал — слов нет",
+        "lyrics_state_none": "Текст не найден — положите .lrc рядом с файлом трека",
+        "lyrics_state_error": "Сеть недоступна — текст не загрузился",
+        "lyrics_no_track": "Включите трек — текст ищется по нему",
+        "lyrics_follow": "↓ к текущей строке",
     },
     "en": {
         "search_tab": "\U0001F50D Search", "fav_tab": "\u2665 Favorites",
@@ -219,6 +234,18 @@ I18N = {
         "theme_hint": "Click — preview • Double-click — apply • Ctrl+T — next",
         "tooltip_theme": "Pick a theme (Ctrl+T — next)",
         "set_theme": "Interface theme:",
+        "tooltip_lyrics": "Lyrics (Ctrl+L)",
+        "lyrics_title": "Lyrics",
+        "lyrics_loading": "Searching lyrics...",
+        "lyrics_state_synced": "LRCLIB • time-synced",
+        "lyrics_state_plain": "LRCLIB • unsynced",
+        "lyrics_state_local": "Local .lrc • time-synced",
+        "lyrics_state_local_plain": "Local file • unsynced",
+        "lyrics_state_instrumental": "Instrumental — no words",
+        "lyrics_state_none": "No lyrics found — drop an .lrc next to the track file",
+        "lyrics_state_error": "Network unavailable — lyrics not loaded",
+        "lyrics_no_track": "Play a track first — lyrics are looked up by it",
+        "lyrics_follow": "↓ to current line",
     }
 }
 
@@ -364,6 +391,14 @@ class MusicPlayer:
         self._cover_is_real = False
         self._badge_state = ("", True)
 
+        # Текст песни (v1.3.18): панель 🎤 / Ctrl+L, ленивая загрузка —
+        # сеть ходит только когда панель открыта (low-end friendly)
+        self._lyrics_open = bool(self.config.get("ui", {}).get("lyrics_open", False))
+        self.lyrics_panel = None
+        self._lyrics_state = None      # {"key": track_key, "result": {...}}
+        self._lyrics_seq = 0           # поколение фетча — отмена при смене трека
+        self._lyrics_fetcher = LyricsFetcher()
+
         # Шрифт интерфейса: Segoe UI на Windows, честный фолбэк с кириллицей на прочих ОС
         self.ui_family = ui_family(self.root)
         self._init_tray()
@@ -373,10 +408,13 @@ class MusicPlayer:
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self._pump_ui_queue()
         self._schedule_ui_update()
-        # Горячие клавиши окна: Ctrl+T — следующая тема, Ctrl+F — фокус в поиск
+        # Горячие клавиши окна: Ctrl+T — следующая тема, Ctrl+F — фокус в поиск,
+        # Ctrl+L — текст песни
         self.root.bind("<Control-t>", self._hotkey_next_theme)
         self.root.bind("<Control-f>", self._hotkey_focus_search)
         self.root.bind("<Control-T>", self._hotkey_next_theme)
+        self.root.bind("<Control-l>", self._hotkey_toggle_lyrics)
+        self.root.bind("<Control-L>", self._hotkey_toggle_lyrics)
 
         self.player.on_track_end = self._on_track_end
 
@@ -503,6 +541,11 @@ class MusicPlayer:
         self._on_source_change()  # бренд-цвет рамки поля поиска не зависит от темы
         if not self._cover_is_real:
             self._set_default_cover()  # заглушка обложки перекрашивается
+        if self._lyrics_open and self.lyrics_panel is not None:
+            try:
+                self.lyrics_panel.refresh_theme()
+            except tk.TclError:
+                pass
         if self.search_var.get() == self._last_placeholder:
             self.search_entry.configure(fg=COLORS["fg_secondary"])
         if save:
@@ -699,6 +742,12 @@ class MusicPlayer:
                                            font=self.fa_font_small, padx=6)
         self.theme_btn.pack(side=tk.LEFT, padx=(6, 0))
         self._add_tooltip(self.theme_btn, "tooltip_theme")
+
+        # Текст песни — 🎤 открывает панель с синхронизированными строками (Ctrl+L)
+        self.lyrics_btn = self._make_fa_btn(lang_bar, FA["lyrics"], self._toggle_lyrics,
+                                            font=self.fa_font_small, padx=6)
+        self.lyrics_btn.pack(side=tk.LEFT, padx=(6, 0))
+        self._add_tooltip(self.lyrics_btn, "tooltip_lyrics")
 
         self.lang_ru_btn = tk.Button(lang_bar, text=FA["flag_ru"], bg=COLORS["bg_tertiary"],
                                      fg=COLORS["fg"], relief=tk.FLAT, font=(self.ui_family, 14),
@@ -1071,6 +1120,10 @@ class MusicPlayer:
 
         self.refresh_favorites()
 
+        # Панель текста песни: восстановим, если была открыта при прошлом закрытии
+        if self._lyrics_open:
+            self._show_lyrics_panel()
+
     def _make_fa_btn(self, parent, text, cmd, font=None, padx=8, pady=4, accent=False):
         """Плоская кнопка с ховером. accent=True — кнопка в акцентном цвете темы
         (главная кнопка Play). Ховер и смена темы читают палитру на лету."""
@@ -1249,6 +1302,12 @@ class MusicPlayer:
         # Карточка метаданных: перерисовать на текущем языке (без перекачки обложки)
         if getattr(self, "_last_meta", None):
             self._apply_metadata(self._last_meta, with_cover=False)
+        # Панель текста песни: подписи на текущем языке
+        if self._lyrics_open and self.lyrics_panel is not None:
+            try:
+                self.lyrics_panel.refresh_texts()
+            except tk.TclError:
+                pass
         if not self.player.is_playing and not self.player.is_paused:
             self.track_label.configure(text=self.t("nothing_playing"))
             self.artist_label.configure(text=self.t("dash"))
@@ -1818,6 +1877,9 @@ class MusicPlayer:
             threading.Thread(target=meta_thread, daemon=True).start()
 
             log_info(f"[{source.upper()}] ▶ {track['artist']} - {track['title']}")
+
+            # Текст песни: если панель открыта — грузим в фоне (лениво, low-end)
+            self._lyrics_on_track_start(track)
 
         except Exception as e:
             log_error(f"[{source.upper()}] Error", e)
@@ -2397,7 +2459,152 @@ class MusicPlayer:
             if dur > 0:
                 self.progress_bar.set_value(pos / dur)
             self.progress_label.configure(text=self.player.get_progress_str())
+            # Текст песни: подсветка текущей строки (только при открытой панели)
+            if self._lyrics_open and self.lyrics_panel is not None:
+                try:
+                    self.lyrics_panel.update_position(pos)
+                except tk.TclError:
+                    pass
         self._update_job = self.root.after(500, self._schedule_ui_update)
+
+    # ============================================================
+    # ТЕКСТ ПЕСНИ (v1.3.18) — как в Spotify: 🎤 / Ctrl+L.
+    # Панель LyricsPanel (lyrics.py) рисует строки канвасом; позиция приходит
+    # из _schedule_ui_update (раз в 500 мс). Фетч ленивый: сеть ходит только
+    # при открытой панели и при смене трека; результаты кэшируются на диск.
+    # ============================================================
+    def _current_playing_track(self):
+        try:
+            if 0 <= self.current_track_idx < len(self.current_results):
+                return self.current_results[self.current_track_idx]
+        except Exception:
+            pass
+        return None
+
+    def _toggle_lyrics(self):
+        if self._lyrics_open:
+            self._hide_lyrics_panel()
+        else:
+            self._show_lyrics_panel()
+
+    def _hotkey_toggle_lyrics(self, event=None):
+        self._toggle_lyrics()
+        return "break"
+
+    def _show_lyrics_panel(self):
+        if self._lyrics_open:
+            return
+        self._lyrics_open = True
+        self.lyrics_panel = LyricsPanel(
+            self.root, t_func=self.t, ui_family=self.ui_family,
+            fa_font=self.fa_font_small, seek_callback=self._lyrics_seek,
+            on_close=self._hide_lyrics_panel)
+        # before=self.notebook — панель встает над карточкой метаданных,
+        # под списками (списки остаются растягиваемыми)
+        self.lyrics_panel.pack(fill=tk.X, side=tk.BOTTOM, before=self.notebook)
+        self.lyrics_panel.set_loading()
+        self._lyrics_maybe_fetch()
+        self.config.setdefault("ui", {})["lyrics_open"] = True
+        save_config(self.config)
+        log_info("Lyrics panel: opened")
+
+    def _hide_lyrics_panel(self):
+        if not self._lyrics_open:
+            return
+        self._lyrics_open = False
+        self._lyrics_seq += 1  # летящий фетч больше не актуален
+        if self.lyrics_panel is not None:
+            try:
+                self.lyrics_panel.destroy()
+            except tk.TclError:
+                pass
+            self.lyrics_panel = None
+        self.config.setdefault("ui", {})["lyrics_open"] = False
+        save_config(self.config)
+        log_info("Lyrics panel: closed")
+
+    def _lyrics_on_track_start(self, track):
+        """Новый трек пошёл — при открытой панели сбрасываем её и ищем текст."""
+        if not self._lyrics_open:
+            return
+        if self.lyrics_panel is not None:
+            try:
+                self.lyrics_panel.set_loading()
+            except tk.TclError:
+                pass
+        self._lyrics_fetch_async(track)
+
+    def _lyrics_maybe_fetch(self):
+        """Панель открыли: показать готовый результат или запустить поиск.
+        Без играющего трека — приглашение вместо слепого запроса в сеть."""
+        if not self._lyrics_open:
+            return
+        track = self._current_playing_track()
+        if not track:
+            if self.lyrics_panel is not None:
+                try:
+                    self.lyrics_panel.set_message("lyrics_no_track")
+                except tk.TclError:
+                    pass
+            return
+        key = self._track_key(track)
+        state = self._lyrics_state
+        if state and state.get("key") == key:
+            if self.lyrics_panel is not None:
+                try:
+                    self.lyrics_panel.set_result(state["result"])
+                except tk.TclError:
+                    pass
+            return
+        self._lyrics_fetch_async(track)
+
+    def _lyrics_fetch_async(self, track):
+        """Фетч текста в worker-потоке (никогда не трогает Tk напрямую)."""
+        if not track:
+            return
+        self._lyrics_seq += 1
+        seq = self._lyrics_seq
+        key = self._track_key(track)
+        artist = track.get("artist") or ""
+        title = track.get("title") or ""
+        # длительность: сначала точная из плеера, затем обещанная источником (мс)
+        duration = 0.0
+        try:
+            duration = float(self.player.duration or 0)
+        except Exception:
+            duration = 0.0
+        if not duration:
+            try:
+                duration = float(track.get("duration") or 0) / 1000.0
+            except (TypeError, ValueError):
+                duration = 0.0
+        audio_path = getattr(self.player, "_current_file", None)
+
+        def worker():
+            res = self._lyrics_fetcher.fetch(
+                artist, title, duration=duration or None, audio_path=audio_path)
+            self._ui(lambda r=res, s=seq, k=key: self._lyrics_apply(k, r, s))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _lyrics_apply(self, key, result, seq):
+        """Результат фетча вернулся в главный поток: показываем, если трек ещё тот."""
+        if seq != self._lyrics_seq:
+            return  # трек сменился / панель закрыли — результат не актуален
+        self._lyrics_state = {"key": key, "result": result}
+        if self._lyrics_open and self.lyrics_panel is not None:
+            try:
+                self.lyrics_panel.set_result(result)
+            except tk.TclError:
+                pass
+
+    def _lyrics_seek(self, sec):
+        """Клик по строке текста — перемотка песни к этой строке."""
+        try:
+            if self.player.is_playing:
+                self.player.seek(float(sec))
+        except Exception as e:
+            log_error("Lyrics seek", e)
 
     def _init_tray(self):
         try:

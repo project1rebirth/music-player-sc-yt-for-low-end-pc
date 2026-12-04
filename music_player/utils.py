@@ -13,6 +13,7 @@ APP_DIR = Path(__file__).parent
 CACHE_DIR = APP_DIR / "cache"
 COVERS_CACHE = CACHE_DIR / "covers"
 AUDIO_CACHE = CACHE_DIR / "audio"
+LYRICS_CACHE = CACHE_DIR / "lyrics"   # тексты песен (.json) — v1.3.18
 CONFIG_FILE = APP_DIR / "config.json"
 LOG_FILE = APP_DIR / "player.log"
 
@@ -22,7 +23,7 @@ MAX_CACHE_MB = 500
 # Живёт здесь, чтобы audio_player и youtube_api использовали один и тот же.
 CANCELLED = "cancelled"
 
-for d in [CACHE_DIR, COVERS_CACHE, AUDIO_CACHE]:
+for d in [CACHE_DIR, COVERS_CACHE, AUDIO_CACHE, LYRICS_CACHE]:
     d.mkdir(parents=True, exist_ok=True)
 
 logging.basicConfig(
@@ -61,8 +62,9 @@ def load_config():
             "cookies": ""             # браузер (chrome/firefox/edge) или путь к cookies.txt
         },
         "ui": {
-            "icon_mode": "emoji",     # emoji | plain
-            "theme": "dark"           # ключ темы из themes.THEMES
+            "icon_mode": "emoji",    # emoji | plain
+            "theme": "dark",         # ключ темы из themes.THEMES
+            "lyrics_open": False     # панель «Текст песни» открыта при старте
         },
         "volume": 0.7,
         "cache_limit_mb": 500
