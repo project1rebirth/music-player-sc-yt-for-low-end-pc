@@ -1,0 +1,854 @@
+     1→     1→"""
+     2→     2→Текст песни как в Spotify (v1.3.18) — синхронизированные строки, подсвеченные
+     3→     3→по ходу песни, с кликом-перемоткой.
+     4→     4→
+     5→     5→Откуда текст:
+     6→     6→  1) сайдкар .lrc/.txt рядом с файлом трека (например, cache/audio/track.mp3.lrc);
+     7→     7→  2) LRCLIB.net — открытый API синхронизированных текстов, без ключей;
+     8→     8→  3) plain-текст (без таймингов) — показывается прокруткой без подсветки.
+     9→     9→
+    10→    10→Кэш: cache/lyrics/<md5(artist|title)>.json — тексты не меняются, TTL не нужен.
+    11→    11→Негативный результат («не найдено») кэшируется ТОЛЬКО в памяти на 10 минут,
+    12→    12→чтобы не долбить сеть на каждый показ панели — low-end friendly.
+    13→    13→
+    14→    14→UI: LyricsPanel на Canvas — текущая строка крупным цветом темы, остальные
+    15→    15→приглушены; авто-прокрутка держит текущую строку на ~40% высоты (follow);
+    16→    16→ручная прокрутка колесом приостанавливает follow на 10 сек; клик по строке
+    17→    17→перематывает песню. Ноль картинок, при смене строки трогаем 2 айтема —
+    18→    18→на low-end бесплатно.
+    19→    19→"""
+    20→    20→import bisect
+    21→    21→import hashlib
+    22→    22→import json
+    23→    23→import os
+    24→    24→import re
+    25→    25→import threading
+    26→    26→import time
+    27→    27→import tkinter as tk
+    28→    28→import tkinter.font as tkfont
+    29→    29→import urllib.error
+    30→    30→import urllib.parse
+    31→    31→import urllib.request
+    32→    32→from tkinter import ttk
+    33→    33→
+    34→    34→from themes import COLORS  # живой словарь темы, мутируется apply_theme()
+    35→    35→from utils import log_error, CACHE_DIR
+    36→    36→
+    37→    37→VERSION_TXT = "1.3.18"
+    38→    38→USER_AGENT = f"MusicPlayer/{VERSION_TXT} (desktop player; low-end friendly)"
+    39→    39→LRCLIB_GET = "https://lrclib.net/api/get"
+    40→    40→LRCLIB_SEARCH = "https://lrclib.net/api/search"
+    41→    41→HTTP_TIMEOUT = 10
+    42→    42→NEG_TTL = 600  # сек — сколько помним «текста нет», чтобы не ходить в сеть повторно
+    43→    43→
+    44→    44→# kinds результата
+    45→    45→K_SYNCED = "synced"          # [(sec, text), ...] — подсветка по времени
+    46→    46→K_PLAIN = "plain"            # текст без таймингов
+    47→    47→K_INSTRUMENTAL = "instrumental"
+    48→    48→K_NONE = "none"
+    49→    49→K_ERROR = "error"
+    50→    50→
+    51→    51→
+    52→    52→class NetworkError(Exception):
+    53→    53→    """LRCLIB недоступен (сеть лежит/5xx/лимит) — НЕ «текста нет».
+    54→    54→    Не кэшируется негативно: сеть вернётся — снова попробуем."""
+    55→    55→    pass
+    56→    56→
+    57→    57→
+    58→    58→# ============================================================
+    59→    59→# LRC-ПАРСЕР
+    60→    60→# ============================================================
+    61→    61→_STAMP = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
+    62→    62→_META = re.compile(r"^\[([a-zA-Z][a-zA-Z_]*):([^\]]*)\]")
+    63→    63→
+    64→    64→
+    65→    65→def parse_lrc(text):
+    66→    66→    """LRC -> отсортированный [(sec, line), ...].
+    67→    67→
+    68→    68→    Понимает: [mm:ss], [mm:ss.xx], [mm:ss.xxx], несколько меток на строке
+    69→    69→    (повторы припева), [offset:±ms] (плюс = слова раньше), метатэги
+    70→    70→    [ar:]/[ti:]/[al:]/[by:]/[re:]/[ve:]/[length:]/[au:]/[hash:]/[tool:] —
+    71→    71→    пропускает. Строки без меток и пустые — игнорирует."""
+    72→    72→    result = []
+    73→    73→    offset = 0.0
+    74→    74→    for raw in str(text or "").splitlines():
+    75→    75→        line = raw.strip()
+    76→    76→        if not line:
+    77→    77→            continue
+    78→    78→        m = _META.match(line)
+    79→    79→        if m and not _STAMP.match(line):
+    80→    80→            if m.group(1).lower() == "offset":
+    81→    81→                try:
+    82→    82→                    offset = float(m.group(2)) / 1000.0
+    83→    83→                except (TypeError, ValueError):
+    84→    84→                    offset = 0.0
+    85→    85→            continue
+    86→    86→        stamps = _STAMP.findall(line)
+    87→    87→        if not stamps:
+    88→    88→            continue
+    89→    89→        # текст берём после ПОСЛЕДНЕЙ метки (несколько меток = тот же текст много раз)
+    90→    90→        pos = 0
+    91→    91→        for mm, ss, frac in stamps:
+    92→    92→            nxt = _STAMP.search(line, pos)
+    93→    93→            if nxt:
+    94→    94→                pos = nxt.end()
+    95→    95→        text_part = line[pos:].strip() if pos else line.strip()
+    96→    96→        if not text_part:
+    97→    97→            continue
+    98→    98→        for mm, ss, frac in stamps:
+    99→    99→            sec = int(mm) * 60 + int(ss)
+   100→   100→            if frac:
+   101→   101→                sec += float("0." + frac)
+   102→   102→            t = max(0.0, sec - offset)
+   103→   103→            result.append((round(t, 3), text_part))
+   104→   104→    result.sort(key=lambda p: p[0])
+   105→   105→    return result
+   106→   106→
+   107→   107→
+   108→   108→# ============================================================
+   109→   109→# ЧИСТКА ЗАГОЛОВКОВ ДЛЯ ПОИСКА ТЕКСТА
+   110→   110→# ============================================================
+   111→   111→_BRACKET = re.compile(r"\(([^)]*)\)|\[([^\]]*)\]")
+   112→   112→_NOISE = re.compile(
+   113→   113→    r"official|video|audio|lyrics?|lyric|hd|4k|8k|hq|mv|m/v|visualizer|"
+   114→   114→    r"remaster(?:ed)?|color\s*coded|kanji|romaji|romanized|eng(?:lish)?|"
+   115→   115→    r"sub(?:s)?|cc|esp|full\s*album|explicit|clean|instrumental|live|"
+   116→   116→    r"nightcore|speed\s*up|slowed|reverb|cover|karaoke|fan\s*video",
+   117→   117→    re.I)
+   118→   118→_FEAT = re.compile(r"\s*\b(feat\.?|featuring|ft\.?|vs\.?)\s+.*$", re.I)
+   119→   119→_MULTI_SP = re.compile(r"\s{2,}")
+   120→   120→
+   121→   121→
+   122→   122→def clean_title(title):
+   123→   123→    """Убирает «(Official Video)», «[Lyrics]», «feat. ...», «| ...» хвосты —
+   124→   124→    иначе LRCLIB не находит трек по мусорному заголовку."""
+   125→   125→    s = str(title or "")
+   126→   126→
+   127→   127→    def _br(m):
+   128→   128→        inner = m.group(1) if m.group(1) is not None else (m.group(2) or "")
+   129→   129→        return " " if _NOISE.search(inner or "") else " "
+   130→   130→
+   131→   131→    s = _BRACKET.sub(_br, s)
+   132→   132→    s = _FEAT.sub("", s)
+   133→   133→    s = s.split("|")[0]
+   134→   134→    s = s.split(" - Topic")[0]           # YouTube-каналы авто-заливки
+   135→   135→    s = s.replace("VEVO", "").replace("vevo", "")
+   136→   136→    s = _MULTI_SP.sub(" ", s).strip(" -–—~")
+   137→   137→    return s
+   138→   138→
+   139→   139→
+   140→   140→def clean_artist(artist):
+   141→   141→    """Тот же мусор в имени исполнителя (Topic-каналы, VEVO)."""
+   142→   142→    s = str(artist or "")
+   143→   143→    s = s.split(" - Topic")[0]
+   144→   144→    s = s.replace("VEVO", "").replace("vevo", "")
+   145→   145→    return _MULTI_SP.sub(" ", s).strip(" -–—")
+   146→   146→
+   147→   147→
+   148→   148→# ============================================================
+   149→   149→# ФЕТЧЕР: сайдкар .lrc -> кэш -> LRCLIB
+   150→   150→# ============================================================
+   151→   151→class LyricsFetcher:
+   152→   152→    def __init__(self, cache_dir=None):
+   153→   153→        self.cache_dir = cache_dir or os.path.join(str(CACHE_DIR), "lyrics")
+   154→   154→        try:
+   155→   155→            os.makedirs(self.cache_dir, exist_ok=True)
+   156→   156→        except Exception as e:
+   157→   157→            log_error("Lyrics cache dir", e)
+   158→   158→        self._mem = {}
+   159→   159→        self._neg = {}   # ключ -> время последней «не найдено»
+   160→   160→        self._lock = threading.Lock()
+   161→   161→
+   162→   162→    # ---------- кэш ----------
+   163→   163→    @staticmethod
+   164→   164→    def cache_key(artist, title):
+   165→   165→        a = clean_artist(artist).lower().strip()
+   166→   166→        t = clean_title(title).lower().strip()
+   167→   167→        return hashlib.md5(f"{a}|{t}".encode("utf-8")).hexdigest()
+   168→   168→
+   169→   169→    def _cache_path(self, key):
+   170→   170→        return os.path.join(self.cache_dir, f"{key}.json")
+   171→   171→
+   172→   172→    def _cache_get(self, key):
+   173→   173→        with self._lock:
+   174→   174→            if key in self._mem:
+   175→   175→                return dict(self._mem[key])
+   176→   176→            ts = self._neg.get(key)
+   177→   177→            if ts and time.time() - ts < NEG_TTL:
+   178→   178→                return {"kind": K_NONE, "lines": [], "plain": None,
+   179→   179→                        "source": None, "instrumental": False}
+   180→   180→        p = self._cache_path(key)
+   181→   181→        if os.path.exists(p) and os.path.getsize(p) > 2:
+   182→   182→            try:
+   183→   183→                with open(p, "r", encoding="utf-8") as f:
+   184→   184→                    data = json.load(f)
+   185→   185→                if data.get("kind") in (K_SYNCED, K_PLAIN, K_INSTRUMENTAL):
+   186→   186→                    data["lines"] = [tuple(x) for x in data.get("lines", [])]
+   187→   187→                    with self._lock:
+   188→   188→                        self._mem[key] = dict(data)
+   189→   189→                    return data
+   190→   190→            except Exception as e:
+   191→   191→                log_error("Lyrics cache read", e)
+   192→   192→        return None
+   193→   193→
+   194→   194→    def _cache_put(self, key, result):
+   195→   195→        with self._lock:
+   196→   196→            self._mem[key] = dict(result)
+   197→   197→        try:
+   198→   198→            with open(self._cache_path(key), "w", encoding="utf-8") as f:
+   199→   199→                json.dump(result, f, ensure_ascii=False)
+   200→   200→        except Exception as e:
+   201→   201→            log_error("Lyrics cache write", e)
+   202→   202→
+   203→   203→    # ---------- сайдкар ----------
+   204→   204→    @staticmethod
+   205→   205→    def find_sidecar(audio_path):
+   206→   206→        """Локальный .lrc/.txt рядом с аудиофайлом (song.lrc у song.mp3)."""
+   207→   207→        if not audio_path:
+   208→   208→            return None
+   209→   209→        base, _ = os.path.splitext(str(audio_path))
+   210→   210→        for ext in (".lrc", ".txt"):
+   211→   211→            cand = base + ext
+   212→   212→            if os.path.exists(cand) and os.path.getsize(cand) > 4:
+   213→   213→                return cand
+   214→   214→        return None
+   215→   215→
+   216→   216→    def _load_sidecar(self, path):
+   217→   217→        try:
+   218→   218→            with open(path, "r", encoding="utf-8", errors="replace") as f:
+   219→   219→                raw = f.read()
+   220→   220→        except Exception as e:
+   221→   221→            log_error("Lyrics sidecar", e)
+   222→   222→            return None
+   223→   223→        lines = parse_lrc(raw)
+   224→   224→        if lines:
+   225→   225→            return {"kind": K_SYNCED, "lines": lines, "plain": None,
+   226→   226→                    "source": "local", "instrumental": False}
+   227→   227→        if raw.strip():
+   228→   228→            return {"kind": K_PLAIN, "lines": [], "plain": raw.strip(),
+   229→   229→                    "source": "local", "instrumental": False}
+   230→   230→        return None
+   231→   231→
+   232→   232→    # ---------- LRCLIB ----------
+   233→   233→    def _http_json(self, url, params):
+   234→   234→        qs = urllib.parse.urlencode(params)
+   235→   235→        req = urllib.request.Request(f"{url}?{qs}", headers={
+   236→   236→            "User-Agent": USER_AGENT, "Accept": "application/json"})
+   237→   237→        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+   238→   238→            return json.loads(resp.read().decode("utf-8", "replace"))
+   239→   239→
+   240→   240→    def _result_from_item(self, item):
+   241→   241→        if not isinstance(item, dict):
+   242→   242→            return None
+   243→   243→        if item.get("instrumental"):
+   244→   244→            return {"kind": K_INSTRUMENTAL, "lines": [], "plain": None,
+   245→   245→                    "source": "lrclib", "instrumental": True}
+   246→   246→        lines = parse_lrc(item.get("syncedLyrics") or "")
+   247→   247→        if lines:
+   248→   248→            return {"kind": K_SYNCED, "lines": lines,
+   249→   249→                    "plain": (item.get("plainLyrics") or "").strip() or None,
+   250→   250→                    "source": "lrclib", "instrumental": False}
+   251→   251→        plain = (item.get("plainLyrics") or "").strip()
+   252→   252→        if plain:
+   253→   253→            return {"kind": K_PLAIN, "lines": [], "plain": plain,
+   254→   254→                    "source": "lrclib", "instrumental": False}
+   255→   255→        return None
+   256→   256→
+   257→   257→    def _search_lrclib(self, artist, title, duration):
+   258→   258→        artist_c = clean_artist(artist)
+   259→   259→        title_c = clean_title(title)
+   260→   260→        # 1) точный get (точнее всего) — при известной длительности
+   261→   261→        #    404 = «в кэше LRCLIB нет» (норма, идём в поиск); остальная сетевая
+   262→   262→        #    боль (лежит, 5xx, лимит) — NetworkError, чтобы НЕ кэшировать «нет»
+   263→   263→        if artist_c and title_c:
+   264→   264→            params = {"artist_name": artist_c, "track_name": title_c}
+   265→   265→            if duration and duration > 20:
+   266→   266→                params["duration"] = int(round(duration))
+   267→   267→            try:
+   268→   268→                res = self._result_from_item(self._http_json(LRCLIB_GET, params))
+   269→   269→                if res:
+   270→   270→                    return res
+   271→   271→            except urllib.error.HTTPError as e:
+   272→   272→                if e.code not in (404, 400):
+   273→   273→                    raise NetworkError(f"LRCLIB get HTTP {e.code}") from e
+   274→   274→            except urllib.error.URLError as e:
+   275→   275→                raise NetworkError(f"LRCLIB get недоступен: {e.reason}") from e
+   276→   276→        # 2) поиск: по названию+артисту, затем просто по названию
+   277→   277→        queries = []
+   278→   278→        if artist_c and title_c:
+   279→   279→            queries.append({"track_name": title_c, "artist_name": artist_c})
+   280→   280→        if title_c:
+   281→   281→            queries.append({"q": f"{artist_c} {title_c}".strip()})
+   282→   282→        if not queries:
+   283→   283→            return None
+   284→   284→        for params in queries:
+   285→   285→            try:
+   286→   286→                items = self._http_json(LRCLIB_SEARCH, params)
+   287→   287→            except urllib.error.HTTPError as e:
+   288→   288→                raise NetworkError(f"LRCLIB search HTTP {e.code}") from e
+   289→   289→            except urllib.error.URLError as e:
+   290→   290→                raise NetworkError(f"LRCLIB search недоступен: {e.reason}") from e
+   291→   291→            except json.JSONDecodeError as e:
+   292→   292→                raise NetworkError(f"LRCLIB search: битый JSON") from e
+   293→   293→            if not isinstance(items, list) or not items:
+   294→   294→                continue
+   295→   295→            pairs = [(i, self._result_from_item(i)) for i in items]
+   296→   296→            pairs = [(i, r) for i, r in pairs if r]
+   297→   297→            if not pairs:
+   298→   298→                continue
+   299→   299→            if duration and duration > 20 and len(pairs) > 1:
+   300→   300→                scored = []
+   301→   301→                for item, res in pairs:
+   302→   302→                    try:
+   303→   303→                        d = float(item.get("duration"))
+   304→   304→                    except (TypeError, ValueError):
+   305→   305→                        d = -1.0
+   306→   306→                    scored.append((abs(d - duration), res))
+   307→   307→                scored.sort(key=lambda p: p[0])
+   308→   308→                return scored[0][1]   # самый близкий по длительности
+   309→   309→            return pairs[0][1]
+   310→   310→        return None
+   311→   311→
+   312→   312→    # ---------- главный вход ----------
+   313→   313→    def fetch(self, artist, title, duration=None, audio_path=None):
+   314→   314→        """Результат вида
+   315→   315→        {"kind": synced|plain|instrumental|none|error,
+   316→   316→         "lines": [(sec, text)], "plain": str|None,
+   317→   317→         "source": local|lrclib|None, "instrumental": bool}
+   318→   318→        Никогда не бросает исключений (вызывается из worker-потока)."""
+   319→   319→        if not str(title or "").strip():
+   320→   320→            return {"kind": K_NONE, "lines": [], "plain": None,
+   321→   321→                    "source": None, "instrumental": False}
+   322→   322→        # 1) сайдкар рядом с файлом — приоритет (пользователь сам положил)
+   323→   323→        side = self.find_sidecar(audio_path)
+   324→   324→        if side:
+   325→   325→            res = self._load_sidecar(side)
+   326→   326→            if res:
+   327→   327→                return res
+   328→   328→        # 2) кэш (память/диск) + негативный TTL
+   329→   329→        key = self.cache_key(artist, title)
+   330→   330→        cached = self._cache_get(key)
+   331→   331→        if cached:
+   332→   332→            return cached
+   333→   333→        # 3) сеть
+   334→   334→        try:
+   335→   335→            res = self._search_lrclib(artist, title, duration)
+   336→   336→        except Exception as e:
+   337→   337→            log_error("Lyrics fetch", e)
+   338→   338→            return {"kind": K_ERROR, "lines": [], "plain": None,
+   339→   339→                    "source": None, "instrumental": False}
+   340→   340→        if res:
+   341→   341→            self._cache_put(key, res)
+   342→   342→            return res
+   343→   343→        with self._lock:
+   344→   344→            self._neg[key] = time.time()
+   345→   345→        return {"kind": K_NONE, "lines": [], "plain": None,
+   346→   346→                "source": None, "instrumental": False}
+   347→   347→
+   348→   348→
+   349→   349→# ============================================================
+   350→   350→# UI-ПАНЕЛЬ «ТЕКСТ ПЕСНИ» (Canvas, Spotify-стиль)
+   351→   351→# ============================================================
+   352→   352→class LyricsPanel(tk.Frame):
+   353→   353→    """Панель текста: шапка (🎤 Текст песни • источник • ✕) + Canvas строк.
+   354→   354→
+   355→   355→    Синхронизированный режим: текущая строка — цвет fg (крупнее, жирнее) на
+   356→   356→    фоне-«пилюле», остальные — fg_secondary; follow держит текущую строку
+   357→   357→    на ~40% высоты; колесо мыши / скроллбар приостанавливают follow на 10 сек;
+   358→   358→    клик по строке — seek (как в Spotify).
+   359→   359→    Обычный режим (plain): те же строки без таймингов, прокрутка вручную."""
+   360→   360→
+   361→   361→    def __init__(self, master, t_func, ui_family, fa_font=None,
+   362→   362→                 seek_callback=None, on_close=None, canvas_height=200):
+   363→   363→        super().__init__(master, bg=COLORS["bg"], padx=10, pady=4)
+   364→   364→        self._t = t_func
+   365→   365→        self._family = ui_family
+   366→   366→        self._fa_font = fa_font
+   367→   367→        self._seek_cb = seek_callback
+   368→   368→        self._on_close = on_close
+   369→   369→
+   370→   370→        # состояние контента
+   371→   371→        self._lines = []            # [(sec, text)] — synced
+   372→   372→        self._plain = None
+   373→   373→        self._kind = K_NONE
+   374→   374→        self._source = None
+   375→   375→        self._chunks = []           # [(y_center, canvas_id, role)]
+   376→   376→        self._cur = -1
+   377→   377→        self._pill = None
+   378→   378→        self._follow = True
+   379→   379→        self._follow_resume_id = None
+   380→   380→        self._anim_id = None
+   381→   381→        self._rebuild_id = None
+   382→   382→        self._font_small = None
+   383→   383→        self._font_cur = None
+   384→   384→        self._state_key = "lyrics_loading"
+   385→   385→
+   386→   386→        # --- шапка ---
+   387→   387→        head = tk.Frame(self, bg=COLORS["bg"])
+   388→   388→        head.pack(fill=tk.X)
+   389→   389→        self.lbl_title = tk.Label(head, text=f"🎤 {t_func('lyrics_title')}",
+   390→   390→                                  bg=COLORS["bg"], fg=COLORS["fg"],
+   391→   391→                                  font=(ui_family, 10, "bold"), anchor="w")
+   392→   392→        self.lbl_title.pack(side=tk.LEFT)
+   393→   393→        self.btn_close = tk.Button(head, text="✕", bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   394→   394→                                   activebackground=COLORS["hover"], activeforeground=COLORS["fg"],
+   395→   395→                                   relief=tk.FLAT, cursor="hand2", bd=0,
+   396→   396→                                   font=(ui_family, 9, "bold"), padx=8, pady=1,
+   397→   397→                                   command=self._close_clicked)
+   398→   398→        self.btn_close.pack(side=tk.RIGHT)
+   399→   399→        self.lbl_state = tk.Label(head, text="", bg=COLORS["bg"],
+   400→   400→                                  fg=COLORS["fg_secondary"],
+   401→   401→                                  font=(ui_family, 8), anchor="e")
+   402→   402→        self.lbl_state.pack(side=tk.RIGHT, padx=(0, 6))
+   403→   403→
+   404→   404→        body = tk.Frame(self, bg=COLORS["bg"])
+   405→   405→        body.pack(fill=tk.BOTH, expand=True)
+   406→   406→
+   407→   407→        self.canvas = tk.Canvas(body, height=canvas_height, bg=COLORS["bg"],
+   408→   408→                                highlightthickness=0, bd=0)
+   409→   409→        self.sb = ttk.Scrollbar(body, orient=tk.VERTICAL, command=self._on_sb,
+   410→   410→                                style="Custom.Vertical.TScrollbar")
+   411→   411→        self.canvas.configure(yscrollcommand=self.sb.set)
+   412→   412→        self.sb.pack(side=tk.RIGHT, fill=tk.Y)
+   413→   413→        self.canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+   414→   414→
+   415→   415→        # пилюля «вернуться к текущей строке» — появляется при ручной прокрутке
+   416→   416→        self.btn_follow = tk.Button(self, text=t_func("lyrics_follow"),
+   417→   417→                                    bg=COLORS["accent"], fg=COLORS["accent_fg"],
+   418→   418→                                    activebackground=COLORS["accent_hover"],
+   419→   419→                                    activeforeground=COLORS["accent_fg"],
+   420→   420→                                    relief=tk.FLAT, cursor="hand2", bd=0,
+   421→   421→                                    font=(ui_family, 8, "bold"), padx=10, pady=3,
+   422→   422→                                    command=self._jump_to_current)
+   423→   423→        self.btn_follow.place_forget()
+   424→   424→
+   425→   425→        self.canvas.bind("<MouseWheel>", self._manual_scroll)
+   426→   426→        self.canvas.bind("<Button-4>", self._manual_scroll)
+   427→   427→        self.canvas.bind("<Button-5>", self._manual_scroll)
+   428→   428→        self.canvas.bind("<Button-1>", self._on_click)
+   429→   429→        self.canvas.bind("<Configure>", lambda e: self._schedule_rebuild())
+   430→   430→        self.bind("<Destroy>", self._on_destroy)
+   431→   431→
+   432→   432→        self._set_state_text()
+   433→   433→
+   434→   434→    # ---------- публичный API ----------
+   435→   435→    def refresh_texts(self):
+   436→   436→        """Язык сменился — обновляем подписи."""
+   437→   437→        self.lbl_title.configure(text=f"🎤 {self._t('lyrics_title')}")
+   438→   438→        self.btn_follow.configure(text=self._t("lyrics_follow"))
+   439→   439→        self._set_state_text()
+   440→   440→        self._schedule_rebuild()
+   441→   441→
+   442→   442→    def refresh_theme(self):
+   443→   443→        """Тема сменилась — перекрашиваем всё по ролям из живого COLORS."""
+   444→   444→        self.configure(bg=COLORS["bg"])
+   445→   445→        for w in self.winfo_children():
+   446→   446→            try:
+   447→   447→                w.configure(bg=COLORS["bg"])
+   448→   448→            except tk.TclError:
+   449→   449→                pass
+   450→   450→        self.lbl_title.configure(fg=COLORS["fg"])
+   451→   451→        self.lbl_state.configure(fg=COLORS["fg_secondary"])
+   452→   452→        self.btn_close.configure(bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+   453→   453→                                 activebackground=COLORS["hover"],
+   454→   454→                                 activeforeground=COLORS["fg"])
+   455→   455→        self.canvas.configure(bg=COLORS["bg"])
+   456→   456→        self.btn_follow.configure(bg=COLORS["accent"], fg=COLORS["accent_fg"],
+   457→   457→                                  activebackground=COLORS["accent_hover"],
+   458→   458→                                  activeforeground=COLORS["accent_fg"])
+   459→   459→        self._restyle_all()
+   460→   460→        self._place_pill()
+   461→   461→
+   462→   462→    def set_message(self, key):
+   463→   463→        """Произвольное сообщение вместо строк (загрузка / нет трека / ошибка)."""
+   464→   464→        self._kind = K_NONE
+   465→   465→        self._lines = []
+   466→   466→        self._plain = None
+   467→   467→        self._cur = -1
+   468→   468→        self._state_key = key
+   469→   469→        self._set_state_text()
+   470→   470→        self._rebuild_content()
+   471→   471→
+   472→   472→    def set_loading(self):
+   473→   473→        self.set_message("lyrics_loading")
+   474→   474→
+   475→   475→    def set_result(self, result):
+   476→   476→        """result — словарь из LyricsFetcher.fetch()."""
+   477→   477→        self._kind = result.get("kind", K_NONE)
+   478→   478→        self._source = result.get("source")
+   479→   479→        self._lines = [tuple(x) for x in result.get("lines", [])]
+   480→   480→        self._plain = result.get("plain")
+   481→   481→        self._cur = -1
+   482→   482→        self._follow = True
+   483→   483→        self._hide_follow_btn()
+   484→   484→        local = self._source == "local"
+   485→   485→        key = {
+   486→   486→            K_SYNCED: "lyrics_state_local" if local else "lyrics_state_synced",
+   487→   487→            K_PLAIN: "lyrics_state_local_plain" if local else "lyrics_state_plain",
+   488→   488→            K_INSTRUMENTAL: "lyrics_state_instrumental",
+   489→   489→            K_NONE: "lyrics_state_none",
+   490→   490→            K_ERROR: "lyrics_state_error",
+   491→   491→        }.get(self._kind, "lyrics_state_none")
+   492→   492→        self._state_key = key
+   493→   493→        self._set_state_text()
+   494→   494→        self._rebuild_content()
+   495→   495→
+   496→   496→    def update_position(self, pos):
+   497→   497→        """Тик позиции (раз в 500 мс). При смене строки трогаем 2 айтема."""
+   498→   498→        if self._kind != K_SYNCED or not self._lines:
+   499→   499→            return
+   500→   500→        idx = self._line_index_at(pos)
+   501→   501→        if idx == self._cur:
+   502→   502→            return
+   503→   503→        old = self._cur
+   504→   504→        self._cur = idx
+   505→   505→        self._style_line(old)
+   506→   506→        self._style_line(idx)
+   507→   507→        self._place_pill()
+   508→   508→        if self._follow:
+   509→   509→            self._scroll_to_current()
+   510→   510→
+   511→   511→    # ---------- внутреннее ----------
+   512→   512→    def _set_state_text(self):
+   513→   513→        self.lbl_state.configure(text=self._t(self._state_key))
+   514→   514→
+   515→   515→    def _line_index_at(self, pos):
+   516→   516→        """Индекс строки, которая сейчас поёт: последняя с t <= pos."""
+   517→   517→        if not self._lines:
+   518→   518→            return -1
+   519→   519→        times = [t for (t, _) in self._lines]
+   520→   520→        return max(-1, bisect.bisect_right(times, float(pos or 0)) - 1)
+   521→   521→
+   522→   522→    def _fonts(self):
+   523→   523→        if self._font_small is None:
+   524→   524→            self._font_small = tkfont.Font(family=self._family, size=11)
+   525→   525→            self._font_cur = tkfont.Font(family=self._family, size=13, weight="bold")
+   526→   526→        return self._font_small, self._font_cur
+   527→   527→
+   528→   528→    def _wrap_chunks(self, text, font, width):
+   529→   529→        """Длинная строка -> несколько визуальных кусков по ширине канваса.
+   530→   530→        Меряем ЖИРНЫМ шрифтом (он шире), чтобы при подсветке текст не резался."""
+   531→   531→        width = max(int(width), 160)
+   532→   532→        words = text.split()
+   533→   533→        if not words:
+   534→   534→            return [text]
+   535→   535→        chunks, cur = [], ""
+   536→   536→        for w in words:
+   537→   537→            trial = f"{cur} {w}".strip()
+   538→   538→            if not cur or font.measure(trial) <= width:
+   539→   539→                cur = trial
+   540→   540→            else:
+   541→   541→                chunks.append(cur)
+   542→   542→                cur = w
+   543→   543→        if cur:
+   544→   544→            chunks.append(cur)
+   545→   545→        return chunks
+   546→   546→
+   547→   547→    def _rebuild_content(self):
+   548→   548→        try:
+   549→   549→            self.canvas.delete("all")
+   550→   550→        except tk.TclError:
+   551→   551→            return
+   552→   552→        self._chunks = []
+   553→   553→        self._pill = None
+   554→   554→        view_h = max(int(self.canvas.winfo_height() or 200), 120)
+   555→   555→        w = max(int(self.canvas.winfo_width() or 380), 200) - 30
+   556→   556→
+   557→   557→        if self._kind in (K_NONE, K_ERROR, K_INSTRUMENTAL) and not self._lines:
+   558→   558→            cid = self.canvas.create_text(
+   559→   559→                w // 2 + 15, view_h // 2, text=self._t(self._state_key), width=w,
+   560→   560→                fill=COLORS["fg_secondary"], font=(self._family, 9, "italic"),
+   561→   561→                anchor="center", justify="center", tags=("msg",))
+   562→   562→            self._chunks = [(view_h // 2, cid, "msg")]
+   563→   563→            return
+   564→   564→
+   565→   565→        if self._kind == K_PLAIN:
+   566→   566→            self._build_plain(w)
+   567→   567→            return
+   568→   568→
+   569→   569→        # --- synced: строка = логическая линия, куски = визуальные ---
+   570→   570→        f_small, f_cur = self._fonts()
+   571→   571→        line_gap = 12
+   572→   572→        chunk_gap = 4
+   573→   573→        y = view_h * 0.4
+   574→   574→        for li, (_, text) in enumerate(self._lines):
+   575→   575→            parts = self._wrap_chunks(text, f_cur, w)
+   576→   576→            first_y = y
+   577→   577→            for part in parts:
+   578→   578→                cid = self.canvas.create_text(
+   579→   579→                    w // 2 + 15, y, text=part, fill=COLORS["fg_secondary"],
+   580→   580→                    font=f_small, anchor="center", tags=("line", str(li)))
+   581→   581→                self._chunks.append((y, cid, "dim"))
+   582→   582→                y += f_small.metrics("linespace") + chunk_gap
+   583→   583→            y = first_y + f_small.metrics("linespace") + line_gap
+   584→   584→        y += view_h * 0.3
+   585→   585→        self.canvas.configure(scrollregion=(0, 0, w + 30, y))
+   586→   586→        self._style_line(self._cur)
+   587→   587→        self._place_pill()
+   588→   588→
+   589→   589→    def _build_plain(self, w):
+   590→   590→        """Plain-текст: те же текст-айтемы, ручная прокрутка, без подсветки."""
+   591→   591→        f_small, _ = self._fonts()
+   592→   592→        y = 14
+   593→   593→        for para in (self._plain or "").splitlines():
+   594→   594→            para = para.strip()
+   595→   595→            if not para:
+   596→   596→                y += f_small.metrics("linespace") // 2
+   597→   597→                continue
+   598→   598→            for part in self._wrap_chunks(para, f_small, w):
+   599→   599→                cid = self.canvas.create_text(
+   600→   600→                    15, y, text=part, fill=COLORS["fg"],
+   601→   601→                    font=f_small, anchor="nw", tags=("plain",))
+   602→   602→                self._chunks.append((y, cid, "plain"))
+   603→   603→                y += f_small.metrics("linespace") + 2
+   604→   604→        self.canvas.configure(scrollregion=(0, 0, w + 30, y + 14))
+   605→   605→        self.canvas.yview_moveto(0)
+   606→   606→
+   607→   607→    # ---------- стили ----------
+   608→   608→    def _restyle_all(self):
+   609→   609→        """Перекрашивает ВСЕ строки под текущий self._cur (смена темы, rebuild)."""
+   610→   610→        f_small, f_cur = self._fonts()
+   611→   611→        for (_, cid, role) in self._chunks:
+   612→   612→            if role != "dim":
+   613→   613→                continue
+   614→   614→            tags = self.canvas.gettags(cid)
+   615→   615→            if not tags or tags[0] != "line":
+   616→   616→                continue
+   617→   617→            try:
+   618→   618→                li = int(tags[1])
+   619→   619→            except (IndexError, ValueError):
+   620→   620→                continue
+   621→   621→            is_cur = li == self._cur
+   622→   622→            try:
+   623→   623→                self.canvas.itemconfigure(
+   624→   624→                    cid,
+   625→   625→                    fill=COLORS["fg"] if is_cur else COLORS["fg_secondary"],
+   626→   626→                    font=f_cur if is_cur else f_small)
+   627→   627→            except tk.TclError:
+   628→   628→                pass
+   629→   629→
+   630→   630→    def _style_line(self, li):
+   631→   631→        """Перекрашивает ОДНУ логическую строку (все её визуальные куски)."""
+   632→   632→        if li < 0:
+   633→   633→            return
+   634→   634→        f_small, f_cur = self._fonts()
+   635→   635→        is_cur = li == self._cur
+   636→   636→        fill = COLORS["fg"] if is_cur else COLORS["fg_secondary"]
+   637→   637→        font = f_cur if is_cur else f_small
+   638→   638→        tag = "line"
+   639→   639→        for (_, cid, role) in self._chunks:
+   640→   640→            if role != "dim":
+   641→   641→                continue
+   642→   642→            tags = self.canvas.gettags(cid)
+   643→   643→            if tags and tags[0] == tag and tags[1] == str(li):
+   644→   644→                try:
+   645→   645→                    self.canvas.itemconfigure(cid, fill=fill, font=font)
+   646→   646→                except tk.TclError:
+   647→   647→                    pass
+   648→   648→
+   649→   649→    def _place_pill(self):
+   650→   650→        """Фон-плашка за текущей строкой: объединённый bbox всех её кусков."""
+   651→   651→        if self._cur < 0 or self._kind != K_SYNCED:
+   652→   652→            return
+   653→   653→        x1 = y1 = None
+   654→   654→        x2 = y2 = None
+   655→   655→        for (_, cid, role) in self._chunks:
+   656→   656→            if role != "dim":
+   657→   657→                continue
+   658→   658→            tags = self.canvas.gettags(cid)
+   659→   659→            if tags and tags[0] == "line" and tags[1] == str(self._cur):
+   660→   660→                bbox = self.canvas.bbox(cid)
+   661→   661→                if not bbox:
+   662→   662→                    continue
+   663→   663→                a, b, c, d = bbox
+   664→   664→                x1 = a if x1 is None else min(x1, a)
+   665→   665→                y1 = b if y1 is None else min(y1, b)
+   666→   666→                x2 = c if x2 is None else max(x2, c)
+   667→   667→                y2 = d if y2 is None else max(y2, d)
+   668→   668→        if x1 is None:
+   669→   669→            return
+   670→   670→        if self._pill is not None and self.canvas.type(self._pill):
+   671→   671→            self.canvas.coords(self._pill, x1 - 10, y1 - 4, x2 + 10, y2 + 4)
+   672→   672→        else:
+   673→   673→            self._pill = self.canvas.create_rectangle(
+   674→   674→                x1 - 10, y1 - 4, x2 + 10, y2 + 4,
+   675→   675→                fill=COLORS["bg_secondary"], outline=COLORS["border"], width=1,
+   676→   676→                tags=("pill",))
+   677→   677→            self.canvas.tag_lower("pill", "line")
+   678→   678→        self.canvas.itemconfigure(self._pill, fill=COLORS["bg_secondary"],
+   679→   679→                                  outline=COLORS["border"])
+   680→   680→
+   681→   681→    def _scroll_to_current(self):
+   682→   682→        if self._cur < 0:
+   683→   683→            return
+   684→   684→        target = None
+   685→   685→        for (_, cid, role) in self._chunks:
+   686→   686→            tags = self.canvas.gettags(cid)
+   687→   687→            if role == "dim" and tags and tags[0] == "line" and tags[1] == str(self._cur):
+   688→   688→                target = self._chunks_chords(cid)
+   689→   689→                break
+   690→   690→        if target is None:
+   691→   691→            return
+   692→   692→        try:
+   693→   693→            view_h = max(self.canvas.winfo_height(), 1)
+   694→   694→            sr = self.canvas.tk.splitlist(self.canvas.cget("scrollregion"))
+   695→   695→            total = float(sr[3]) if len(sr) >= 4 else 0.0
+   696→   696→            if total <= 0:
+   697→   697→                return
+   698→   698→            frac = max(0.0, min(1.0, (target - view_h * 0.4) / total))
+   699→   699→            self._animate_scroll(frac)
+   700→   700→        except Exception:
+   701→   701→            pass
+   702→   702→
+   703→   703→    def _chunks_chords(self, cid):
+   704→   704→        try:
+   705→   705→            bbox = self.canvas.bbox(cid)
+   706→   706→            return (bbox[1] + bbox[3]) / 2.0 if bbox else 0.0
+   707→   707→        except tk.TclError:
+   708→   708→            return 0.0
+   709→   709→
+   710→   710→    def _animate_scroll(self, frac, step=0):
+   711→   711→        """Подезд за 4 шага по 40 мс — глазам приятно, CPU почти ноль."""
+   712→   712→        try:
+   713→   713→            cur = self.canvas.yview()[0]
+   714→   714→            if step >= 4:
+   715→   715→                self.canvas.yview_moveto(frac)
+   716→   716→                self._anim_id = None
+   717→   717→                return
+   718→   718→            k = 0.45
+   719→   719→            self.canvas.yview_moveto(cur + (frac - cur) * k)
+   720→   720→        except tk.TclError:
+   721→   721→            self._anim_id = None
+   722→   722→            return
+   723→   723→        self._anim_id = self.after(40, lambda: self._animate_scroll(frac, step + 1))
+   724→   724→
+   725→   725→    # ---------- follow / ручная прокрутка ----------
+   726→   726→    def _manual_scroll(self, event=None):
+   727→   727→        """Пользователь листает сам — follow пауза 10 сек, потом вернётся сама."""
+   728→   728→        self._follow = False
+   729→   729→        num = getattr(event, "num", None)
+   730→   730→        delta = getattr(event, "delta", 0) or 0
+   731→   731→        try:
+   732→   732→            if num == 4 or delta > 0:
+   733→   733→                self.canvas.yview_scroll(-1, "units")
+   734→   734→            elif num == 5 or delta < 0:
+   735→   735→                self.canvas.yview_scroll(1, "units")
+   736→   736→        except tk.TclError:
+   737→   737→            pass
+   738→   738→        self._show_follow_btn()
+   739→   739→        if self._follow_resume_id:
+   740→   740→            try:
+   741→   741→                self.after_cancel(self._follow_resume_id)
+   742→   742→            except Exception:
+   743→   743→                pass
+   744→   744→        self._follow_resume_id = self.after(10000, self._resume_follow)
+   745→   745→        return "break"
+   746→   746→
+   747→   747→    def _on_sb(self, first, last):
+   748→   748→        """Drag скроллбара — тоже ручная прокрутка (follow пауза)."""
+   749→   749→        try:
+   750→   750→            self.canvas.yview_moveto(first)
+   751→   751→        except tk.TclError:
+   752→   752→            pass
+   753→   753→        self._follow = False
+   754→   754→        self._show_follow_btn()
+   755→   755→        if self._follow_resume_id:
+   756→   756→            try:
+   757→   757→                self.after_cancel(self._follow_resume_id)
+   758→   758→            except Exception:
+   759→   759→                pass
+   760→   760→        self._follow_resume_id = self.after(10000, self._resume_follow)
+   761→   761→
+   762→   762→    def _resume_follow(self):
+   763→   763→        self._follow_resume_id = None
+   764→   764→        self._follow = True
+   765→   765→        self._hide_follow_btn()
+   766→   766→        if self._cur >= 0:
+   767→   767→            self._scroll_to_current()
+   768→   768→
+   769→   769→    def _jump_to_current(self):
+   770→   770→        self._follow = True
+   771→   771→        self._hide_follow_btn()
+   772→   772→        if self._follow_resume_id:
+   773→   773→            try:
+   774→   774→                self.after_cancel(self._follow_resume_id)
+   775→   775→            except Exception:
+   776→   776→                pass
+   777→   777→            self._follow_resume_id = None
+   778→   778→        if self._cur >= 0:
+   779→   779→            self._scroll_to_current()
+   780→   780→
+   781→   781→    def _show_follow_btn(self):
+   782→   782→        try:
+   783→   783→            self.btn_follow.place(relx=1.0, rely=1.0, x=-6, y=-6, anchor="se")
+   784→   784→        except tk.TclError:
+   785→   785→            pass
+   786→   786→
+   787→   787→    def _close_clicked(self):
+   788→   788→        """✕ в шапке: отдаём закрытие главному окну и не зовём его второй раз
+   789→   789→        при destroy (тк _on_close обнуляется)."""
+   790→   790→        if self._on_close:
+   791→   791→            cb, self._on_close = self._on_close, None
+   792→   792→            try:
+   793→   793→                cb()
+   794→   794→            except Exception as e:
+   795→   795→                log_error("Lyrics close", e)
+   796→   796→
+   797→   797→    def _hide_follow_btn(self):
+   798→   798→        try:
+   799→   799→            self.btn_follow.place_forget()
+   800→   800→        except tk.TclError:
+   801→   801→            pass
+   802→   802→
+   803→   803→    # ---------- клик по строке = перемотка ----------
+   804→   804→    def _on_click(self, event):
+   805→   805→        if self._kind != K_SYNCED or not self._seek_cb:
+   806→   806→            return
+   807→   807→        try:
+   808→   808→            cx = self.canvas.canvasx(event.x)
+   809→   809→            cy = self.canvas.canvasy(event.y)
+   810→   810→            best_li, best_d = None, None
+   811→   811→            for (_, cid, role) in self._chunks:
+   812→   812→                if role != "dim":
+   813→   813→                    continue
+   814→   814→                tags = self.canvas.gettags(cid)
+   815→   815→                if not tags or tags[0] != "line":
+   816→   816→                    continue
+   817→   817→                bbox = self.canvas.bbox(cid)
+   818→   818→                if not bbox:
+   819→   819→                    continue
+   820→   820→                mx = (bbox[0] + bbox[2]) / 2.0
+   821→   821→                my = (bbox[1] + bbox[3]) / 2.0
+   822→   822→                d = (mx - cx) ** 2 + (my - cy) ** 2
+   823→   823→                if best_d is None or d < best_d:
+   824→   824→                    best_d, best_li = d, int(tags[1])
+   825→   825→            if best_li is not None and 0 <= best_li < len(self._lines):
+   826→   826→                self._seek_cb(float(self._lines[best_li][0]))
+   827→   827→        except Exception as e:
+   828→   828→            log_error("Lyrics click", e)
+   829→   829→
+   830→   830→    # ---------- пересборка при ресайзе (дебаунс) ----------
+   831→   831→    def _schedule_rebuild(self):
+   832→   832→        if self._rebuild_id:
+   833→   833→            try:
+   834→   834→                self.after_cancel(self._rebuild_id)
+   835→   835→            except Exception:
+   836→   836→                pass
+   837→   837→        self._rebuild_id = self.after(150, self._rebuild_now)
+   838→   838→
+   839→   839→    def _rebuild_now(self):
+   840→   840→        self._rebuild_id = None
+   841→   841→        self._rebuild_content()
+   842→   842→
+   843→   843→    # ---------- прочее ----------
+   844→   844→    def _on_destroy(self, event=None):
+   845→   845→        for aid in (self._follow_resume_id, self._anim_id, self._rebuild_id):
+   846→   846→            if aid:
+   847→   847→                try:
+   848→   848→                    self.after_cancel(aid)
+   849→   849→                except Exception:
+   850→   850→                    pass
+   851→   851→        if self._on_close and event is not None and event.widget is self:
+   852→   852→            cb, self._on_close = self._on_close, None
+   853→   853→            cb()
+   854→   854→
