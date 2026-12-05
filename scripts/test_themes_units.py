@@ -52,8 +52,8 @@ check("next(gta6)=cyber", TH.next_theme("gta6") == "cyber")
 check("next(cyber)=dark (замыкание круга)", TH.next_theme("cyber") == "dark")
 check("next(bogus)=dark (безопасно)", TH.next_theme("bogus") == "dark")
 
-# 6. Бренд-цвета не зависят от темы: 6 сервисов, все hex
-check("BRAND_COLORS: 6 сервисов", len(TH.BRAND_COLORS) == 6)
+# 6. Бренд-цвета не зависят от темы: 8 сервисов (v1.3.20 + HearThis/ccMixter), все hex
+check("BRAND_COLORS: 8 сервисов", len(TH.BRAND_COLORS) == 8)
 check("бренды hex", all(str(v).startswith("#") for v in TH.BRAND_COLORS.values()))
 
 # 7. src_badges() в main.py: бейджи берут адаптированные варианты сервисных
@@ -61,7 +61,7 @@ check("бренды hex", all(str(v).startswith("#") for v in TH.BRAND_COLORS.va
 import importlib
 importlib.reload(M)
 _palette_before = dict(TH.COLORS)
-check("src_badges(): 6 бейджей", len(M.src_badges()) == 6)
+check("src_badges(): 8 бейджей", len(M.src_badges()) == 8)
 TH.apply_theme("light")
 check("SC бейдж (light) = бренд-оранжевый",
       M.src_badges()["soundcloud"][1] == TH.BRAND_COLORS["soundcloud"])

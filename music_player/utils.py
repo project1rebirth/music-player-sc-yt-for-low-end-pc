@@ -17,7 +17,8 @@ LYRICS_CACHE = CACHE_DIR / "lyrics"   # тексты песен (.json) — v1.3
 CONFIG_FILE = APP_DIR / "config.json"
 LOG_FILE = APP_DIR / "player.log"
 
-MAX_CACHE_MB = 500
+MAX_CACHE_MB = 500  # дефолт лимита (фактический лимит живёт в config.cache_limit_mb
+                    # и обслуживается CacheManager из cache_manager.py — v1.3.20)
 
 # Sentinel: загрузка отменена (пользователь выбрал другой трек).
 # Живёт здесь, чтобы audio_player и youtube_api использовали один и тот же.
@@ -67,7 +68,15 @@ def load_config():
             "lyrics_open": False     # панель «Текст песни» открыта при старте
         },
         "volume": 0.7,
-        "cache_limit_mb": 500
+        "cache_limit_mb": 500,
+        # Кэш (v1.3.20): по умолчанию аудио-кэш переживает перезапуск —
+        # повтор избранного/свежих треков мгновенный даже после закрытия плеера.
+        "cache": {
+            "keep_audio_on_exit": True
+        },
+        # Мастер первого запуска (v1.3.20): False = показать окно настройки
+        # (тема -> язык -> остальное). Записывается в True после завершения.
+        "setup_done": False
     }
     if CONFIG_FILE.exists():
         try:
@@ -125,52 +134,50 @@ def load_from_cache(url, subdir="covers", binary=True):
         log_error(f"Ошибка чтения кэша {url}", e)
         return None
 
-def cleanup_cache():
+# Ленивые обёртки над CacheManager (v1.3.20): единый учёт audio+covers+lyrics,
+# лимит из config.cache_limit_mb, защита играющего файла, удаление EQ-вариантов.
+# Импорт внутри функций — cache_manager.py импортирует константы отсюда,
+# обратный импорт на верхнем уровне дал бы цикл.
+
+def get_cache_manager():
+    from cache_manager import cache_manager
+    return cache_manager
+
+
+def sync_cache_limit_from_config(cfg=None):
+    """Прочитать cache_limit_mb из конфига в менеджер. Зовётся при старте и
+    после сохранения настроек. Возвращает текущий лимит."""
     try:
-        total = 0
-        files = []
-        for subdir in [COVERS_CACHE, AUDIO_CACHE]:
-            for f in subdir.iterdir():
-                if f.is_file():
-                    size = f.stat().st_size
-                    total += size
-                    files.append((f.stat().st_mtime, size, f))
-        limit = MAX_CACHE_MB * 1024 * 1024
-        if total > limit:
-            files.sort()
-            for mtime, size, f in files:
-                if total <= limit:
-                    break
-                try:
-                    f.unlink()
-                    total -= size
-                    log_info(f"Удален из кэша: {f.name}")
-                except:
-                    pass
+        cm = get_cache_manager()
+        cm.set_limit((cfg or load_config()).get("cache_limit_mb", MAX_CACHE_MB))
+        return cm.limit_mb
+    except Exception as e:
+        log_error("cache limit sync", e)
+        return MAX_CACHE_MB
+
+
+def cleanup_cache():
+    """LRU-подрезка кэша до лимита (совместимая обёртка — зовётся из
+    audio_player после каждой скачки)."""
+    try:
+        get_cache_manager().cleanup()
     except Exception as e:
         log_error("Ошибка очистки кэша", e)
+
 
 # Кэш размера кэша на диске: статус-бар спрашивает его часто, а полный проход
 # по сотням файлов кэша — лишний дисковый I/O (на low-end с HDD это заметно).
 # Обновляем не чаще раза в 30 сек, после скачивания кэш и так подрезается.
-_SIZE_CACHE = {"t": 0.0, "v": 0.0}
 
 
 def get_cache_size_mb():
-    now = time.time()
-    if now - _SIZE_CACHE["t"] < 30:
-        return _SIZE_CACHE["v"]
-    total = 0
-    for subdir in [COVERS_CACHE, AUDIO_CACHE]:
-        try:
-            for f in subdir.iterdir():
-                if f.is_file():
-                    total += f.stat().st_size
-        except Exception:
-            pass
-    _SIZE_CACHE["t"] = now
-    _SIZE_CACHE["v"] = round(total / (1024 * 1024), 1)
-    return _SIZE_CACHE["v"]
+    """Суммарный размер кэша (audio+covers+lyrics) в MB — теперь через
+    CacheManager, который кэширует размеры каталогов на 30 сек."""
+    try:
+        return get_cache_manager().stats()["total"]
+    except Exception as e:
+        log_error("cache size", e)
+        return 0.0
 
 def download_image_urllib(url, save_path, timeout=10):
     if not url:

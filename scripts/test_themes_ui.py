@@ -37,6 +37,17 @@ def check(name, cond, extra=""):
 # глушим модальные диалоги
 import tkinter as tk
 from tkinter import ttk
+import json as _json
+# тест ждёт СТАРТ с dark: текущий config.json мог остаться от мастера/других тестов
+try:
+    _cur = _json.load(open(_cfg_path, encoding="utf-8")) if os.path.exists(_cfg_path) else {}
+except Exception:
+    _cur = {}
+_cur.setdefault("ui", {})["theme"] = "dark"
+_cur["setup_done"] = True  # v1.3.20: без мастера
+with open(_cfg_path, "w", encoding="utf-8") as _f:
+    _json.dump(_cur, _f, ensure_ascii=False)
+
 import main as M
 M.messagebox.showerror = lambda *a, **k: None
 M.messagebox.showwarning = lambda *a, **k: None

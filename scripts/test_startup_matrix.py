@@ -1,10 +1,13 @@
-"""MATRIX v1.3.17: полная матрица запусков "python main.py" + крайние случаи конфига.
+"""MATRIX v1.3.20: полная матрица запусков "python main.py" + крайние случаи конфига.
 
 Часть 1: 9 тем x 2 icon_mode (emoji/plain) x 2 языка (ru/en) = 36 запусков.
 Часть 2 (флаг --config-edge): 8 крайних случаев config.json:
   нет файла / битый JSON / пустой {} / None client_id / без секции soundcloud /
   theme не строкой / неизвестный язык / неизвестные лишние ключи.
 Критерий каждого кейса: "[INFO] Launch" в player.log за 40 с И нет Traceback в stderr.
+MP_SETUP=0: мастер первого запуска (v1.3.20) в матрице отключается — он ждёт
+ввода пользователя и без клика блокировал бы Launch; сам мастер покрыт
+test_wizard.py (в т.ч. реальный первый запуск subprocess'ом).
 Запуск: DISPLAY=:99 SDL_AUDIODRIVER=dummy python3 scripts/test_startup_matrix.py [--config-edge]
 """
 import json
@@ -29,6 +32,7 @@ def run_case(case_name, mode, config_obj, timeout=40):
     tmp = tempfile.mkdtemp(prefix="mp_matrix_")
     env = dict(os.environ)
     env["SDL_AUDIODRIVER"] = "dummy"
+    env["MP_SETUP"] = "0"  # мастер ждёт кликов — в матрице автозапусков отключён
 
     paths = {name: os.path.join(MUSIC, name) for name in TRACKED}
     bak = {p: (open(p, "rb").read() if os.path.exists(p) else None) for p in paths.values()}
@@ -92,7 +96,9 @@ def run_case(case_name, mode, config_obj, timeout=40):
 def base_cfg(**over):
     cfg = {"soundcloud": {"client_id": None}, "queue": {},
            "youtube": {"allow_explicit": False, "cookies": ""},
-           "ui": {"icon_mode": "emoji", "theme": "dark"}, "lang": "ru"}
+           "ui": {"icon_mode": "emoji", "theme": "dark"}, "lang": "ru",
+           "setup_done": True,  # v1.3.20: плеер уже настроен — без мастера
+           "cache_limit_mb": 500}
     for k, v in over.items():
         if k == "ui":
             cfg["ui"].update(v)

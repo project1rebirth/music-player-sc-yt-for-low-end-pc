@@ -209,6 +209,38 @@ def main():
     except Exception as e:
         rec("youtube", "цикл", "SKIP" if env_skip(e) else "FAIL", f"{type(e).__name__}: {str(e)[:90]}")
 
+    # ---------- HearThis (v1.3.20 — ремиксы) ----------
+    print("\n=== hearthis ===")
+    try:
+        from hearthis_api import HearThisAPI, HearThisRateLimited
+        hh = HearThisAPI()
+        res = search_retry(hh, "remix", 20)
+        rec("hearthis", "поиск", "PASS" if res else "FAIL", f"{len(res or [])} треков")
+        t = pick_short(res)
+        su = hh.get_stream_url(t["id"])
+        full_cycle("hearthis", hh, dict(t, source="hearthis"), su)
+    except Exception as e:
+        # лимит /search/ для датацентр-IP — честный SKIP, дома работает
+        lim = isinstance(e, HearThisRateLimited)
+        rec("hearthis", "цикл", "SKIP" if (lim or env_skip(e)) else "FAIL",
+            ("лимит /search/ с этого IP (дома работает)" if lim else f"{type(e).__name__}: {str(e)[:90]}"))
+
+    # ---------- ccMixter (v1.3.20 — целиком ремиксы) ----------
+    print("\n=== ccmixter ===")
+    try:
+        from ccmixter_api import CcMixterAPI
+        ccm = CcMixterAPI()
+        res = ccm.search("remix", limit=20)
+        rec("ccmixter", "поиск", "PASS" if res else "FAIL", f"{len(res or [])} треков")
+        t = res[0] if res else None
+        su = t.get("url") if t else None
+        if not su:
+            # у загрузки нет mp3-файла — добираем через ids=
+            su = ccm.get_stream_url(t["id"]) if t else None
+        full_cycle("ccmixter", ccm, dict(t, source="ccmixter"), su)
+    except Exception as e:
+        rec("ccmixter", "цикл", "SKIP" if env_skip(e) else "FAIL", f"{type(e).__name__}: {str(e)[:90]}")
+
     print("\n" + "=" * 64)
     print(f"МАТРИЦА ИСТОЧНИКОВ: PASS={OK}  FAIL={FAIL}  SKIP={SKIP}")
     for src, step, st, det in rows:

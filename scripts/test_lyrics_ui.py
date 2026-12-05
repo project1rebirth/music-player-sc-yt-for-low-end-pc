@@ -32,7 +32,7 @@ check("i18n ru: все ключи lyrics", RU_KEYS.issubset(set(M.I18N["ru"].key
 check("i18n en: все ключи lyrics", RU_KEYS.issubset(set(M.I18N["en"].keys())),
       str(RU_KEYS - set(M.I18N["en"].keys())))
 check("иконка lyrics в обоих наборах", "lyrics" in ICONS_EMOJI and "lyrics" in ICONS_PLAIN)
-check("VERSION 1.3.19", M.VERSION == "1.3.19", M.VERSION)
+check("VERSION 1.3.x (актуальная)", M.VERSION == "1.3.20", M.VERSION)
 check("кэш lyrics = cache/lyrics", str(LY.CACHE_DIR).endswith("cache") and
       os.path.isdir(os.path.join(str(LY.CACHE_DIR), "lyrics")))
 

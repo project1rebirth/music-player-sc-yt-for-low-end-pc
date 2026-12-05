@@ -1,6 +1,12 @@
 """
-Music Player v1.3.18 (6 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
-SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius
+Music Player v1.3.20 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius + HearThis + ccMixter
+v1.3.20: источники ремиксов (HearThis.at — «SoundCloud для ремиксов», ccMixter —
+сайт целиком про ремиксы на CC), мастер первого запуска в стиле установщика
+Windows (тема -> язык -> остальное, только на самом первом старте) и переделка
+кэша: единый CacheManager (audio+covers+lyrics, лимит из config, LRU, защита
+играющего трека, EQ-варианты удаляются вместе с оригиналом), аудио-кэш по
+умолчанию переживает перезапуск, кэш результатов поиска с TTL, раздел «Кэш» в ⚙.
 Метаданные: карточка трека (обложка, альбом, год, жанры, био) + окно «О треке»
 для любого трека из поиска/избранного (ПКМ).
 Текст песни как в Spotify (🎤 / Ctrl+L): синхронизированные строки LRCLIB/.lrc,
@@ -11,6 +17,7 @@ Low-end: yt-dlp живёт в отдельном процессе, ОЗУ-кэш
 import os
 import sys
 import queue
+import time
 import urllib.request
 import threading
 import gc  # размет мусора после тяжёлых пайплайнов (PIL/Tk циклы) — только после крупных событий
@@ -20,13 +27,16 @@ from PIL import Image, ImageTk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from utils import log_info, log_error, load_config, save_config, get_cache_size_mb
+from utils import (log_info, log_error, load_config, save_config, get_cache_size_mb,
+                   sync_cache_limit_from_config, get_cache_manager)
 from soundcloud_api import SoundCloudAPI
 from bandcamp_api import BandcampAPI
 from youtube_api import YouTubeAPI
 from deezer_api import DeezerAPI
 from itunes_api import iTunesAPI
 from audius_api import AudiusAPI
+from hearthis_api import HearThisAPI
+from ccmixter_api import CcMixterAPI
 from audio_player import AudioPlayer, CANCELLED
 from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
@@ -37,7 +47,28 @@ from icons import load_font, build_icons, ui_family
 from themes import (THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme,
                     BRAND_COLORS, COLORS)
 
-VERSION = "1.3.19"
+VERSION = "1.3.20"
+
+# Список источников (v1.3.20): (display_name, source_key, badge_короткий).
+# Один реестр вместо повторяющихся кортежей — новый источник дописывается
+# в одном месте, всё остальное (комбобокс, бейджи, ярлыки списков) берётся отсюда.
+SOURCES = (
+    ("SoundCloud", "soundcloud", "SC"),
+    ("Bandcamp", "bandcamp", "BC"),
+    ("YouTube", "youtube", "YT"),
+    ("Deezer", "deezer", "DZ"),
+    ("iTunes", "itunes", "iT"),
+    ("Audius", "audius", "AU"),
+    ("HearThis", "hearthis", "HT"),   # ремиксы/бутлеги — «SoundCloud для ремиксов»
+    ("ccMixter", "ccmixter", "CC"),    # целиком про ремиксы, Creative Commons
+)
+SOURCE_KEYS = tuple(k for _, k, _ in SOURCES)
+SOURCE_LABELS = {k: lbl for _, k, lbl in SOURCES}
+
+# TTL-кэш результатов поиска (v1.3.20): повторный поиск того же запроса
+# мгновенный и без похода в сеть (rate-лимиты HearThis/центров не жгутся).
+SEARCH_TTL_SEC = 300
+SEARCH_CACHE_MAX = 32
 
 # Максимум fallback-попыток по умолчанию (защита от бесконечного переключения).
 # Настраивается в шестерёнке (⚙) и хранится в config.json -> queue.fallback_limit
@@ -61,6 +92,8 @@ def src_badges():
         "deezer": ("Deezer", COLORS["accent_dz"], "#1a1a1a"),
         "itunes": ("iTunes", COLORS["accent_it"], "#ffffff"),
         "audius": ("Audius", COLORS["accent_au"], "#ffffff"),
+        "hearthis": ("HearThis", COLORS["accent_hh"], "#ffffff"),
+        "ccmixter": ("ccMixter", COLORS["accent_cc"], "#0d1f14"),
     }
 
 I18N = {
@@ -162,6 +195,15 @@ I18N = {
         "eq_processing": "Эквалайзер: обработка...",
         "eq_applied": "Эквалайзер применён",
         "eq_error": "Ошибка эквалайзера",
+        "set_cache_header": "Кэш",
+        "set_cache_info": "Аудио: {} MB  •  Обложки: {} MB  •  Тексты: {} MB",
+        "set_cache_limit": "Лимит кэша (МБ):",
+        "set_cache_keep": "Хранить аудио-кэш между запусками (быстрый повтор треков)",
+        "set_cache_clear": "Очистить кэш",
+        "cache_cleared": "Кэш очищен: {} MB",
+        "cache_confirm": "Очистить весь кэш (аудио, обложки, тексты)?",
+        "search_cached": "{}: {} треков (из кэша, свежее {} сек назад)",
+        "rec_hearthis": "fallback HearThis",
     },
     "en": {
         "search_tab": "\U0001F50D Search", "fav_tab": "\u2665 Favorites",
@@ -261,6 +303,15 @@ I18N = {
         "eq_processing": "Equalizer: processing...",
         "eq_applied": "Equalizer applied",
         "eq_error": "Equalizer error",
+        "set_cache_header": "Cache",
+        "set_cache_info": "Audio: {} MB  •  Covers: {} MB  •  Lyrics: {} MB",
+        "set_cache_limit": "Cache limit (MB):",
+        "set_cache_keep": "Keep audio cache between launches (instant replays)",
+        "set_cache_clear": "Clear cache",
+        "cache_cleared": "Cache cleared: {} MB",
+        "cache_confirm": "Clear the whole cache (audio, covers, lyrics)?",
+        "search_cached": "{}: {} tracks (from cache, {} sec ago)",
+        "rec_hearthis": "HearThis fallback",
     }
 }
 
@@ -376,9 +427,16 @@ class MusicPlayer:
         self.dz_api = DeezerAPI()
         self.it_api = iTunesAPI()
         self.au_api = AudiusAPI()
+        self.hh_api = HearThisAPI()   # ремиксы/бутлеги (v1.3.20)
+        self.ccm_api = CcMixterAPI()  # ремиксы на Creative Commons (v1.3.20)
         self.player = AudioPlayer()
         self.meta_fetcher = MetadataFetcher()
         self.fav_mgr = FavoritesManager()
+        # Лимит дискового кэша из config.cache_limit_mb (v1.3.20: реально
+        # работает — CacheManager подрезает audio+covers+lyrics по нему)
+        self.cache_limit_mb = sync_cache_limit_from_config(self.config)
+        # Аудио-кэш переживает перезапуск (v1.3.20, настройка в ⚙)
+        self.keep_audio_on_exit = bool(self.config.get("cache", {}).get("keep_audio_on_exit", True))
 
         self.current_results = []
         self.current_track_idx = -1
@@ -409,6 +467,9 @@ class MusicPlayer:
         self._tooltip_win = None
         self._tooltip_after = None
         self._vol_save_id = None
+        # TTL-кэш результатов поиска (v1.3.20): {(src,q,limit): (ts, results)}.
+        # Повторный поиск того же — мгновенно и без сети; LRU-капа SEARCH_CACHE_MAX.
+        self._search_cache = {}
         # Реестр виджетов открытого окна настроек (для живого предпросмотра темы)
         self._dialog_themed = []
         self._cover_is_real = False
@@ -442,11 +503,14 @@ class MusicPlayer:
 
         self.player.on_track_end = self._on_track_end
 
+        # Статус-строка «источники: OK/НЕТ»: у всех источников, кроме
+        # SoundCloud, нет этапа авторизации — все считаются OK при старте.
         sc_ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
-        log_info(f"[INFO] Launch v{VERSION} | Lang:{self.lang}")
-        log_info(f"[INFO] SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | Fav:{len(self.fav_mgr.get_all())}")
+        src_status = f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK HT:OK CC:OK"
+        log_info(f"[INFO] Launch v{VERSION} | Lang:{self.lang} | Setup:{'done' if self.config.get('setup_done') else 'skip'}")
+        log_info(f"[INFO] {src_status} | Meta:ON | Fav:{len(self.fav_mgr.get_all())}")
         self._ui_set_status(
-            f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | Cache:{get_cache_size_mb()}MB"
+            f"{src_status} | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | Cache:{get_cache_size_mb()}MB"
         )
 
     def t(self, key, *args):
@@ -800,7 +864,7 @@ class MusicPlayer:
 
         self.source_var = tk.StringVar(value="SoundCloud")
         self.source_combo = ttk.Combobox(top, textvariable=self.source_var,
-                                         values=["SoundCloud", "Bandcamp", "YouTube", "Deezer", "iTunes", "Audius"],
+                                         values=[name for name, _, _ in SOURCES],
                                          width=12, state="readonly", font=(self.ui_family, 10), style="Custom.TCombobox")
         self.source_combo.pack(side=tk.LEFT, padx=(0, 6))
         self.source_combo.bind("<<ComboboxSelected>>", self._on_source_change)
@@ -1444,8 +1508,7 @@ class MusicPlayer:
             self.fav_tree.delete(item)
         tracks = self.fav_mgr.get_all()
         self._fav_results = tracks
-        lbl_map = {"soundcloud": "SC", "bandcamp": "BC", "youtube": "YT",
-                   "deezer": "DZ", "itunes": "iT", "audius": "AU"}
+        lbl_map = SOURCE_LABELS
         for i, t in enumerate(tracks, 1):
             lbl = lbl_map.get(t.get("source", ""), "?")
             self.fav_tree.insert("", tk.END, values=(i, t["artist"], t["title"], t["duration_str"], lbl),
@@ -1455,7 +1518,7 @@ class MusicPlayer:
         if not (self.player.is_playing or self.player.is_paused):
             sc_ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
             self.status_label.configure(
-                text=f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK | Meta:ON | ♥:{len(tracks)} | Cache:{get_cache_size_mb()}MB"
+                text=f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK HT:OK CC:OK | Meta:ON | ♥:{len(tracks)} | Cache:{get_cache_size_mb()}MB"
             )
         self._highlight_playing()
 
@@ -1648,6 +1711,35 @@ class MusicPlayer:
     # ============================================================
     # SEARCH
     # ============================================================
+    # ============================================================
+    # TTL-КЭШ РЕЗУЛЬТАТОВ ПОИСКА (v1.3.20)
+    # Повторный поиск того же запроса — мгновенно, без похода в сеть:
+    # экономит rate-лимиты HearThis и трафик; LRU-капа SEARCH_CACHE_MAX.
+    # ============================================================
+    @staticmethod
+    def _search_cache_key(src, q, limit):
+        return (src, q.strip().lower(), limit)
+
+    def _search_cache_get(self, key):
+        ent = self._search_cache.get(key)
+        if not ent:
+            return None
+        ts, results = ent
+        if time.time() - ts > SEARCH_TTL_SEC:
+            self._search_cache.pop(key, None)  # протух
+            return None
+        # LRU-свежесть: перезаписываем в конец
+        self._search_cache.pop(key, None)
+        self._search_cache[key] = (ts, results)
+        return results, int(time.time() - ts)
+
+    def _search_cache_put(self, key, results):
+        self._search_cache[key] = (time.time(), results)
+        # Капа: выкидываем самые старые записи
+        while len(self._search_cache) > SEARCH_CACHE_MAX:
+            oldest = next(iter(self._search_cache))
+            self._search_cache.pop(oldest, None)
+
     def do_search(self):
         q = self.search_var.get().strip()
         placeholder = self.t("search_placeholder")
@@ -1655,38 +1747,52 @@ class MusicPlayer:
             return
         src = self.source_var.get()
         limit = self._get_limit()
-        self.status_label.configure(text=self.t("searching", src, q, limit))
-        self.root.update()
         for item in self.tree.get_children():
             self.tree.delete(item)
 
+        # 1) Свежий TTL-кэш — мгновенно, без сети
+        cached = self._search_cache_get(self._search_cache_key(src, q, limit))
+        if cached:
+            results, age = cached
+            self._show_results(results, src)
+            self.status_label.configure(
+                text=self.t("search_cached", src, len(results), age))
+            log_info(f"Search cache hit: {src} '{q[:40]}' ({age}s old)")
+            return
+
+        self.status_label.configure(text=self.t("searching", src, q, limit))
+        self.root.update()
+
+        # 2) Сеть: имя источника -> API. Реестр SOURCES — одна таблица
+        #    для комбобокса, бейджей и поиска.
+        api_map = {
+            "SoundCloud": self.sc_api, "Bandcamp": self.bc_api,
+            "YouTube": self.yt_api, "Deezer": self.dz_api,
+            "iTunes": self.it_api, "Audius": self.au_api,
+            "HearThis": self.hh_api, "ccMixter": self.ccm_api,
+        }
+
         def thread():
             try:
-                if src == "SoundCloud":
-                    res = self.sc_api.search(q, limit=limit)
-                elif src == "Bandcamp":
-                    res = self.bc_api.search(q, limit=limit)
-                elif src == "YouTube":
-                    res = self.yt_api.search(q, limit=limit)
-                elif src == "Deezer":
-                    res = self.dz_api.search(q, limit=limit)
-                elif src == "iTunes":
-                    res = self.it_api.search(q, limit=limit)
-                elif src == "Audius":
-                    res = self.au_api.search(q, limit=limit)
-                else:
-                    res = []
+                api = api_map.get(src)
+                res = api.search(q, limit=limit) if api else []
+                if seq != self._play_seq:
+                    return
+                # Пустая выдача НЕ кэшируется: транзиентный сбой источника
+                # не должен держать источник «пустым» все 5 минут TTL
+                if res:
+                    self._search_cache_put(self._search_cache_key(src, q, limit), res)
                 self._ui(lambda r=res: self._show_results(r, src))
             except Exception as e:
                 log_error(f"Search {src} error", e)
                 self._ui(lambda s=src: self.status_label.configure(text=self.t("error_search", s)))
+        seq = self._play_seq
         threading.Thread(target=thread, daemon=True).start()
 
     def _show_results(self, results, src):
         self.current_results = results
         self.current_track_idx = -1  # новая выдача — старая позиция очереди недействительна
-        lbl_map = {"soundcloud": "SC", "bandcamp": "BC", "youtube": "YT",
-                   "deezer": "DZ", "itunes": "iT", "audius": "AU"}
+        lbl_map = SOURCE_LABELS
         for i, t in enumerate(results, 1):
             lbl = lbl_map.get(t.get("source", ""), "?")
             heart = FA["fav_add"] if self.fav_mgr.is_favorite(t) else FA["fav_remove"]
@@ -1741,7 +1847,7 @@ class MusicPlayer:
         self._ui(lambda: self.progress_label.configure(text="0:00 / 0:00"))
         self._ui_set_status(f"[{source.upper()}] Loading...")
 
-        if source not in ("soundcloud", "bandcamp", "youtube", "deezer", "itunes", "audius"):
+        if source not in SOURCE_KEYS:
             self._ui_show_error("Error", self.t("error_source", source))
             return
 
@@ -1797,11 +1903,15 @@ class MusicPlayer:
                     file_path = result
                 success = self.player.play_file(file_path, track)
 
-            elif source in ("deezer", "itunes", "audius"):
+            elif source in ("deezer", "itunes", "audius", "hearthis"):
                 if source == "deezer":
                     stream_url = self.dz_api.get_stream_url(track["id"])
                 elif source == "itunes":
                     stream_url = self.it_api.get_stream_url(track["id"])
+                elif source == "hearthis":
+                    # у HearThis поиск уже отдаёт stream_url — берём его,
+                    # карточка /tracks/{id} нужна только для игры из избранного
+                    stream_url = track.get("stream_url") or self.hh_api.get_stream_url(track["id"])
                 else:
                     stream_url = self.au_api.get_stream_url(track["id"])
                 if seq != self._play_seq:
@@ -1819,6 +1929,10 @@ class MusicPlayer:
             else:
                 if source == "soundcloud":
                     stream_url = self.sc_api.get_stream_url(track["id"])
+                elif source == "ccmixter":
+                    # ccMixter: поиск уже кладёт прямой mp3-url в track["url"];
+                    # из избранного/recommendations добираем по id через ids=
+                    stream_url = track.get("url") or self.ccm_api.get_stream_url(track["id"])
                 else:
                     res_bc = self.bc_api.get_stream_url(track.get("url", ""))
                     if isinstance(res_bc, tuple):
@@ -1867,6 +1981,13 @@ class MusicPlayer:
             self._ui(self._highlight_playing)
             self._ui(lambda: self.root.title(f"▶ {track['artist']} — {track['title'][:40]}"))
 
+            # ccMixter: API не отдаёт длительность — плеер добрал её ffmpeg-пробом.
+            # Заполняем трек и строку списка (как у Bandcamp-elastic).
+            if source == "ccmixter" and self.player.duration > 0 and not track.get("duration"):
+                track["duration"] = int(self.player.duration)
+                track["duration_str"] = self._fmt_time(self.player.duration)
+                self._refresh_track_row(track)
+
             # Обложка
             def cover_thread():
                 try:
@@ -1881,6 +2002,9 @@ class MusicPlayer:
                         cp = self.it_api.download_cover(track.get("artwork_url", ""))
                     elif source == "audius":
                         cp = self.au_api.download_cover(track.get("artwork_url", ""))
+                    elif source == "hearthis":
+                        cp = self.hh_api.download_cover(track.get("artwork_url", ""))
+                    # ccMixter: API не отдаёт обложки — заглушка плеера (см. ccmixter_api.py)
                     if cp and os.path.exists(cp):
                         img = Image.open(cp)
                         # draft(): JPEG декодируется сразу в уменьшенном масштабе —
@@ -2067,6 +2191,17 @@ class MusicPlayer:
                         return t
         except Exception as e:
             log_error("Fallback Audius", e)
+
+        # 4) HearThis (v1.3.20) — ремиксы той же темы; лимит API отдаёт
+        #    понятную ошибку, которая тихо ловится except'ом выше по цепочке
+        try:
+            q = f"{artist} {title}".strip()
+            if q:
+                for t in self.hh_api.search(q, limit=5):
+                    if not self._already_in_results(t) and self._track_key(t) not in self._failed_keys:
+                        return t
+        except Exception as e:
+            log_error("Fallback HearThis", e)
 
         return None
 
@@ -2977,6 +3112,47 @@ class MusicPlayer:
                  font=(self.ui_family, 8), anchor="w"),
                  bg="bg", fg="fg_secondary").pack(fill="x", padx=16, pady=(1, 0))
 
+        # ===== Кэш (v1.3.20): лимит реально работает, разбивка, очистка =====
+        dlg(tk.Label(win, text=self.t("set_cache_header"), bg=COLORS["bg"], fg=COLORS["accent_hh"],
+                 font=(self.ui_family, 10, "bold"), anchor="w"),
+                 bg="bg", fg="accent_hh").pack(fill="x", padx=16, pady=(10, 4))
+        cm = get_cache_manager()
+        st = cm.stats(force=True)
+        cache_info_lbl = dlg(tk.Label(win, text=self.t("set_cache_info", st["audio"], st["covers"], st["lyrics"]),
+                                  bg=COLORS["bg"], fg=COLORS["fg_secondary"], font=(self.ui_family, 9), anchor="w"),
+                             bg="bg", fg="fg_secondary")
+        cache_info_lbl.pack(fill="x", padx=16, pady=(0, 2))
+        var_cache_limit = tk.IntVar(value=self.cache_limit_mb)
+        cache_row = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        cache_row.pack(fill="x", padx=16, pady=(2, 2))
+        dlg(tk.Label(cache_row, text=self.t("set_cache_limit"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=(self.ui_family, 9)), bg="bg", fg="fg_secondary").pack(side=tk.LEFT, padx=(0, 6))
+        dlg(tk.Spinbox(cache_row, from_=50, to=5000, increment=50, textvariable=var_cache_limit, width=7,
+                   bg=COLORS["bg_tertiary"], fg=COLORS["fg"], buttonbackground=COLORS["bg_tertiary"],
+                   insertbackground=COLORS["fg"], relief=tk.FLAT, font=(self.ui_family, 9)),
+                   bg="bg_tertiary", fg="fg", buttonbackground="bg_tertiary", insertbackground="fg").pack(side=tk.LEFT)
+        var_keep_audio = tk.BooleanVar(value=self.keep_audio_on_exit)
+        dlg(tk.Checkbutton(win, text=self.t("set_cache_keep"), variable=var_keep_audio, bg=COLORS["bg"], fg=COLORS["fg"],
+                       selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
+                       activeforeground=COLORS["fg"], highlightthickness=0,
+                       font=(self.ui_family, 9), anchor="w"),
+                       bg="bg", fg="fg", selectcolor="bg_tertiary",
+                       activebackground="bg", activeforeground="fg").pack(fill="x", padx=16, pady=2)
+
+        def _clear_cache_click():
+            if not messagebox.askyesno(self.t("settings_title"), self.t("cache_confirm")):
+                return
+            freed = cm.clear()
+            st2 = cm.stats(force=True)
+            cache_info_lbl.configure(text=self.t("set_cache_info", st2["audio"], st2["covers"], st2["lyrics"]))
+            self.status_label.configure(text=self.t("cache_cleared", freed))
+            log_info(f"[CACHE] Очищено из настроек: {freed} MB")
+
+        dlg(tk.Button(win, text=self.t("set_cache_clear"), command=_clear_cache_click,
+                  bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
+                  font=(self.ui_family, 9), padx=10, pady=3),
+                  bg="btn_bg", fg="fg").pack(anchor="w", padx=16, pady=(2, 0))
+
         dlg(tk.Label(win, text=self.t("set_ui"), bg=COLORS["bg"], fg=COLORS["accent"],
                  font=(self.ui_family, 10, "bold"), anchor="w"),
                  bg="bg", fg="accent").pack(fill="x", padx=16, pady=(10, 4))
@@ -3061,6 +3237,16 @@ class MusicPlayer:
             # Тема: сохраняем выбранную (предпросмотр уже применён на лету)
             self.config.setdefault("ui", {})["theme"] = self.theme_key
             self.config.setdefault("soundcloud", {})["client_id"] = var_sc_cid.get().strip() or None
+            # Кэш (v1.3.20): лимит и персистентность аудио между запусками
+            try:
+                self.cache_limit_mb = max(50, min(5000, int(var_cache_limit.get())))
+            except Exception:
+                self.cache_limit_mb = 500
+            self.config["cache_limit_mb"] = self.cache_limit_mb
+            self.keep_audio_on_exit = bool(var_keep_audio.get())
+            self.config["cache"] = {"keep_audio_on_exit": self.keep_audio_on_exit}
+            get_cache_manager().set_limit(self.cache_limit_mb)
+            get_cache_manager().cleanup(force=True)  # новый лимит применяем сразу
             save_config(self.config)
             # SoundCloud client_id — перепроверяем в фоне ПОСЛЕ сохранения конфига
             sc_cid = var_sc_cid.get().strip()
@@ -3071,7 +3257,8 @@ class MusicPlayer:
             log_info(f"[SETTINGS] loop={self.loop_enabled} rec={self.recommend_on_end} "
                      f"fb={self.fallback_enabled} limit={self.fallback_limit} icons={self.icon_mode} "
                      f"theme={self.theme_key} "
-                     f"yt18={self.yt18_enabled} cookies={'да' if self.yt_cookies else 'нет'}")
+                     f"yt18={self.yt18_enabled} cookies={'да' if self.yt_cookies else 'нет'} "
+                     f"cache={self.cache_limit_mb}MB keep_audio={self.keep_audio_on_exit}")
             win.destroy()
 
         def _cancel():
@@ -3135,10 +3322,17 @@ class MusicPlayer:
 
     def on_close(self):
         self._play_seq += 1
-        log_info(f"[INFO] Closing player, cleaning cache...")
-        self.status_label.configure(text="Cleaning cache before exit...")
-        self.root.update()
-        self.player.cleanup_all()
+        # v1.3.20: аудио-кэш по умолчанию ПЕРЕЖИВАЕТ перезапуск (быстрый повтор
+        # треков после закрытия) — при выходе только LRU-подрезка по лимиту.
+        # Старое поведение (полная очистка) включается чекбоксом в ⚙.
+        if self.keep_audio_on_exit:
+            self.status_label.configure(text="Trimming cache...")
+            self.root.update()
+            self.player.trim_cache()
+        else:
+            self.status_label.configure(text="Cleaning cache before exit...")
+            self.root.update()
+            self.player.cleanup_all()
         save_config(self.config)
         self.player.cleanup()
         if self.tray_icon:
@@ -3174,6 +3368,35 @@ def _set_low_priority():
 
 def main():
     _set_low_priority()
+    # ===== МАСТЕР ПЕРВОГО ЗАПУСКА (v1.3.20) =====
+    # Показывается ровно один раз: config.json создаётся load_config() на
+    # первом старте, флага setup_done в нём ещё нет -> мастер -> выбор темы,
+    # языка и базовых настроек -> setup_done=True. Все последующие запуски
+    # (и обновления со старых версий, где пользователь уже всё настроил,
+    # пропустив мастер через MP_SETUP=0) работают без мастера.
+    # Тестам и kiosk-сценариям: MP_SETUP=0 отключает мастер без правки конфига.
+    if os.environ.get("MP_SETUP", "1") != "0":
+        try:
+            cfg_probe = load_config()
+        except Exception:
+            cfg_probe = {}
+        if not cfg_probe.get("setup_done"):
+            try:
+                import wizard
+                wroot = tk.Tk()
+                ok = wizard.run_wizard(wroot)
+                wroot.destroy()
+                log_info(f"[INFO] Setup wizard finished={ok}")
+            except Exception as e:
+                # Мастер не должен уметь ломать запуск плеера: упал — пишем
+                # в лог и продолжаем с дефолтами.
+                log_error("Setup wizard", e)
+                try:
+                    cfg = load_config()
+                    cfg["setup_done"] = True
+                    save_config(cfg)
+                except Exception:
+                    pass
     root = tk.Tk()
     try:
         MusicPlayer(root)

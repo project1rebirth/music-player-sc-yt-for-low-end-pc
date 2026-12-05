@@ -34,6 +34,7 @@ def run_case(case_name, config_patch, timeout=40):
     tmp = tempfile.mkdtemp(prefix="mp_startup_")
     env = dict(os.environ)
     env["SDL_AUDIODRIVER"] = "dummy"  # в песочнице нет звуковой карты
+    env["MP_SETUP"] = "0"  # v1.3.20: мастер покрыт test_wizard.py, тут — регресс Launch
 
     paths = {name: os.path.join(MUSIC, name) for name in TRACKED}
     bak = {p: (open(p, "rb").read() if os.path.exists(p) else None) for p in paths.values()}
@@ -41,7 +42,9 @@ def run_case(case_name, config_patch, timeout=40):
     # готовим config.json кейса
     base = {"soundcloud": {"client_id": None}, "queue": {},
             "youtube": {"allow_explicit": False, "cookies": ""},
-            "ui": {"icon_mode": "emoji", "theme": "dark"}, "lang": "ru"}
+            "ui": {"icon_mode": "emoji", "theme": "dark"}, "lang": "ru",
+            "setup_done": True,  # v1.3.20: без мастера в автотестах
+            "cache_limit_mb": 500}
     base.update(config_patch)
     with open(paths["config.json"], "w", encoding="utf-8") as f:
         json.dump(base, f)

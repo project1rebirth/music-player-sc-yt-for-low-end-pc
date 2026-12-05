@@ -181,7 +181,7 @@ check("artist line: с жанром", aline == "Daft Punk  •  House", aline)
 aline2 = m.MusicPlayer._artist_line(dummy, {"artist": "Daft Punk"})
 check("artist line: без жанра — без хвоста", aline2 == "Daft Punk", aline2)
 
-check("src_badges(): 6 источников", len(m.src_badges()) == 6)
+check("src_badges(): 8 источников", len(m.src_badges()) == 8)
 check("src_badges(): цвета из ТЕКУЩЕЙ палитры",
       m.src_badges()["bandcamp"][1] == m.COLORS["accent_bc"])
 check("VERSION актуальна", m.VERSION.startswith("1.3."), m.VERSION)

@@ -51,6 +51,14 @@ SOUNDCLOUD_HEADERS = {
     "Sec-Fetch-Site": "same-site",
 }
 
+# ccMixter отдаёт mp3 только с реферером своего сайта (проверено живыми
+# запросами: без Referer — 403 text/html, с ним — 206 audio/mpeg).
+CCMIXTER_HEADERS = {
+    **BROWSER_HEADERS,
+    "Referer": "https://ccmixter.org/",
+    "Sec-Fetch-Site": "same-origin",
+}
+
 def sniff_audio_format(header):
     """Определяет аудиоформат по магическим байтам.
     Возвращает 'mp3'|'m4a'|'ogg'|'wav'|'flac'|None."""
@@ -104,6 +112,11 @@ class AudioPlayer:
 
         self.cache_dir = os.path.join(os.path.dirname(__file__), "cache", "audio")
         os.makedirs(self.cache_dir, exist_ok=True)
+
+        # v1.3.20: играющий файл регистрируется в CacheManager как защищённый
+        # от LRU-вытеснения (mixer.music читает файл с диска — удаление под
+        # ним ломает воспроизведение).
+        self._cache = None  # лениво: utils -> cache_manager (без цикла импортов)
 
         try:
             # buffer 2048 (~46 мс): меньше пробуждений микшерного потока = ниже
@@ -225,8 +238,10 @@ class AudioPlayer:
     def _cleanup_current_file(self):
         """Останавливает текущий трек. ФАЙЛ НЕ УДАЛЯЕМ — он остаётся в кэше,
         чтобы повторное включение (избранное, повтор трека, перемотка списка)
-        не качало заново. Размер кэша подрезает LRU (utils.cleanup_cache),
-        а полная очистка происходит при выходе (cleanup_all)."""
+        не качало заново. Размер кэша подрезает LRU (CacheManager v1.3.20:
+        audio+covers+lyrics, лимит из config.cache_limit_mb), а при выходе
+        кэш либо подрезается по лимиту (персистентный режим), либо стирается
+        (настройка «не хранить кэш между запусками»)."""
         try:
             self._stop_progress.set()
             mixer.music.stop()
@@ -237,6 +252,7 @@ class AudioPlayer:
         except:
             pass
         self._current_file = None
+        self._unprotect_current()
 
     def _load_and_play(self, file_path):
         """Грузит файл в pygame. Если формат не поддержан — конвертирует в MP3 и пробует снова."""
@@ -329,6 +345,49 @@ class AudioPlayer:
     # ============================================================
     # ВОСПРОИЗВЕДЕНИЕ
     # ============================================================
+    def _cache_mgr(self):
+        """CacheManager лениво (без цикла импортов utils <-> cache_manager)."""
+        if self._cache is None:
+            try:
+                from cache_manager import cache_manager
+                self._cache = cache_manager
+            except Exception:
+                self._cache = False  # менеджер недоступен — защита отключается тихо
+        return self._cache or None
+
+    def _protect_current(self):
+        """Играющий файл + исходник + EQ/конверт-варианты не должны вытесняться
+        LRU, пока звучат (mixer.music стримит файл с диска)."""
+        cm = self._cache_mgr()
+        if not cm:
+            return
+        try:
+            cm.protect(self._current_file)
+            cm.protect(self._current_original)
+        except Exception:
+            pass
+
+    def _unprotect_current(self):
+        """Трек снят с воспроизведения — защита больше не нужна."""
+        cm = self._cache_mgr()
+        if cm:
+            try:
+                cm.unprotect_all()
+            except Exception:
+                pass
+
+    def trim_cache(self):
+        """Подрезать кэш по лимиту, НЕ стирая всё (v1.3.20). Аудио-кэш по
+        умолчанию переживает перезапуск (config.cache.keep_audio_on_exit =
+        True) — повтор свежих треков и избранного мгновенный и после
+        закрытия плеера. Полный wipe (cleanup_all) остаётся для настройки
+        «не хранить» и кнопки очистки в настройках."""
+        try:
+            from utils import cleanup_cache
+            cleanup_cache()
+        except Exception as e:
+            log_error("trim_cache", e)
+
     def play_file(self, file_path, track_info=None):
         """Локальный файл (YouTube кэш). Возвращает True/False."""
         try:
@@ -352,6 +411,7 @@ class AudioPlayer:
                     file_to_play = eq_file
 
             self._current_file = file_to_play
+            self._protect_current()
             log_info(f"[PLAY] Локальный файл: {file_to_play} ({os.path.getsize(file_to_play)/1024/1024:.2f} MB)")
             print(f"[AUDIO] Воспроизведение: {os.path.basename(file_to_play)} ({os.path.getsize(file_to_play)/1024/1024:.2f} MB)")
 
@@ -395,6 +455,8 @@ class AudioPlayer:
                 headers = BANDCAMP_HEADERS
             elif source == "soundcloud":
                 headers = SOUNDCLOUD_HEADERS
+            elif source == "ccmixter":
+                headers = CCMIXTER_HEADERS
             else:
                 headers = BROWSER_HEADERS
 
@@ -541,7 +603,7 @@ class AudioPlayer:
                     return False
                 print(f"[AUDIO] ✅ Аудио ({fmt}): {actual_size/1024/1024:.2f} MB")
                 print(f"[AUDIO] === СКАЧИВАНИЕ ЗАВЕРШЕНО ===\n")
-                # Файл остаётся в кэше — подрезаем кэш по LRU (лимит MAX_CACHE_MB)
+                # Файл остаётся в кэше — подрезаем кэш по LRU (лимит cache_limit_mb)
                 try:
                     cleanup_cache()
                 except Exception:
@@ -555,6 +617,7 @@ class AudioPlayer:
                 if eq_file and eq_file != file_path:
                     file_path = eq_file
                     self._current_file = file_path
+            self._protect_current()
 
             log_info(f"[PLAY] Загружаем: {file_path}")
             if not self._load_and_play(file_path):
@@ -805,6 +868,8 @@ class AudioPlayer:
             self.is_paused = False
             self.position = 0
             self._seek_offset = 0.0
+            # Файл выгружен из микшера — его снова можно вытеснять из кэша (v1.3.20)
+            self._unprotect_current()
             log_info("[PLAY] Остановлено")
         except Exception as e:
             log_error("Stop", e)

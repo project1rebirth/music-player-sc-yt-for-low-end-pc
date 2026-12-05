@@ -416,6 +416,52 @@ except Exception as e:
     report("AU: полный цикл", False, f"{type(e).__name__}: {e}")
 
 # ============================================================
+# 6a. HEARTHIS (v1.3.20 — ремиксы/бутлеги)
+# ============================================================
+print("\n=== HEARTHIS ===")
+try:
+    from hearthis_api import HearThisAPI, HearThisRateLimited
+    hh = HearThisAPI()
+    res = hh.search("remix", limit=5)
+    report("HH: поиск", len(res) > 0, f"{len(res)} треков")
+    if res:
+        su = hh.get_stream_url(res[0]["id"])
+        report("HH: stream URL", bool(su), (su or "None")[:100])
+        if su:
+            ok, det = download_and_validate(su, "HH")
+            report("HH: скачивание+валидация", ok, det)
+except HearThisRateLimited as e:
+    # лимит /search/ на этот IP — не баг: дома работает
+    RESULTS.append(("HH: поиск", "SKIP", f"лимит HearThis с этого IP ({e})"))
+    print(f"SKIP | HH: поиск | лимит API с этого IP")
+except Exception as e:
+    s = str(e)
+    report("HH: полный цикл", False, f"{type(e).__name__}: {s[:80]}",
+           env=("403" in s or "503" in s))
+
+# ============================================================
+# 6b. CCMIXTER (v1.3.20 — целиком ремиксы, CC)
+# ============================================================
+print("\n=== CCMIXTER ===")
+try:
+    from ccmixter_api import CcMixterAPI
+    ccm = CcMixterAPI()
+    res = ccm.search("remix", limit=5)
+    report("CC: поиск", len(res) > 0, f"{len(res)} треков")
+    if res:
+        t = res[0]
+        su = t.get("url") or ccm.get_stream_url(t["id"])
+        report("CC: stream URL", bool(su), (su or "None")[:100])
+        if su:
+            # download_url живёт только с Referer ccmixter.org (проверено)
+            ok, det = download_and_validate(su, "CC", referer="https://ccmixter.org/")
+            report("CC: скачивание+валидация", ok, det)
+except Exception as e:
+    s = str(e)
+    report("CC: полный цикл", False, f"{type(e).__name__}: {s[:80]}",
+           env=("403" in s or "503" in s))
+
+# ============================================================
 # 7. E2E через реальный AudioPlayer.play_url (клиент-сервер как в плеере)
 # ============================================================
 print("\n=== E2E AudioPlayer.play_url (реальный клиент плеера) ===")
