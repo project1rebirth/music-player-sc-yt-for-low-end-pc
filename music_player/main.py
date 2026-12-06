@@ -1,6 +1,11 @@
 """
-Music Player v1.3.20 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.21 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius + HearThis + ccMixter
+v1.3.21: лента рекомендаций песен — вкладка «✨ Рекомендации»: персональные
+пункты по избранным трекам (SC related / Audius / HearThis «похожее») +
+глобальные тренды и андиграунд Audius (без ключей), столбец «Почему» с причиной
+попадания в ленту, жанр/период переживают перезапуск; сборка в фоне,
+дедуп и TTL-кэш в recommendations.py — перевкладка не жжёт сеть.
 v1.3.20: источники ремиксов (HearThis.at — «SoundCloud для ремиксов», ccMixter —
 сайт целиком про ремиксы на CC), мастер первого запуска в стиле установщика
 Windows (тема -> язык -> остальное, только на самом первом старте) и переделка
@@ -40,6 +45,7 @@ from ccmixter_api import CcMixterAPI
 from audio_player import AudioPlayer, CANCELLED
 from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
+from recommendations import RecommendationsFeed, MAX_SEEDS
 from lyrics import LyricsFetcher, LyricsPanel
 from icons import load_font, build_icons, ui_family
 # COLORS — ЖИВОЙ словарь текущей темы, единственный экземпляр лежит в themes.py
@@ -47,7 +53,7 @@ from icons import load_font, build_icons, ui_family
 from themes import (THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme,
                     BRAND_COLORS, COLORS)
 
-VERSION = "1.3.20"
+VERSION = "1.3.21"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -64,6 +70,22 @@ SOURCES = (
 )
 SOURCE_KEYS = tuple(k for _, k, _ in SOURCES)
 SOURCE_LABELS = {k: lbl for _, k, lbl in SOURCES}
+
+# Лента рекомендаций (v1.3.21): сколько пунктов показываем и сколько
+# семян-треков берём из избранного (реальный капа — в RecommendationsFeed).
+FEED_LIMIT = 32
+
+# Жанры ленты: значения Audius + русские подписи (в en-UI подпись = значение).
+AUDIUS_GENRES = (
+    ("Electronic", "Электронная"), ("Hip-Hop/Rap", "Хип-хоп"),
+    ("Techno", "Техно"), ("House", "Хаус"), ("Deep House", "Дип-хаус"),
+    ("Drum & Bass", "Драм-н-бейс"), ("Dubstep", "Дабстеп"), ("Trap", "Трэп"),
+    ("Lo-Fi", "Лоу-фай"), ("Rock", "Рок"), ("Pop", "Поп"),
+    ("Metal", "Метал"), ("Jazz", "Джаз"), ("Classical", "Классика"),
+    ("Ambient", "Эмбиент"), ("R&B/Soul", "РнБ/Соул"), ("Reggae", "Регги"),
+    ("Dance", "Танцевальная"), ("Indie", "Инди"), ("Synthwave", "Синтвейв"),
+    ("Phonk", "Фонк"),
+)
 
 # TTL-кэш результатов поиска (v1.3.20): повторный поиск того же запроса
 # мгновенный и без похода в сеть (rate-лимиты HearThis/центров не жгутся).
@@ -99,6 +121,17 @@ def src_badges():
 I18N = {
     "ru": {
         "search_tab": "\U0001F50D Поиск", "fav_tab": "\u2665 Избранное",
+        "rec_tab": "\u2728 Рекомендации", "rec_refresh": "Обновить ленту",
+        "rec_genre": "Жанр:", "rec_genre_all": "Все жанры", "rec_time": "Период:",
+        "rec_time_week": "Неделя", "rec_time_month": "Месяц", "rec_time_all": "Всё время",
+        "rec_col_reason": "ПОЧЕМУ В ЛЕНТЕ",
+        "rec_loading": "Собираем ленту...",
+        "rec_empty": "Лента пуста — нажмите \u21bb и попробуйте ещё раз",
+        "rec_count": "В ленте: {}",
+        "rec_ok": "Лента обновлена: {}",
+        "rec_reason_trend": "Тренд Audius", "rec_reason_underground": "Андиграунд Audius",
+        "rec_reason_similar": "Похоже на: {}",
+        "tooltip_rec_refresh": "Обновить ленту рекомендаций",
         "search_placeholder": "Поиск...", "limit": "Лимит:", "meta": "Мета:",
         "meta_auto": "Авто", "meta_off": "Выкл",
         "col_num": "#", "col_artist": "ИСПОЛНИТЕЛЬ", "col_title": "ТРЕК",
@@ -207,6 +240,17 @@ I18N = {
     },
     "en": {
         "search_tab": "\U0001F50D Search", "fav_tab": "\u2665 Favorites",
+        "rec_tab": "\u2728 For You", "rec_refresh": "Refresh feed",
+        "rec_genre": "Genre:", "rec_genre_all": "All genres", "rec_time": "Period:",
+        "rec_time_week": "Week", "rec_time_month": "Month", "rec_time_all": "All time",
+        "rec_col_reason": "WHY IN FEED",
+        "rec_loading": "Building the feed...",
+        "rec_empty": "Feed is empty — press \u21bb and try again",
+        "rec_count": "{} in feed",
+        "rec_ok": "Feed refreshed: {}",
+        "rec_reason_trend": "Audius trending", "rec_reason_underground": "Audius underground",
+        "rec_reason_similar": "Similar to: {}",
+        "tooltip_rec_refresh": "Refresh recommendations feed",
         "search_placeholder": "Search...", "limit": "Limit:", "meta": "Meta:",
         "meta_auto": "Auto", "meta_off": "Off",
         "col_num": "#", "col_artist": "ARTIST", "col_title": "TRACK",
@@ -394,6 +438,13 @@ class MusicPlayer:
         except Exception:
             self.fallback_limit = MAX_FALLBACK_DEPTH
 
+        # Лента рекомендаций (v1.3.21): жанр/период переживают перезапуск
+        fcfg = self.config.get("feed", {})
+        self.feed_genre = str(fcfg.get("genre", "") or "")
+        self.feed_time = fcfg.get("time", "week")
+        if self.feed_time not in ("week", "month", "allTime"):
+            self.feed_time = "week"
+
         # Набор иконок: emoji или plain (меняется в настройках)
         self.icon_mode = self.config.get("ui", {}).get("icon_mode", "emoji")
         if self.icon_mode not in ("emoji", "plain"):
@@ -432,6 +483,8 @@ class MusicPlayer:
         self.player = AudioPlayer()
         self.meta_fetcher = MetadataFetcher()
         self.fav_mgr = FavoritesManager()
+        # Лента рекомендаций (v1.3.21): сборщик с TTL-кэшом, API инъецируются
+        self.rec_feed = RecommendationsFeed(au_api=self.au_api, sc_api=self.sc_api, hh_api=self.hh_api)
         # Лимит дискового кэша из config.cache_limit_mb (v1.3.20: реально
         # работает — CacheManager подрезает audio+covers+lyrics по нему)
         self.cache_limit_mb = sync_cache_limit_from_config(self.config)
@@ -446,6 +499,11 @@ class MusicPlayer:
         self.tray_icon = None
         self._fav_results = []
         self.playlist_context = "search"  # "search" | "favorites"
+        # Лента рекомендаций (v1.3.21): пункты/поколение/флаги ленивой загрузки
+        self._feed_results = []
+        self._feed_loaded = False
+        self._feed_seq = 0
+        self._feed_refreshing = False
         # Потокобезопасная очередь вызовов UI (worker-потоки не трогают Tk напрямую)
         self._ui_queue = queue.Queue()
         # Очередь: поколение запуска (мгновенная отмена устаревших загрузок) и
@@ -510,7 +568,7 @@ class MusicPlayer:
         log_info(f"[INFO] Launch v{VERSION} | Lang:{self.lang} | Setup:{'done' if self.config.get('setup_done') else 'skip'}")
         log_info(f"[INFO] {src_status} | Meta:ON | Fav:{len(self.fav_mgr.get_all())}")
         self._ui_set_status(
-            f"{src_status} | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | Cache:{get_cache_size_mb()}MB"
+            f"{src_status} | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | ✨:{len(self._feed_results)} | Cache:{get_cache_size_mb()}MB"
         )
 
     def t(self, key, *args):
@@ -620,7 +678,7 @@ class MusicPlayer:
             self._dialog_themed = self._apply_theme_pass(self._dialog_themed)
         # Особые виджеты вне реестра
         self.progress_bar.set_colors(COLORS["progress_bg"], COLORS["progress_fill"])
-        for tree in (self.tree, self.fav_tree):
+        for tree in (self.tree, self.fav_tree, self.rec_tree):
             tree.tag_configure("playing", foreground=COLORS["accent"])
             tree.tag_configure("even", background=COLORS["zebra"])
             tree.tag_configure("odd", background=COLORS["bg_secondary"])
@@ -1005,6 +1063,84 @@ class MusicPlayer:
         self.fav_tree.bind("<Button-3>", self._show_fav_context)
         self._bind_row_tooltips(self.fav_tree, lambda: (self._fav_results or self.fav_mgr.get_all()))
 
+        # ===== РЕКОМЕНДАЦИИ (v1.3.21): лента песен — персональное + тренды =====
+        rec_tab = self._reg(tk.Frame(self.notebook, bg=COLORS["bg"]), bg="bg")
+        self.notebook.add(rec_tab, text=self.t("rec_tab"))
+
+        rec_top = self._reg(tk.Frame(rec_tab, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
+        rec_top.pack(fill=tk.X)
+
+        self.rec_refresh_btn = self._make_fa_btn(rec_top, FA["rec_refresh"],
+                                                 self._refresh_feed_manual,
+                                                 font=self.fa_font_big, padx=10)
+        self.rec_refresh_btn.pack(side=tk.LEFT, padx=(0, 10))
+        self._add_tooltip(self.rec_refresh_btn, "tooltip_rec_refresh")
+
+        self.rec_genre_label = self._reg(tk.Label(rec_top, text=self.t("rec_genre"),
+                                                  bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                                                  font=(self.ui_family, 9)), bg="bg", fg="fg_secondary")
+        self.rec_genre_label.pack(side=tk.LEFT, padx=(0, 4))
+        self.rec_genre_var = tk.StringVar(value=self._genre_label(self.feed_genre))
+        self.rec_genre_box = ttk.Combobox(rec_top, textvariable=self.rec_genre_var,
+                                          values=self._genre_values(), state="readonly",
+                                          width=15, font=(self.ui_family, 9),
+                                          style="Custom.TCombobox")
+        self.rec_genre_box.pack(side=tk.LEFT, padx=(0, 10))
+        self.rec_genre_box.bind("<<ComboboxSelected>>", self._on_feed_filter_change)
+
+        self.rec_time_label = self._reg(tk.Label(rec_top, text=self.t("rec_time"),
+                                                 bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                                                 font=(self.ui_family, 9)), bg="bg", fg="fg_secondary")
+        self.rec_time_label.pack(side=tk.LEFT, padx=(0, 4))
+        self.rec_time_var = tk.StringVar(value=self._time_label(self.feed_time))
+        self.rec_time_box = ttk.Combobox(rec_top, textvariable=self.rec_time_var,
+                                         values=self._time_values(), state="readonly",
+                                         width=10, font=(self.ui_family, 9),
+                                         style="Custom.TCombobox")
+        self.rec_time_box.pack(side=tk.LEFT, padx=(0, 10))
+        self.rec_time_box.bind("<<ComboboxSelected>>", self._on_feed_filter_change)
+
+        self.rec_count_label = self._reg(tk.Label(rec_top, text="", bg=COLORS["bg"],
+                                                  fg=COLORS["fg_secondary"],
+                                                  font=(self.ui_family, 9)), bg="bg", fg="fg_secondary")
+        self.rec_count_label.pack(side=tk.RIGHT)
+
+        rec_list_frame = self._reg(tk.Frame(rec_tab, bg=COLORS["bg_secondary"]), bg="bg_secondary")
+        rec_list_frame.pack(fill=tk.BOTH, expand=True, padx=12, pady=(0, 6))
+
+        rec_cols = ("#", "artist", "title", "duration", "src", "reason")
+        self.rec_tree = ttk.Treeview(rec_list_frame, columns=rec_cols, show="headings",
+                                     style="Custom.Treeview", selectmode="browse")
+        self.rec_tree.heading("#", text=self.t("col_num"), anchor=tk.W)
+        self.rec_tree.heading("artist", text=self.t("col_artist"), anchor=tk.W)
+        self.rec_tree.heading("title", text=self.t("col_title"), anchor=tk.W)
+        self.rec_tree.heading("duration", text=self.t("col_dur"), anchor=tk.CENTER)
+        self.rec_tree.heading("src", text=self.t("col_src"), anchor=tk.CENTER)
+        self.rec_tree.heading("reason", text=self.t("rec_col_reason"), anchor=tk.W)
+        self.rec_tree.column("#", width=35, minwidth=35, anchor=tk.W)
+        self.rec_tree.column("artist", width=170, minwidth=100, anchor=tk.W)
+        self.rec_tree.column("title", width=300, minwidth=140, anchor=tk.W)
+        self.rec_tree.column("duration", width=55, minwidth=55, anchor=tk.CENTER)
+        self.rec_tree.column("src", width=50, minwidth=50, anchor=tk.CENTER)
+        self.rec_tree.column("reason", width=230, minwidth=120, anchor=tk.W)
+        self.rec_tree.tag_configure("even", background=COLORS["zebra"])
+        self.rec_tree.tag_configure("odd", background=COLORS["bg_secondary"])
+        self.rec_tree.tag_configure("playing", foreground=COLORS["accent"])
+
+        rec_sb = ttk.Scrollbar(rec_list_frame, orient=tk.VERTICAL, command=self.rec_tree.yview,
+                               style="Custom.Vertical.TScrollbar")
+        self.rec_tree.configure(yscrollcommand=rec_sb.set)
+        self.rec_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        rec_sb.pack(side=tk.RIGHT, fill=tk.Y)
+
+        self.rec_tree.bind("<Double-1>", self._on_feed_double_click)
+        self.rec_tree.bind("<Return>", self._on_feed_double_click)
+        self.rec_tree.bind("<Button-3>", self._show_feed_context)
+        self._bind_row_tooltips(self.rec_tree, lambda: self._feed_results)
+
+        # Ленивая загрузка ленты: сеть ходит только при первом открытии вкладки
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+
         # ===== МЕТАДАННЫЕ: карточка трека (обложка + альбом/год/жанры/био) =====
         meta_panel = self._reg(tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=10),
                                bg="bg_secondary")
@@ -1207,6 +1343,15 @@ class MusicPlayer:
         self.fav_context.add_command(label=self.t("context_remove"), command=self.remove_selected_favorite)
         self.fav_context.add_command(label=self.t("info"), command=self._show_info_from_fav)
 
+        # Контекстное меню ленты рекомендаций (v1.3.21)
+        self.feed_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
+                                   fg=COLORS["fg"], activebackground=COLORS["hover"],
+                                   activeforeground=COLORS["fg"]),
+                                   bg="bg_tertiary", fg="fg", activebackground="hover", activeforeground="fg")
+        self.feed_context.add_command(label=self.t("context_play"), command=self._on_feed_double_click)
+        self.feed_context.add_command(label=self.t("context_add"), command=self._add_feed_to_fav)
+        self.feed_context.add_command(label=self.t("info"), command=self._show_info_from_feed)
+
         self.refresh_favorites()
 
         # Панель текста песни: восстановим, если была открыта при прошлом закрытии
@@ -1381,6 +1526,23 @@ class MusicPlayer:
         self.fav_tree.heading("duration", text=self.t("col_dur"))
         self.fav_tree.heading("src", text=self.t("col_src"))
         self.fav_count_label.configure(text=self.t("fav_count", len(self.fav_mgr.get_all())))
+        # Лента рекомендаций (v1.3.21): вкладка, фильтры, столбец «Почему» и строки
+        self.notebook.tab(2, text=self.t("rec_tab"))
+        self.rec_genre_label.configure(text=self.t("rec_genre"))
+        self.rec_time_label.configure(text=self.t("rec_time"))
+        self.rec_genre_box.configure(values=self._genre_values())
+        self.rec_genre_var.set(self._genre_label(self.feed_genre))
+        self.rec_time_box.configure(values=self._time_values())
+        self.rec_time_var.set(self._time_label(self.feed_time))
+        self.rec_tree.heading("reason", text=self.t("rec_col_reason"))
+        self._render_feed_rows()
+        if self._feed_results:
+            self.rec_count_label.configure(text=self.t("rec_count", len(self._feed_results)))
+        elif self._feed_loaded:
+            self.rec_count_label.configure(text=self.t("rec_empty"))
+        self.feed_context.entryconfigure(0, label=self.t("context_play"))
+        self.feed_context.entryconfigure(1, label=self.t("context_add"))
+        self.feed_context.entryconfigure(2, label=self.t("info"))
         # Тултипы обновлять не нужно — текст берётся из ключа в момент наведения
         self.search_context.entryconfigure(0, label=self.t("context_add"))
         self.search_context.entryconfigure(1, label=self.t("context_play"))
@@ -1518,7 +1680,7 @@ class MusicPlayer:
         if not (self.player.is_playing or self.player.is_paused):
             sc_ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
             self.status_label.configure(
-                text=f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK HT:OK CC:OK | Meta:ON | ♥:{len(tracks)} | Cache:{get_cache_size_mb()}MB"
+                text=f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK HT:OK CC:OK | Meta:ON | ♥:{len(tracks)} | ✨:{len(self._feed_results)} | Cache:{get_cache_size_mb()}MB"
             )
         self._highlight_playing()
 
@@ -1636,7 +1798,8 @@ class MusicPlayer:
         playing_key = None
         if self.player.is_playing and 0 <= self.current_track_idx < len(self.current_results):
             playing_key = self._track_key(self.current_results[self.current_track_idx])
-        for tree, results in ((self.tree, self.current_results), (self.fav_tree, self._fav_results)):
+        for tree, results in ((self.tree, self.current_results), (self.fav_tree, self._fav_results),
+                              (self.rec_tree, self._feed_results)):
             try:
                 tree.tag_configure("playing", foreground=COLORS["accent"])
                 for item in tree.get_children():
@@ -1664,6 +1827,212 @@ class MusicPlayer:
             self.refresh_favorites()
             self._refresh_search_hearts()
             self.status_label.configure(text=self.t("fav_cleared"))
+
+    # ============================================================
+    # ЛЕНТА РЕКОМЕНДАЦИЙ (v1.3.21): персональное по избранному +
+    # тренды Audius. Сборка — в фоне (GUI не замирает), дедуп и
+    # TTL-кэш в recommendations.py (перевкладка не жгут сеть),
+    # жанр/период переживают перезапуск (config.feed).
+    # ============================================================
+    def _genre_values(self):
+        """Подписи жанров для комбобокса (ru-локализованные / en-как-в-Audius)."""
+        labels = tuple((lbl if self.lang == "ru" else val) for val, lbl in AUDIUS_GENRES)
+        return (self.t("rec_genre_all"),) + labels
+
+    def _genre_label(self, value):
+        if not value:
+            return self.t("rec_genre_all")
+        if self.lang == "ru":
+            for val, lbl in AUDIUS_GENRES:
+                if val == value:
+                    return lbl
+        return value
+
+    def _genre_value(self, label):
+        """Обратная мапка подписи комбобокса в значение Audius."""
+        if label == self.t("rec_genre_all"):
+            return ""
+        for val, lbl in AUDIUS_GENRES:
+            if (self.lang == "ru" and lbl == label) or val == label:
+                return val
+        return ""
+
+    _TIME_KEYS = ("week", "month", "allTime")
+
+    def _time_values(self):
+        return tuple(self.t("rec_time_" + (k if k != "allTime" else "all")) for k in self._TIME_KEYS)
+
+    def _time_label(self, value):
+        return self.t("rec_time_" + (value if value in ("week", "month") else "all"))
+
+    def _time_value(self, label):
+        for k in self._TIME_KEYS:
+            if label == self.t("rec_time_" + (k if k != "allTime" else "all")):
+                return k
+        return "week"
+
+    def _reason_text(self, reason):
+        """(ключ-причины, метка) -> локализованный текст столбца «Почему».
+        Перевод в момент отрисовки — смена языка переписывает столбец."""
+        try:
+            key, label = reason
+        except Exception:
+            return ""
+        if key == "similar":
+            return self.t("rec_reason_similar", label) if label else self.t("rec_reason_trend")
+        if key == "trend":
+            return self.t("rec_reason_trend")
+        if key == "underground":
+            return self.t("rec_reason_underground")
+        return ""
+
+    def _feed_seeds_and_exclude(self):
+        """Семена (последние избранные — свежий вкус) и исключения (сами семена,
+        чтобы лента не содержала треков, которые пользователь уже и так имеет)."""
+        favs = self.fav_mgr.get_all()
+        seeds = favs[-MAX_SEEDS:] if len(favs) > MAX_SEEDS else favs
+        exclude = {self._track_key(t) for t in favs if self._track_key(t)}
+        return seeds, exclude
+
+    def _on_tab_changed(self, event=None):
+        """Ленивая загрузка: лента собирается при первом открытии вкладки."""
+        try:
+            tab = self.notebook.index(self.notebook.select())
+        except Exception:
+            return
+        if tab == 2 and not self._feed_loaded and not self._feed_refreshing:
+            self._refresh_feed(manual=False)
+
+    def _refresh_feed_manual(self):
+        self._refresh_feed(manual=True)
+
+    def _on_feed_filter_change(self, event=None):
+        """Смена жанра/периода = немедленная пересборка (как у кнопки ⟳)."""
+        self._refresh_feed(manual=True)
+
+    def _refresh_feed(self, manual=False):
+        if self._feed_refreshing or not hasattr(self, "rec_tree"):
+            return
+        self._feed_refreshing = True
+        self._feed_seq += 1
+        seq = self._feed_seq
+        genre = self._genre_value(self.rec_genre_var.get())
+        time_range = self._time_value(self.rec_time_var.get())
+        self.feed_genre, self.feed_time = genre, time_range
+        self.rec_count_label.configure(text=self.t("rec_loading"))
+        seeds, exclude = self._feed_seeds_and_exclude()
+        feed = self.rec_feed  # worker не трогает Tk: только API и кэш
+
+        def worker():
+            try:
+                if manual:
+                    tracks = feed.refresh(genre=genre, time_range=time_range,
+                                          limit=FEED_LIMIT, seeds=seeds, exclude=exclude)
+                else:
+                    tracks = feed.get_feed(genre=genre, time_range=time_range,
+                                           limit=FEED_LIMIT, seeds=seeds, exclude=exclude)
+            except Exception as e:
+                log_error("Лента: сборка", e)
+                tracks = []
+            self._ui(lambda: self._feed_done(tracks, seq))
+
+        threading.Thread(target=worker, daemon=True).start()
+        if manual:
+            # Выбор жанра/периода переживает перезапуск (config.feed)
+            try:
+                self.config.setdefault("feed", {})["genre"] = genre
+                self.config["feed"]["time"] = time_range
+                save_config(self.config)
+            except Exception as e:
+                log_error("Лента: сохранение фильтра", e)
+
+    def _feed_done(self, tracks, seq):
+        """Завершение фона: отрисовка строк. Устаревшие поколения отбрасываются."""
+        if seq != self._feed_seq:
+            return
+        self._feed_refreshing = False
+        self._feed_loaded = True
+        self._feed_results = list(tracks)
+        self._render_feed_rows()
+        if self._feed_results:
+            self.rec_count_label.configure(text=self.t("rec_count", len(self._feed_results)))
+        else:
+            self.rec_count_label.configure(text=self.t("rec_empty"))
+        # Статус-бар: счётчик ленты (как ♥ у избранного), если не играет музыка
+        if not (self.player.is_playing or self.player.is_paused):
+            sc_ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
+            self.status_label.configure(
+                text=f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK HT:OK CC:OK | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | ✨:{len(self._feed_results)} | Cache:{get_cache_size_mb()}MB"
+            )
+        self._highlight_playing()
+
+    def _render_feed_rows(self):
+        """Строки ленты из self._feed_results (переиспользуется при смене языка)."""
+        try:
+            for item in self.rec_tree.get_children():
+                self.rec_tree.delete(item)
+        except tk.TclError:
+            return
+        lbl_map = SOURCE_LABELS
+        for i, tr in enumerate(self._feed_results, 1):
+            lbl = lbl_map.get(tr.get("source", ""), "?")
+            reason = self._reason_text(tr.get("reason"))
+            self.rec_tree.insert("", tk.END,
+                                 values=(i, tr.get("artist", ""), tr.get("title", ""),
+                                         tr.get("duration_str", ""), lbl, reason),
+                                 tags=(str(i - 1), "even" if (i - 1) % 2 == 0 else "odd"))
+
+    def _on_feed_double_click(self, event=None):
+        """Играем пункт ленты: она становится очередью (дальше продолжает
+        по ленте, как очередь поиска)."""
+        sel = self.rec_tree.selection() if hasattr(self, "rec_tree") else ()
+        if not sel:
+            return
+        try:
+            idx = int(self.rec_tree.item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        if not (0 <= idx < len(self._feed_results)):
+            return
+        self.current_results = list(self._feed_results)
+        self.playlist_context = "search"
+        self._failed_keys.clear()
+        self.play_track(idx)
+
+    def _add_feed_to_fav(self):
+        sel = self.rec_tree.selection()
+        if not sel:
+            return
+        try:
+            idx = int(self.rec_tree.item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        if not (0 <= idx < len(self._feed_results)):
+            return
+        track = self._feed_results[idx]
+        if self.fav_mgr.add(track):
+            self.refresh_favorites()
+            self._refresh_search_hearts()
+            self.status_label.configure(text=self.t("fav_added", track["title"][:30] + "..."))
+        else:
+            self.status_label.configure(text=self.t("fav_already", track["title"][:30] + "..."))
+
+    def _show_info_from_feed(self):
+        sel = self.rec_tree.selection()
+        if not sel:
+            return
+        try:
+            idx = int(self.rec_tree.item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        if 0 <= idx < len(self._feed_results):
+            self._show_track_info(self._feed_results[idx])
+
+    def _show_feed_context(self, event):
+        row = self.rec_tree.identify_row(event.y)
+        if row:
+            self.rec_tree.selection_set(row)
+            self.feed_context.post(event.x_root, event.y_root)
 
     def _on_track_end(self):
         """Трек закончился сам — работает нормальная очередь."""
@@ -2558,6 +2927,16 @@ class MusicPlayer:
                 tab = 0
             if tab == 1:
                 self.play_all_favorites()
+                return
+            if tab == 2:
+                # Play из ленты: выбранное или первый пункт (если ещё ничего не выбрано)
+                if self.rec_tree.selection():
+                    self._on_feed_double_click()
+                elif self._feed_results:
+                    self.current_results = list(self._feed_results)
+                    self.playlist_context = "search"
+                    self._failed_keys.clear()
+                    self.play_track(0)
                 return
             sel = self.tree.selection()
             if sel:

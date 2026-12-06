@@ -134,6 +134,60 @@ class AudiusAPI:
             log_error("Audius: ошибка поиска", e)
             return []
 
+    @staticmethod
+    def _track_from_audius(t):
+        """Track-словарь из ответа Audius (общий для search/trending)."""
+        art = ""
+        if t.get("artwork"):
+            art = t["artwork"].get("480x480") or t["artwork"].get("150x150", "")
+        dur = int(t.get("duration", 0) or 0)
+        return {
+            "id": str(t.get("id", "")),
+            "title": t.get("title", "Unknown"),
+            "artist": t.get("user", {}).get("name", "Unknown"),
+            "album": "",
+            "genre": t.get("genre") or "",
+            "year": (t.get("release_date") or "")[:4],
+            "duration": dur * 1000,
+            "duration_str": AudiusAPI._fmt(dur),
+            "artwork_url": art,
+            "source": "audius",
+        }
+
+    def trending(self, genre=None, time_range="week", limit=20):
+        """Тренды Audius /v1/tracks/trending — публичный API без ключа.
+
+        genre: фильтр жанра (None = все жанры), time_range: week|month|allTime.
+        Возвращает пустой список при любой ошибке (лента деградирует тихо).
+        """
+        params = {"time": time_range, "app_name": "MusicPlayer"}
+        if genre:
+            params["genre"] = genre
+        try:
+            data = self._request("/v1/tracks/trending", params)
+            if not data or not data.get("data"):
+                return []
+            tracks = [self._track_from_audius(t) for t in data["data"][:limit]]
+            log_info(f"Audius: трендов {len(tracks)} ({time_range}{', ' + genre if genre else ''})")
+            return tracks
+        except Exception as e:
+            log_error("Audius: ошибка трендов", e)
+            return []
+
+    def underground(self, limit=10):
+        """Андиграунд-тренды /v1/tracks/trending/underground (без ключа)."""
+        try:
+            data = self._request("/v1/tracks/trending/underground",
+                                 {"app_name": "MusicPlayer"})
+            if not data or not data.get("data"):
+                return []
+            tracks = [self._track_from_audius(t) for t in data["data"][:limit]]
+            log_info(f"Audius: андиграунд {len(tracks)}")
+            return tracks
+        except Exception as e:
+            log_error("Audius: ошибка андиграунда", e)
+            return []
+
     def get_stream_url(self, track_id):
         """Полный stream трека (не preview!).
 
@@ -176,6 +230,7 @@ class AudiusAPI:
             log_error("Audius: обложка", e)
             return None
 
-    def _fmt(self, sec):
+    @staticmethod
+    def _fmt(sec):
         s = int(sec)
         return f"{s//60}:{s%60:02d}"
