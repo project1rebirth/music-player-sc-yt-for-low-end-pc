@@ -44,8 +44,9 @@ class iTunesAPI:
                     "id": str(r.get("trackId", "")),
                     "title": r.get("trackName", "Unknown"),
                     "artist": r.get("artistName", "Unknown"),
+                    "artist_id": r.get("artistId"),   # профиль артиста (v1.3.22)
                     "album": r.get("collectionName", ""),
-                    # Метаданные, которые API уже отдал: раньше терялись при разборе
+                    # Метаданные, которые источник уже отдал при поиске: раньше терялись при разборе
                     "year": (r.get("releaseDate") or "")[:4],
                     "genre": r.get("primaryGenreName", ""),
                     "duration": duration_ms,
@@ -58,6 +59,44 @@ class iTunesAPI:
             return tracks
         except Exception as e:
             log_error("iTunes: ошибка поиска", e)
+            return []
+
+    def get_artist_songs(self, artist_id, limit=50):
+        """Все песни артиста iTunes по artistId (профиль артиста, v1.3.22).
+        /lookup?id=X&entity=song — без ключей. Первый элемент ответа — сама
+        карточка артиста (wrapperType=artist), в треки не попадает."""
+        if not artist_id:
+            return []
+        try:
+            data = self._fetch({"id": artist_id, "entity": "song", "limit": limit})
+            if not data or not data.get("results"):
+                return []
+            tracks = []
+            for r in data["results"]:
+                if r.get("wrapperType") != "track" or not r.get("trackId"):
+                    continue
+                art = r.get("artworkUrl100", "")
+                if art:
+                    art = art.replace("100x100", "1000x1000")
+                duration_ms = int(r.get("trackTimeMillis", 0))
+                tracks.append({
+                    "id": str(r.get("trackId", "")),
+                    "title": r.get("trackName", "Unknown"),
+                    "artist": r.get("artistName", "Unknown"),
+                    "artist_id": r.get("artistId"),
+                    "album": r.get("collectionName", ""),
+                    "year": (r.get("releaseDate") or "")[:4],
+                    "genre": r.get("primaryGenreName", ""),
+                    "duration": duration_ms,
+                    "duration_str": self._fmt(duration_ms // 1000),
+                    "artwork_url": art,
+                    "preview_url": r.get("previewUrl", ""),
+                    "source": "itunes",
+                })
+            log_info(f"iTunes: у артиста {artist_id} получили {len(tracks)} песен")
+            return tracks
+        except Exception as e:
+            log_error("iTunes: ошибка получения песен артиста", e)
             return []
 
     def get_stream_url(self, track_id):

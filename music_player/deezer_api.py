@@ -36,6 +36,7 @@ class DeezerAPI:
                     "id": str(t.get("id")),
                     "title": t.get("title", "Unknown"),
                     "artist": t.get("artist", {}).get("name", "Unknown"),
+                    "artist_id": t.get("artist", {}).get("id"),   # профиль артиста (v1.3.22)
                     "album": t.get("album", {}).get("title", ""),
                     "duration": t.get("duration", 0) * 1000,
                     "duration_str": self._fmt(t.get("duration", 0)),
@@ -47,6 +48,35 @@ class DeezerAPI:
             return tracks
         except Exception as e:
             log_error("Deezer: ошибка поиска", e)
+            return []
+
+    def get_artist_top(self, artist_id, limit=50):
+        """Топ треков артиста Deezer (профиль артиста, v1.3.22).
+        Публичный эндпоинт /artist/{id}/top — без ключей."""
+        if not artist_id:
+            return []
+        try:
+            data = self._fetch(f"/artist/{artist_id}/top", {"limit": limit})
+            if not data or not data.get("data"):
+                return []
+            tracks = []
+            for t in data["data"][:limit]:
+                tracks.append({
+                    "id": str(t.get("id")),
+                    "title": t.get("title", "Unknown"),
+                    "artist": t.get("artist", {}).get("name", "Unknown"),
+                    "artist_id": t.get("artist", {}).get("id"),
+                    "album": t.get("album", {}).get("title", ""),
+                    "duration": t.get("duration", 0) * 1000,
+                    "duration_str": self._fmt(t.get("duration", 0)),
+                    "artwork_url": t.get("album", {}).get("cover_big") or t.get("album", {}).get("cover", ""),
+                    "preview_url": t.get("preview", ""),
+                    "source": "deezer",
+                })
+            log_info(f"Deezer: у артиста {artist_id} получили {len(tracks)} треков")
+            return tracks
+        except Exception as e:
+            log_error("Deezer: ошибка получения топа артиста", e)
             return []
 
     def get_stream_url(self, track_id):

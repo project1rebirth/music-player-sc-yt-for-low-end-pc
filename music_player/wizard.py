@@ -28,7 +28,10 @@ from themes import THEMES, THEME_ORDER, apply_theme, is_valid_theme, COLORS
 from cache_manager import cache_manager
 from icons import load_font, ui_family
 
-WIZ_VERSION = "1.3.20"
+# Версия в подвале мастера: подставляется вызывающей стороной (main.py знает
+# свой VERSION). Константа-дефолт осталась для прямого запуска wizard.py —
+# раньше она жёстко держала версию на момент релиза мастера и протухала.
+WIZ_VERSION = "1.3.22"
 
 # Шаги мастера: (ключ, RU, EN) — боковая панель
 STEPS = (
@@ -86,9 +89,10 @@ WIZ = {
 class SetupWizard:
     """Окно первого запуска: 3 шага, живой предпросмотр темы, выбор языка."""
 
-    def __init__(self, root):
+    def __init__(self, root, app_version=None):
         self.root = root
         self.cfg = load_config()
+        self._app_version = app_version   # подпись версии в боковой панели
 
         # Выбор по умолчанию: из конфига (или дефолты)
         t = self.cfg.get("ui", {}).get("theme") or self.cfg.get("theme") or "dark"
@@ -174,7 +178,7 @@ class SetupWizard:
             lbl.pack(side=tk.LEFT)
             self.step_rows.append((num, lbl))
 
-        self.side_ver = self._dereg(tk.Label(side, text=f"v{WIZ_VERSION}", bg=COLORS["bg_secondary"],
+        self.side_ver = self._dereg(tk.Label(side, text=f"v{self._app_version or WIZ_VERSION}", bg=COLORS["bg_secondary"],
                                      fg=COLORS["fg_secondary"], font=(self.ui_family, 8)),
                                     bg="bg_secondary", fg="fg_secondary")
         self.side_ver.pack(side=tk.BOTTOM, anchor="w")
@@ -540,8 +544,10 @@ def needs_setup(cfg):
     return not bool(cfg.get("setup_done"))
 
 
-def run_wizard(root):
-    """Показать мастера в данном Tk-корне и вернуть True, если дошёл до «Готово»."""
-    w = SetupWizard(root)
+def run_wizard(root, app_version=None):
+    """Показать мастера в данном Tk-корне и вернуть True, если дошёл до «Готово».
+    app_version: версия плеера для подписи в подвале (main.py передаёт свой VERSION;
+    None — остаётся дефолт WIZ_VERSION, актуальный на момент релиза мастера)."""
+    w = SetupWizard(root, app_version=app_version)
     root.mainloop()
     return w.finished

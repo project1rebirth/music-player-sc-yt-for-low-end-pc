@@ -16,10 +16,19 @@ yt_dlp импортируется лениво ВНУТРИ функций, по
 и для главного процесса.
 
 Команды:
-  search   {"query": str, "limit": int}                        -> {"status":"ok","tracks":[...]}
+  search   {"query": str, "limit": int}                        -> {"status":"ok","tracks":[...],
+                                                                  "backend": "web"|"music",
+                                                                  "ytdlp_version": "..."}
+  channel  {"channel_id": str, "limit": int}                   -> {"status":"ok","tracks":[...]}   (профиль артиста)
   download {"url", "base_path", "opts": {...yt-dlp opts...}}   -> {"status":"ok","path":...}
                                                                 | {"status":"age_restricted"}
                                                                 | {"status":"error","err":...}
+
+Важно про кодировки: результат печатается с ensure_ascii=True — строка
+@@RESULT@ всегда чистый ASCII и не падает ни в одной консоли Windows
+('charmap' codec / cp1251 / cp866). Запуск родителя задаёт PYTHONIOENCODING=utf-8
+(for youtube_api._worker_env), иначе stdin/stdout воркера декодируются
+в локальной кодировке — кириллические запросы превращались в абракадабру.
 """
 import os
 import sys
@@ -30,7 +39,9 @@ PROGRESS_THROTTLE = 0.5  # сек — не заливаем канал/стат�
 
 
 def _out(obj):
-    print("@@RESULT@" + json.dumps(obj, ensure_ascii=False), flush=True)
+    # ensure_ascii=True: все не-ASCII символы уходят как \uXXXX — печать в
+    # консоль/пайп не падает ('charmap' codec can't encode) ни на какой локали.
+    print("@@RESULT@" + json.dumps(obj, ensure_ascii=True), flush=True)
 
 
 def _emit_prog(done, total):
@@ -84,7 +95,65 @@ def make_hook(emit=None):
 
 # ============================================================
 # ПОИСК (flat — лёгкий, без расшифровки форматов)
+#
+# Цепочка бэкендов (v1.3.22): обычный ytsearch -> страница поиска
+# YouTube Music (music.youtube.com). У старых версий yt-dlp и на
+# бот-стенах web-выдача иногда приходит ПУСТОЙ (status ok, 0 треков) —
+# тогда пробуем YT Music: другой эндпоинт, часто не забанен.
 # ============================================================
+def _entry_to_track(entry):
+    """Flat-запись выдачи -> словарь трека плеера."""
+    duration = entry.get("duration", 0) or 0
+    thumbs = entry.get("thumbnails") or []
+    return {
+        "id": entry.get("id", "unknown"),
+        "title": entry.get("title", "Unknown"),
+        "artist": entry.get("uploader") or entry.get("channel") or "YouTube",
+        # channel_id — для перехода на профиль артиста (v1.3.22)
+        "artist_id": entry.get("channel_id") or "",
+        "url": entry.get("url") or f"https://www.youtube.com/watch?v={entry.get('id')}",
+        "duration": duration * 1000 if duration else 0,
+        "duration_str": _fmt(duration),
+        "artwork_url": thumbs[-1].get("url", "") if thumbs else "",
+        "source": "youtube",
+    }
+
+
+def _ytdlp_version():
+    try:
+        import yt_dlp
+        return getattr(yt_dlp.version, "__version__", "")
+    except Exception:
+        return ""
+
+
+def _search_backend(ydl, limit, query):
+    """Один бэкенд поиска -> список треков."""
+    info = ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
+    entries = list((info or {}).get("entries") or [])
+    return [_entry_to_track(e) for e in entries if e]
+
+
+def _search_backend_music(ydl, limit, query):
+    """Запасной бэкенд: страница поиска YouTube Music.
+    В flat-выдаче бывают не только треки, но и плейлисты/каналы
+    (id вида UC.../PL...) без названия — отфильтровываем их."""
+    from urllib.parse import quote
+    url = "https://music.youtube.com/search?q=" + quote(query)
+    info = ydl.extract_info(url, download=False)
+    entries = list((info or {}).get("entries") or [])
+    tracks = []
+    for e in entries:
+        if not e or not e.get("title"):
+            continue
+        vid = str(e.get("id") or "")
+        if len(vid) != 11 or vid.startswith(("UC", "PL", "RD")):
+            continue  # канал/плейлист/радио, а не видео
+        e.setdefault("url", f"https://www.youtube.com/watch?v={vid}")
+        tracks.append(_entry_to_track(e))
+    return tracks[:limit]
+
+
 def cmd_search(params, emit=None):
     import yt_dlp
 
@@ -101,27 +170,64 @@ def cmd_search(params, emit=None):
         "extract_flat": True,
         "playlistend": limit,
     }
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
-
-    entries = info.get("entries", []) if info else []
+    backend = "web"
     tracks = []
-    for entry in entries:
-        if not entry:
-            continue
-        duration = entry.get("duration", 0) or 0
-        thumbs = entry.get("thumbnails") or []
-        tracks.append({
-            "id": entry.get("id", "unknown"),
-            "title": entry.get("title", "Unknown"),
-            "artist": entry.get("uploader") or entry.get("channel") or "YouTube",
-            "url": entry.get("url") or f"https://www.youtube.com/watch?v={entry.get('id')}",
-            "duration": duration * 1000 if duration else 0,
-            "duration_str": _fmt(duration),
-            "artwork_url": thumbs[-1].get("url", "") if thumbs else "",
-            "source": "youtube",
-        })
-    return {"status": "ok", "tracks": tracks}
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            tracks = _search_backend(ydl, limit, query)
+    except Exception as e:
+        tracks = []           # падение web-выдачи — пробуем YT Music
+        last_web_err = str(e)
+    else:
+        last_web_err = ""
+
+    if not tracks:
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                tracks = _search_backend_music(ydl, limit, query)
+            backend = "music"
+        except Exception:
+            tracks = []
+
+    result = {"status": "ok", "tracks": tracks, "backend": backend,
+              "ytdlp_version": _ytdlp_version()}
+    if last_web_err:
+        result["web_err"] = last_web_err[:200]
+    return result
+
+
+# ============================================================
+# ПРОФИЛЬ АРТИСТА (v1.3.22): видео канала flat-извлечением
+# ============================================================
+def cmd_channel(params, emit=None):
+    import yt_dlp
+
+    limit = int(params.get("limit") or 50)
+    channel_id = str(params.get("channel_id") or "").strip()
+    if not channel_id:
+        return {"status": "error", "err": "пустой channel_id"}
+    if channel_id.startswith("http"):
+        url = channel_id.rstrip("/") + "/videos"
+    else:
+        url = f"https://www.youtube.com/channel/{channel_id}/videos"
+    opts = {
+        "nocheckcertificate": True,
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "noprogress": True,
+        "socket_timeout": 20,
+        "retries": 2,
+        "extract_flat": True,
+        "playlistend": limit,
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+
+    entries = list((info or {}).get("entries") or [])
+    tracks = [_entry_to_track(e) for e in entries if e]
+    return {"status": "ok", "tracks": tracks,
+            "ytdlp_version": _ytdlp_version()}
 
 
 # ============================================================
@@ -191,6 +297,13 @@ def cmd_download(params, emit=None):
 
 
 # ============================================================
+# ВЕРСИЯ yt-dlp (для ⚙ плеера, без импорта yt_dlp в главный процесс)
+# ============================================================
+def cmd_version(params, emit=None):
+    return {"status": "ok", "version": _ytdlp_version()}
+
+
+# ============================================================
 # ВХОД
 # ============================================================
 def run_params(params, emit=None):
@@ -198,6 +311,10 @@ def run_params(params, emit=None):
     cmd = params.get("cmd")
     if cmd == "search":
         return cmd_search(params, emit)
+    if cmd == "channel":
+        return cmd_channel(params, emit)
+    if cmd == "version":
+        return cmd_version(params, emit)
     if cmd == "download":
         return cmd_download(params, emit)
     return {"status": "error", "err": f"неизвестная команда: {cmd}"}

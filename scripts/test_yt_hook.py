@@ -6,6 +6,7 @@ import sys
 import json
 import time
 import tempfile
+import subprocess
 
 sys.path.insert(0, "/home/z/my-project/music_player")
 os.chdir("/home/z/my-project/music_player")
@@ -187,6 +188,202 @@ open(ytdl, "wb").write(b"\x00" * 10)
 YT.YouTubeAPI._clean_partials(os.path.join(tmp, "d"))
 check("partials: .part удалён", not os.path.exists(part))
 check("partials: .ytdl удалён", not os.path.exists(ytdl))
+
+# ============================================================
+# 7. v1.3.22: кодировка воркера — главный виновник «поиск даёт 0 треков».
+#    Родитель обязан запускать потомка с PYTHONIOENCODING=utf-8: без этого
+#    на русской Windows пайп читался в cp1251 и кириллица превращалась
+#    в абракадабру. Стаб-воркер возвращает полученный запрос как есть —
+#    расхождение видит тест без сети.
+# ============================================================
+import yt_worker as YW
+
+env = YT.worker_env()
+check("env: PYTHONIOENCODING=utf-8 задан", env.get(YT.WORKER_ENV_KEY) == "utf-8", str(env.get("PYTHONIOENCODING")))
+check("env: PYTHONUTF8=1 задан", env.get("PYTHONUTF8") == "1", str(env.get("PYTHONUTF8")))
+check("env: прочие переменные сохранены", env.get("PATH") == os.environ.get("PATH"), "PATH потерян")
+
+CYR = "а цену конц"          # реальный запрос из баг-репорта
+GLYPH = "Beyoncé"            # é — тот самый '\xe9' из 'charmap' codec can't encode
+
+echo_stub = os.path.join(tmp, "stub_echo.py")
+with open(echo_stub, "w", encoding="utf-8") as f:
+    f.write(
+        "import sys, json\n"
+        "raw = sys.stdin.read()\n"
+        "params = json.loads(raw) if raw else {}\n"
+        "print('@@RESULT@' + json.dumps({'status':'ok','q':params.get('query','')}, ensure_ascii=True), flush=True)\n"
+    )
+
+# Проверяем РЕАЛЬНЫЙ _spawn_worker: подменяем Popen, чтобы поймать env
+captured = {}
+_orig_popen = YT.subprocess.Popen
+def _popen_spy(cmd, **kwargs):
+    captured["env"] = kwargs.get("env")
+    return _orig_popen(cmd, **kwargs)
+YT.subprocess.Popen = _popen_spy
+YT.WORKER_SCRIPT = echo_stub
+yt7 = YT.YouTubeAPI()
+res, _ = yt7._run_worker({"cmd": "search", "query": CYR + " " + GLYPH})
+YT.subprocess.Popen = _orig_popen
+check("spawn: в потомка передан env с utf-8", captured["env"].get("PYTHONIOENCODING") == "utf-8",
+      str(captured["env"].get("PYTHONIOENCODING") if captured["env"] else None))
+check("env: кириллица+é переживают пайп туда-обратно",
+      res == {"status": "ok", "q": CYR + " " + GLYPH}, str(res))
+# Контрольная демонстрация: БЕЗ env-фикса запрос ломается ровно как в баге
+broken = dict(os.environ)
+broken["PYTHONIOENCODING"] = "cp1251"    # что отдавала русская Windows на пайпах
+broken["PYTHONUTF8"] = "0"
+bad = _orig_popen([sys.executable, echo_stub, "search"], stdin=subprocess.PIPE,
+                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                  text=True, encoding="utf-8", env=broken)
+bad_out, _ = bad.communicate(json.dumps({"cmd": "search", "query": CYR}, ensure_ascii=False), timeout=20)
+bad_q = ""
+for line in bad_out.splitlines():
+    if line.startswith("@@RESULT@"):
+        try:
+            bad_q = json.loads(line[9:]).get("q", "")
+        except Exception:
+            pass
+check("демонстрация: без фикса cp1251-потомок получает абракадабру",
+      bad_q != CYR and bad_q.startswith("Р°"),  # mojibake 'а' -> 'Р°' в cp1251
+      repr(bad_q[:12]))
+YT.WORKER_SCRIPT = os.path.join("/home/z/my-project/music_player", "yt_worker.py")
+
+# _out: ensure_ascii — строка результата всегда чистый ASCII ('charmap' не стреляет)
+import io as _io
+buf = _io.StringIO()
+_orig_stdout = sys.stdout
+sys.stdout = buf
+YW._out({"title": CYR + " " + GLYPH})
+sys.stdout = _orig_stdout
+out_line = buf.getvalue().strip()
+check("_out: строка @@RESULT@ — чистый ASCII", out_line.isascii(), out_line[:60])
+parsed = json.loads(out_line[len("@@RESULT@"):])
+check("_out: строка восстанавливается без потерь", parsed.get("title") == CYR + " " + GLYPH,
+      str(parsed.get("title"))[:40])
+
+# ============================================================
+# 8. v1.3.22: поиск — фолбэк на страницу YouTube Music, channel_id в треках,
+#    версия yt-dlp в ответе. Всё на стабе yt_dlp (сеть не нужна).
+# ============================================================
+class _StubYoutubeDL:
+    """Стаб YoutubeDL: сценарий по последовательности extract_info."""
+    def __init__(self, script):
+        self.script = script
+        self.calls = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def extract_info(self, url, download=False):
+        self.calls.append(url)
+        return self.script(url)
+
+def _install_stub_ytdlp(script):
+    class _Version:
+        __version__ = "2026.12.06"
+    stub = type("M", (), {})
+    stub.YoutubeDL = lambda opts: _StubYoutubeDL(script)
+    stub.version = _Version
+    sys.modules["yt_dlp"] = stub
+
+def _entries(*titles):
+    return {"entries": [{"id": f"vid{i:08d}",  # 11 символов — как у настоящих YouTube-id
+                         "title": t, "uploader": f"Chan {i}",
+                         "channel_id": f"UC000000000{i}", "duration": 60 + i,
+                         "url": f"https://www.youtube.com/watch?v=vid{i:08d}",
+                         "thumbnails": []} for i, t in enumerate(titles)]}
+
+# web-выдача пустая (тот самый симптом «найдено 0 треков») -> фолбэк на YT Music
+_install_stub_ytdlp(lambda url: {"entries": []} if url.startswith("ytsearch")
+                    else _entries("Y.O.U.", "You Make Me"))
+res = YW.run_params({"cmd": "search", "query": "raphael lake", "limit": 5})
+check("search: пустая web-выдача -> фолбэк на YT Music", res.get("backend") == "music", str(res.get("backend")))
+check("search: фолбэк вернул треки", len(res.get("tracks", [])) == 2, str(len(res.get("tracks", []))))
+check("search: у трека есть artist_id (channel_id)",
+      res["tracks"][0].get("artist_id") == "UC0000000000", str(res["tracks"][0].get("artist_id")))
+check("search: версия yt-dlp в ответе", res.get("ytdlp_version") == "2026.12.06", str(res.get("ytdlp_version")))
+
+# web-выдача падает исключением (старый yt-dlp) -> тоже фолбэк
+def _boom(url):
+    if url.startswith("ytsearch"):
+        raise RuntimeError("unable to extract page (old yt-dlp)")
+    return _entries("Цена вопроса")
+_install_stub_ytdlp(_boom)
+res = YW.run_params({"cmd": "search", "query": "любой", "limit": 3})
+check("search: исключение web-выдачи -> фолбэк YT Music", res.get("backend") == "music", str(res.get("backend")))
+check("search: web_err сохранён для лога", "unable to extract" in res.get("web_err", ""), str(res.get("web_err")))
+
+# web-выдача работает -> фолбэк НЕ дёргается
+_install_stub_ytdlp(lambda url: _entries("A", "B", "C") if url.startswith("ytsearch") else {"entries": []})
+res = YW.run_params({"cmd": "search", "query": "x", "limit": 3})
+check("search: web-выдача ок -> backend=web, один запрос", res.get("backend") == "web", str(res.get("backend")))
+
+# YT Music выдаёт каналы/плейлисты вперемешку (UC/PL без названия) — фильтруются
+def _music_mix(url):
+    return {"entries": [
+        {"id": "UCWv2v809Iu6", "title": None},                # канал — долой
+        {"id": "PLX123456789", "title": "Плейлист"},          # плейлист — долой
+        {"id": "wIBaNoUsQrE", "title": "Y.O.U.", "duration": 223},
+        {"id": "short", "title": "мусор"},                    # не 11 символов — долой
+    ]}
+_install_stub_ytdlp(lambda url: {"entries": []} if url.startswith("ytsearch") else _music_mix(url))
+res = YW.run_params({"cmd": "search", "query": "q", "limit": 5})
+check("search: YT Music мусор отфильтрован (остался 1 трек)", len(res.get("tracks", [])) == 1,
+      str(len(res.get("tracks", []))))
+check("search: у фолбэк-трека подставлен url", res["tracks"][0].get("url") == "https://www.youtube.com/watch?v=wIBaNoUsQrE",
+      str(res["tracks"][0].get("url")))
+
+# channel_id прокидывается и в обычную web-выдачу
+_install_stub_ytdlp(lambda url: _entries("T1", "T2"))
+res = YW.run_params({"cmd": "search", "query": "x", "limit": 2})
+check("search: web-выдача несёт artist_id", all(t.get("artist_id") for t in res["tracks"]),
+      str([t.get("artist_id") for t in res["tracks"]]))
+
+# ============================================================
+# 9. v1.3.22: cmd_channel — видео канала для профиля артиста (стаб сети)
+# ============================================================
+_install_stub_ytdlp(lambda url: {"entries": [
+    {"id": "rFs0BgFToDw", "title": "In The Wild", "uploader": "Raphael Lake",
+     "channel_id": "UCj3Qk532kdxmb6ISv1zTUFg", "duration": 171,
+     "url": "https://www.youtube.com/watch?v=rFs0BgFToDw", "thumbnails": []},
+    None,
+]} if url == "https://www.youtube.com/channel/UCj3Qk532kdxmb6ISv1zTUFg/videos" else {"entries": []})
+res = YW.run_params({"cmd": "channel", "channel_id": "UCj3Qk532kdxmb6ISv1zTUFg", "limit": 50})
+check("channel: статус ok + 1 видео (None-записи отброшены)",
+      res.get("status") == "ok" and len(res.get("tracks", [])) == 1, str(res)[:120])
+check("channel: у видео длительность из flat-записи", res["tracks"][0]["duration"] == 171000,
+      str(res["tracks"][0]["duration"]))
+res = YW.run_params({"cmd": "channel", "channel_id": ""})
+check("channel: пустой channel_id -> ошибка, не падение", res.get("status") == "error", str(res))
+
+# ============================================================
+# 10. v1.3.22: cmd_version — версия yt-dlp без импорта в главный процесс
+# ============================================================
+_install_stub_ytdlp(lambda url: None)
+res = YW.run_params({"cmd": "version"})
+check("version: статус ok + версия стаба", res.get("status") == "ok" and res.get("version") == "2026.12.06",
+      str(res))
+
+# ============================================================
+# 11. v1.3.22: предупреждение об устаревшем yt-dlp (разовое) + парсер версий
+# ============================================================
+YT.YouTubeAPI._ytdlp_warned = False
+YT.YouTubeAPI._warn_old_ytdlp("2024.10.22")   # должна пометить warned (лог — консоль)
+check("old-ytdlp: старая версия помечает warned", YT.YouTubeAPI._ytdlp_warned is True)
+YT.YouTubeAPI._warn_old_ytdlp("")             # пустая версия не роняет
+check("old-ytdlp: пустая версия безопасна", True)
+check("old-ytdlp: парсер '2025.05.09'", YT._version_tuple("2025.05.09") == (2025, 5, 9),
+      str(YT._version_tuple("2025.05.09")))
+check("old-ytdlp: парсер мусора -> ()", YT._version_tuple("dev") == (), str(YT._version_tuple("dev")))
+check("old-ytdlp: порог MIN_YTDLP_VERSION корректен", YT.MIN_YTDLP_VERSION == (2025, 6, 1),
+      str(YT.MIN_YTDLP_VERSION))
+
+sys.modules.pop("yt_dlp", None)  # убираем стаб, чтобы не влиял на другие тесты
 
 print(f"\nИТОГ: PASS={len(PASS)} FAIL={len(FAIL)}")
 sys.exit(1 if FAIL else 0)

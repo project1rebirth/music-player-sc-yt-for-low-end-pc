@@ -102,13 +102,19 @@ class FavoritesManager:
         return removed
 
     def remove_by_track(self, track):
+        removed = False
         with self._lock:
             for i, t in enumerate(self._tracks):
                 if t.get("id") == track.get("id") and t.get("source") == track.get("source"):
                     self._tracks.pop(i)
-                    self.save()
-                    return True
-        return False
+                    removed = True
+                    break
+        # save() ВНЕ lock'а: save тоже берёт self._lock — вызов внутри
+        # with-блока мёртвой блокировкой вешал весь UI (не-реентерабельный
+        # threading.Lock), удаление из избранного замораживало плеер навсегда.
+        if removed:
+            self.save()
+        return removed
 
     def get_all(self):
         with self._lock:

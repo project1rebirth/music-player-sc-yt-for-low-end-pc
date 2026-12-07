@@ -1,6 +1,16 @@
 """
-Music Player v1.3.21 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.22 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius + HearThis + ccMixter
+v1.3.22: починен поиск YouTube (воркер запускается с PYTHONIOENCODING=utf-8 — на
+русской Windows кириллический запрос декодировался в cp1251-абракадабру и YouTube
+честно отвечал «0 треков»; + фолбэк поиска через страницу YouTube Music + разовое
+предупреждение об устаревшем yt-dlp + кнопка «Обновить yt-dlp» в ⚙; печать
+результатов воркера всегда ASCII — никогда больше 'charmap' codec can't encode);
+профиль артиста: ПКМ/двойной клик по колонке «Артист» открывает окно с треками
+автора (YouTube-канал / SC / Audius / HearThis / Deezer top / iTunes songs),
+двойной клик в окне запускает трек и делает его очередью; лента рекомендаций
+умнее: семенами стали и недавние прослушивания (history.json, кап 100), а всё
+избранное и услышанное исключается из ленты — без повторов и случайностей.
 v1.3.21: лента рекомендаций песен — вкладка «✨ Рекомендации»: персональные
 пункты по избранным трекам (SC related / Audius / HearThis «похожее») +
 глобальные тренды и андиграунд Audius (без ключей), столбец «Почему» с причиной
@@ -25,6 +35,7 @@ import queue
 import time
 import urllib.request
 import threading
+import subprocess   # кнопка «Обновить yt-dlp» в ⚙ (v1.3.22)
 import gc  # размет мусора после тяжёлых пайплайнов (PIL/Tk циклы) — только после крупных событий
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -45,6 +56,8 @@ from ccmixter_api import CcMixterAPI
 from audio_player import AudioPlayer, CANCELLED
 from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
+from history import HistoryManager
+from artist_profile import ArtistProfiles
 from recommendations import RecommendationsFeed, MAX_SEEDS
 from lyrics import LyricsFetcher, LyricsPanel
 from icons import load_font, build_icons, ui_family
@@ -53,7 +66,17 @@ from icons import load_font, build_icons, ui_family
 from themes import (THEMES, THEME_ORDER, apply_theme, is_valid_theme, next_theme,
                     BRAND_COLORS, COLORS)
 
-VERSION = "1.3.21"
+# Консоль Windows (cp1251/cp866) не умеет печатать é и прочие не-ASCII символы:
+# любой print с названием трека падал с UnicodeEncodeError ('charmap' codec
+# can't encode). errors="replace" — нечитаемые символы превращаются в «?»,
+# вместо того чтобы ронять поток вывода (v1.3.22).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(errors="replace")
+    except Exception:
+        pass
+
+VERSION = "1.3.22"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -70,9 +93,11 @@ SOURCES = (
 )
 SOURCE_KEYS = tuple(k for _, k, _ in SOURCES)
 SOURCE_LABELS = {k: lbl for _, k, lbl in SOURCES}
+SOURCE_DISPLAY = {k: disp for disp, k, _ in SOURCES}   # key -> полное имя (v1.3.22)
 
-# Лента рекомендаций (v1.3.21): сколько пунктов показываем и сколько
-# семян-треков берём из избранного (реальный капа — в RecommendationsFeed).
+# Лента рекомендаций (v1.3.22): сколько пунктов показываем; семена — из
+# избранного И недавней истории прослушиваний (реальный капа — MAX_SEEDS
+# в recommendations.py, сборка — в _feed_seeds_and_exclude).
 FEED_LIMIT = 32
 
 # Жанры ленты: значения Audius + русские подписи (в en-UI подпись = значение).
@@ -167,6 +192,21 @@ I18N = {
         "context_add": "Добавить в избранное",
         "context_remove": "Удалить из избранного",
         "context_play": "Воспроизвести",
+        "context_artist": "Профиль артиста",
+        "artist_win_title": "Артист: {}",
+        "artist_loading": "Загружаем треки артиста...",
+        "artist_tracks_count": "{} треков",
+        "artist_empty": "У артиста нет треков (или источник не отдал список)",
+        "artist_unsupported": "Источник {} не поддерживает профили артистов",
+        "artist_no_id": "Для этого трека нет id артиста — откройте профиль из выдачи поиска",
+        "artist_error": "Ошибка загрузки профиля артиста",
+        "artist_hint": "Подсказка: двойной клик по колонке «Артист» открывает профиль",
+        "set_ytdlp_ver": "Версия yt-dlp: {}",
+        "set_ytdlp_update": "Обновить yt-dlp (pip)",
+        "set_ytdlp_updating": "Обновляем yt-dlp...",
+        "set_ytdlp_done": "yt-dlp обновлён до {}",
+        "set_ytdlp_fail": "Не удалось обновить yt-dlp ({}), сделайте это вручную: pip install -U yt-dlp",
+        "set_ytdlp_old": " (устарел — поиск YouTube может не работать, обновите)",
         "tooltip_play_all": "Воспроизвести всё избранное",
         "tooltip_del": "Удалить выбранный трек",
         "tooltip_clear": "Очистить избранное",
@@ -286,6 +326,21 @@ I18N = {
         "context_add": "Add to favorites",
         "context_remove": "Remove from favorites",
         "context_play": "Play",
+        "context_artist": "Artist profile",
+        "artist_win_title": "Artist: {}",
+        "artist_loading": "Loading artist tracks...",
+        "artist_tracks_count": "{} tracks",
+        "artist_empty": "The artist has no tracks (or the source returned nothing)",
+        "artist_unsupported": "Source {} does not support artist profiles",
+        "artist_no_id": "No artist id for this track — open the profile from search results",
+        "artist_error": "Error loading artist profile",
+        "artist_hint": "Tip: double-click the Artist column to open the profile",
+        "set_ytdlp_ver": "yt-dlp version: {}",
+        "set_ytdlp_update": "Update yt-dlp (pip)",
+        "set_ytdlp_updating": "Updating yt-dlp...",
+        "set_ytdlp_done": "yt-dlp updated to {}",
+        "set_ytdlp_fail": "Failed to update yt-dlp ({}); do it manually: pip install -U yt-dlp",
+        "set_ytdlp_old": " (outdated — YouTube search may fail, please update)",
         "tooltip_play_all": "Play all favorites",
         "tooltip_del": "Remove selected track",
         "tooltip_clear": "Clear favorites",
@@ -483,6 +538,13 @@ class MusicPlayer:
         self.player = AudioPlayer()
         self.meta_fetcher = MetadataFetcher()
         self.fav_mgr = FavoritesManager()
+        # История прослушиваний (v1.3.22): семена ленты + исключение услышанного
+        self.hist_mgr = HistoryManager()
+        # Профиль артиста (v1.3.22): единый диспетчер треков автора по artist_id
+        self.artist_profiles = ArtistProfiles(
+            yt_api=self.yt_api, sc_api=self.sc_api, au_api=self.au_api,
+            hh_api=self.hh_api, dz_api=self.dz_api, it_api=self.it_api,
+        )
         # Лента рекомендаций (v1.3.21): сборщик с TTL-кэшом, API инъецируются
         self.rec_feed = RecommendationsFeed(au_api=self.au_api, sc_api=self.sc_api, hh_api=self.hh_api)
         # Лимит дискового кэша из config.cache_limit_mb (v1.3.20: реально
@@ -540,6 +602,8 @@ class MusicPlayer:
         self._lyrics_state = None      # {"key": track_key, "result": {...}}
         self._lyrics_seq = 0           # поколение фетча — отмена при смене трека
         self._lyrics_fetcher = LyricsFetcher()
+        # Окно профиля артиста (v1.3.22): {window, tree, tracks, seq} | None
+        self._artist_win = None
 
         # Шрифт интерфейса: Segoe UI на Windows, честный фолбэк с кириллицей на прочих ОС
         self.ui_family = ui_family(self.root)
@@ -999,7 +1063,7 @@ class MusicPlayer:
         self.tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
 
-        self.tree.bind("<Double-1>", self._on_track_double_click)
+        self.tree.bind("<Double-1>", self._on_search_tree_double_click)
         self.tree.bind("<Return>", self._on_track_double_click)
         self.tree.bind("<Button-1>", self._on_tree_click)
         self.tree.bind("<Button-3>", self._show_search_context)
@@ -1332,6 +1396,7 @@ class MusicPlayer:
                                       bg="bg_tertiary", fg="fg", activebackground="hover", activeforeground="fg")
         self.search_context.add_command(label=self.t("context_add"), command=self._add_selected_to_fav)
         self.search_context.add_command(label=self.t("context_play"), command=self._play_selected_search)
+        self.search_context.add_command(label=self.t("context_artist"), command=self._open_artist_from_search)
         self.search_context.add_command(label=self.t("info"), command=self._show_info_from_search)
 
         # Контекстное меню в Избранном (раньше его не было вообще)
@@ -1341,6 +1406,7 @@ class MusicPlayer:
                                    bg="bg_tertiary", fg="fg", activebackground="hover", activeforeground="fg")
         self.fav_context.add_command(label=self.t("context_play"), command=self._on_fav_double_click)
         self.fav_context.add_command(label=self.t("context_remove"), command=self.remove_selected_favorite)
+        self.fav_context.add_command(label=self.t("context_artist"), command=self._open_artist_from_fav)
         self.fav_context.add_command(label=self.t("info"), command=self._show_info_from_fav)
 
         # Контекстное меню ленты рекомендаций (v1.3.21)
@@ -1350,6 +1416,7 @@ class MusicPlayer:
                                    bg="bg_tertiary", fg="fg", activebackground="hover", activeforeground="fg")
         self.feed_context.add_command(label=self.t("context_play"), command=self._on_feed_double_click)
         self.feed_context.add_command(label=self.t("context_add"), command=self._add_feed_to_fav)
+        self.feed_context.add_command(label=self.t("context_artist"), command=self._open_artist_from_feed)
         self.feed_context.add_command(label=self.t("info"), command=self._show_info_from_feed)
 
         self.refresh_favorites()
@@ -1542,14 +1609,17 @@ class MusicPlayer:
             self.rec_count_label.configure(text=self.t("rec_empty"))
         self.feed_context.entryconfigure(0, label=self.t("context_play"))
         self.feed_context.entryconfigure(1, label=self.t("context_add"))
-        self.feed_context.entryconfigure(2, label=self.t("info"))
+        self.feed_context.entryconfigure(2, label=self.t("context_artist"))
+        self.feed_context.entryconfigure(3, label=self.t("info"))
         # Тултипы обновлять не нужно — текст берётся из ключа в момент наведения
         self.search_context.entryconfigure(0, label=self.t("context_add"))
         self.search_context.entryconfigure(1, label=self.t("context_play"))
-        self.search_context.entryconfigure(2, label=self.t("info"))
+        self.search_context.entryconfigure(2, label=self.t("context_artist"))
+        self.search_context.entryconfigure(3, label=self.t("info"))
         self.fav_context.entryconfigure(0, label=self.t("context_play"))
         self.fav_context.entryconfigure(1, label=self.t("context_remove"))
-        self.fav_context.entryconfigure(2, label=self.t("info"))
+        self.fav_context.entryconfigure(2, label=self.t("context_artist"))
+        self.fav_context.entryconfigure(3, label=self.t("info"))
         # Карточка метаданных: перерисовать на текущем языке (без перекачки обложки)
         if getattr(self, "_last_meta", None):
             self._apply_metadata(self._last_meta, with_cover=False)
@@ -1798,8 +1868,16 @@ class MusicPlayer:
         playing_key = None
         if self.player.is_playing and 0 <= self.current_track_idx < len(self.current_results):
             playing_key = self._track_key(self.current_results[self.current_track_idx])
+        extra = []
+        st = getattr(self, "_artist_win", None)
+        if st and st.get("window") is not None:
+            try:
+                if st["window"].winfo_exists():
+                    extra.append((st["tree"], st.get("tracks") or []))
+            except Exception:
+                pass
         for tree, results in ((self.tree, self.current_results), (self.fav_tree, self._fav_results),
-                              (self.rec_tree, self._feed_results)):
+                              (self.rec_tree, self._feed_results)) + tuple(extra):
             try:
                 tree.tag_configure("playing", foreground=COLORS["accent"])
                 for item in tree.get_children():
@@ -1887,11 +1965,23 @@ class MusicPlayer:
         return ""
 
     def _feed_seeds_and_exclude(self):
-        """Семена (последние избранные — свежий вкус) и исключения (сами семена,
-        чтобы лента не содержала треков, которые пользователь уже и так имеет)."""
+        """Семена ленты (v1.3.22): последние избранные + свежие прослушивания
+        из истории — раньше семенами были только избранные, и лента «странно»
+        отвечала, когда избранное старое или случайное. Исключения: всё
+        избранное И вся история — лента не повторяет то, что уже есть в плеере."""
         favs = self.fav_mgr.get_all()
-        seeds = favs[-MAX_SEEDS:] if len(favs) > MAX_SEEDS else favs
-        exclude = {self._track_key(t) for t in favs if self._track_key(t)}
+        hist = self.hist_mgr.get_recent(MAX_SEEDS)
+        # Дедуп семян по (source, id): избранные важнее — они осознанный вкус
+        seeds, seen = [], set()
+        for t in favs[-2:] + hist:
+            k = self._track_key(t)
+            if k and k not in seen:
+                seeds.append(t)
+                seen.add(k)
+            if len(seeds) >= MAX_SEEDS:
+                break
+        exclude = {self._track_key(t) for t in favs} | self.hist_mgr.keys()
+        exclude.discard(())
         return seeds, exclude
 
     def _on_tab_changed(self, event=None):
@@ -2349,6 +2439,14 @@ class MusicPlayer:
             self._ui_set_status(f"[{src_label}] ▶ {track['artist']} — {track['title'][:30]}... | Cache: {get_cache_size_mb()} MB")
             self._ui(self._highlight_playing)
             self._ui(lambda: self.root.title(f"▶ {track['artist']} — {track['title'][:40]}"))
+
+            # История прослушиваний (v1.3.22): записываем реально начавший играть
+            # трек — семена ленты и исключение «уже услышанного». Потокобезопасно.
+            try:
+                self.hist_mgr.add(track)
+                self._rec_feed.clear_cache()   # новая история = новая персонализация
+            except Exception as e:
+                log_error("История: запись", e)
 
             # ccMixter: API не отдаёт длительность — плеер добрал её ffmpeg-пробом.
             # Заполняем трек и строку списка (как у Bandcamp-elastic).
@@ -2882,6 +2980,257 @@ class MusicPlayer:
         tracks = self._fav_results or self.fav_mgr.get_all()
         if 0 <= idx < len(tracks):
             self._show_track_info(tracks[idx])
+
+    # ============================================================
+    # ПРОФИЛЬ АРТИСТА (v1.3.22): треки автора в отдельном окне
+    # ============================================================
+    def _open_artist_from_search(self):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        idx = int(self.tree.item(sel[0]).get("tags", ["0"])[0])
+        if 0 <= idx < len(self.current_results):
+            self._open_artist_profile(self.current_results[idx])
+
+    def _open_artist_from_fav(self):
+        sel = self.fav_tree.selection()
+        if not sel:
+            return
+        idx = int(self.fav_tree.item(sel[0]).get("tags", ["0"])[0])
+        tracks = self._fav_results or self.fav_mgr.get_all()
+        if 0 <= idx < len(tracks):
+            self._open_artist_profile(tracks[idx])
+
+    def _open_artist_from_feed(self):
+        sel = self.rec_tree.selection()
+        if not sel:
+            return
+        try:
+            idx = int(self.rec_tree.item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        if 0 <= idx < len(self._feed_results):
+            self._open_artist_profile(self._feed_results[idx])
+
+    def _on_search_tree_double_click(self, event):
+        """Двойной клик в поиске: по колонке «Артист» — профиль артиста,
+        по остальным — обычное воспроизведение (очередь выдачи)."""
+        try:
+            col = self.tree.identify_column(event.x)
+        except Exception:
+            col = ""
+        if col == "#2":   # 2-я колонка = artist (см. cols при создании дерева)
+            self._open_artist_from_search()
+        else:
+            self._on_track_double_click()
+
+    def _open_artist_profile(self, track):
+        """Окно «Артист»: треки автора загрузкой в фоне, двойной клик = играть
+        (весь список становится очередью). Тема/язык живут через хуки."""
+        if not isinstance(track, dict):
+            return
+        src_key = track.get("source", "")
+        src_label = SOURCE_DISPLAY.get(src_key, src_key or "?")
+        if not self.artist_profiles.is_supported(track):
+            self._ui_set_status(self.t("artist_unsupported", src_label))
+            return
+        if not track.get("artist_id"):
+            self._ui_set_status(self.t("artist_no_id"))
+            return
+        artist = (track.get("artist") or "").strip() or src_label
+
+        win = tk.Toplevel(self.root)
+        win.title(self.t("artist_win_title", artist[:40]))
+        win.configure(bg=COLORS["bg"])
+        win.transient(self.root)
+        win.geometry("640x470")
+        win.minsize(480, 320)
+
+        self._dialog_themed = []
+        dlg = lambda w, **spec: self._dialog_themed.append((w, spec)) or w
+        _artist_hooks = []
+
+        def _artist_destroyed(e=None):
+            if e is not None and e.widget is not win:
+                return
+            self._dialog_themed = []
+            if getattr(self, "_artist_win", {}).get("window") is win:
+                self._artist_win = None
+            for h in _artist_hooks:
+                if h in self._theme_ui_hooks:
+                    self._theme_ui_hooks.remove(h)
+
+        win.bind("<Destroy>", _artist_destroyed)
+
+        # Заголовок: артист + бейдж источника
+        head = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        head.pack(fill=tk.X, padx=14, pady=(12, 4))
+        dlg(tk.Label(head, text=artist, bg=COLORS["bg"], fg=COLORS["fg"],
+                     font=(self.ui_family, 13, "bold"), anchor="w"),
+            bg="bg", fg="fg").pack(side=tk.LEFT, padx=(0, 8))
+        badge = src_badges().get(src_key, (src_label.upper(),))
+        dlg(tk.Label(head, text=badge[0], bg=COLORS["bg_tertiary"], fg=COLORS["fg_secondary"],
+                     font=(self.ui_family, 8, "bold"), padx=8, pady=2),
+            bg="bg_tertiary", fg="fg_secondary").pack(side=tk.LEFT)
+        dlg(tk.Label(head, text=self.t("artist_hint"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                     font=(self.ui_family, 8), anchor="e"),
+            bg="bg", fg="fg_secondary").pack(side=tk.RIGHT)
+
+        count_lbl = dlg(tk.Label(win, text=self.t("artist_loading"), bg=COLORS["bg"],
+                                 fg=COLORS["accent"], font=(self.ui_family, 9), anchor="w"),
+                        bg="bg", fg="accent")
+        count_lbl.pack(fill=tk.X, padx=14)
+
+        # Список треков
+        list_frame = dlg(tk.Frame(win, bg=COLORS["bg_secondary"]), bg="bg_secondary")
+        list_frame.pack(fill=tk.BOTH, expand=True, padx=14, pady=(6, 0))
+        a_cols = ("#", "title", "duration")
+        a_tree = ttk.Treeview(list_frame, columns=a_cols, show="headings",
+                              style="Custom.Treeview", selectmode="browse")
+        a_tree.heading("#", text=self.t("col_num"), anchor=tk.W)
+        a_tree.heading("title", text=self.t("col_title"), anchor=tk.W)
+        a_tree.heading("duration", text=self.t("col_dur"), anchor=tk.CENTER)
+        a_tree.column("#", width=36, minwidth=36, anchor=tk.W)
+        a_tree.column("title", width=460, minwidth=200, anchor=tk.W)
+        a_tree.column("duration", width=64, minwidth=64, anchor=tk.CENTER)
+        a_tree.tag_configure("even", background=COLORS["zebra"])
+        a_tree.tag_configure("odd", background=COLORS["bg_secondary"])
+        a_tree.tag_configure("playing", foreground=COLORS["accent"])
+        a_sb = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=a_tree.yview,
+                             style="Custom.Vertical.TScrollbar")
+        a_tree.configure(yscrollcommand=a_sb.set)
+        a_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        a_sb.pack(side=tk.RIGHT, fill=tk.Y)
+
+        # Меню окна: играть / в избранное / о треке
+        a_menu = tk.Menu(win, tearoff=0, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+                         activebackground=COLORS["hover"], activeforeground=COLORS["fg"])
+        a_menu.add_command(label=self.t("context_play"), command=lambda: self._artist_win_play())
+        a_menu.add_command(label=self.t("context_add"), command=lambda: self._artist_win_fav())
+        a_menu.add_command(label=self.t("info"), command=lambda: self._artist_win_info())
+
+        # Состояние окна: треки, поколение (защита от устаревших ответов)
+        self._artist_win = {"window": win, "tree": a_tree, "tracks": [], "seq": 0}
+
+        def _show_menu(event):
+            row = a_tree.identify_row(event.y)
+            if row:
+                a_tree.selection_set(row)
+            if a_tree.selection():
+                try:
+                    a_menu.tk_popup(event.x_root, event.y_root)
+                finally:
+                    a_menu.grab_release()
+
+        a_tree.bind("<Double-1>", lambda e: self._artist_win_play())
+        a_tree.bind("<Return>", lambda e: self._artist_win_play())
+        a_tree.bind("<Button-3>", _show_menu)
+
+        def _fill(tracks):
+            """Заполнить список (главный поток)."""
+            a_tree.delete(*a_tree.get_children())
+            for i, t in enumerate(tracks):
+                a_tree.insert("", tk.END, values=(
+                    i + 1, t.get("title", "Unknown"), t.get("duration_str", "0:00")),
+                    tags=(str(i), "even" if i % 2 == 0 else "odd"))
+            count_lbl.configure(text=self.t("artist_tracks_count", len(tracks)))
+
+        # --- Фоновая загрузка (UI не блокируем, как в ленте) ---
+        self._artist_win["seq"] += 1
+        seq = self._artist_win["seq"]
+
+        def loader():
+            tracks, reason = self.artist_profiles.get_tracks(track, limit=50)
+            self._ui(lambda: self._artist_win_loaded(seq, tracks, reason, _fill))
+
+        threading.Thread(target=loader, daemon=True).start()
+
+        # Центрируем окно над главным
+        win.update_idletasks()
+        try:
+            w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+            x = self.root.winfo_x() + max(0, (self.root.winfo_width() - w) // 2)
+            y = self.root.winfo_y() + max(0, (self.root.winfo_height() - h) // 3)
+            win.geometry(f"+{x}+{y}")
+        except Exception:
+            pass
+        return win
+
+    def _artist_win_loaded(self, seq, tracks, reason, fill_fn):
+        """Результат загрузки профиля в главном потоке: пишем треки, обновляем
+        статус. Поколение seq отбрасывает ответ, если окно уже пересоздали.
+        (Не поддерживается / нет id отсекаются ДО создания окна, поэтому здесь
+        любые reason — это сетевой сбой.)"""
+        st = getattr(self, "_artist_win", None)
+        if not st or seq != st.get("seq"):
+            return
+        if reason is not None:
+            st["tracks"] = []
+            fill_fn([])
+            self._ui_set_status(self.t("artist_error"))
+            return
+        st["tracks"] = list(tracks)
+        fill_fn(tracks)
+        if not tracks:
+            self._ui_set_status(self.t("artist_empty"))
+
+    def _artist_win_play(self):
+        """Двойной клик в окне профиля: трек становится очередью артиста."""
+        st = getattr(self, "_artist_win", None)
+        if not st or not st.get("tracks"):
+            return
+        sel = st["tree"].selection()
+        if not sel:
+            return
+        try:
+            idx = int(st["tree"].item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        if not (0 <= idx < len(st["tracks"])):
+            return
+        self.current_results = list(st["tracks"])
+        self.playlist_context = "search"
+        self._failed_keys.clear()
+        self.play_track(idx)
+        self._highlight_playing()
+
+    def _artist_win_fav(self):
+        """ПКМ в окне профиля: добавить/убрать трек в избранном."""
+        st = getattr(self, "_artist_win", None)
+        if not st or not st.get("tracks"):
+            return
+        sel = st["tree"].selection()
+        if not sel:
+            return
+        try:
+            idx = int(st["tree"].item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        if not (0 <= idx < len(st["tracks"])):
+            return
+        track = st["tracks"][idx]
+        if self.fav_mgr.is_favorite(track):
+            if self.fav_mgr.remove_by_track(track):
+                self.status_label.configure(text=self.t("fav_removed", track["title"][:30] + "..."))
+        else:
+            if self.fav_mgr.add(track):
+                self.status_label.configure(text=self.t("fav_added", track["title"][:30] + "..."))
+        self.refresh_favorites()
+
+    def _artist_win_info(self):
+        """ПКМ в окне профиля: «О треке» для выбранного пункта."""
+        st = getattr(self, "_artist_win", None)
+        if not st or not st.get("tracks"):
+            return
+        sel = st["tree"].selection()
+        if not sel:
+            return
+        try:
+            idx = int(st["tree"].item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        if 0 <= idx < len(st["tracks"]):
+            self._show_track_info(st["tracks"][idx])
 
     def _show_fav_context(self, event):
         row = self.fav_tree.identify_row(event.y)
@@ -3473,6 +3822,72 @@ class MusicPlayer:
                  bg="bg_tertiary", fg="fg", insertbackground="fg", highlightbackground="border"
                  ).pack(fill="x", padx=16, ipady=3)
 
+        # ===== yt-dlp: версия + обновление одной кнопкой (v1.3.22) =====
+        # Устаревший yt-dlp -> YouTube-поиск молча приходит пустым. Версию
+        # узнаём в воркере (yt_dlp живёт и умирает в потомке), обновляем pip'ом.
+        ytdlp_ver_lbl = dlg(tk.Label(win, text=self.t("set_ytdlp_ver", "..."),
+                             bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                             font=(self.ui_family, 9), anchor="w"),
+                            bg="bg", fg="fg_secondary")
+        ytdlp_ver_lbl.pack(fill="x", padx=16, pady=(6, 1))
+
+        from youtube_api import _version_tuple, MIN_YTDLP_VERSION
+
+        def _set_ytdlp_ver_label(ver):
+            vt = _version_tuple(ver)
+            old = bool(vt) and vt < MIN_YTDLP_VERSION
+            ytdlp_ver_lbl.configure(text=self.t("set_ytdlp_ver", ver or "?")
+                                    + (self.t("set_ytdlp_old") if old else ""))
+
+        ytdlp_btn = dlg(tk.Button(win, text=self.t("set_ytdlp_update"),
+                        bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
+                        font=(self.ui_family, 9), padx=10, pady=3),
+                        bg="btn_bg", fg="fg")
+        ytdlp_btn.pack(anchor="w", padx=16, pady=(2, 0))
+
+        def _update_ytdlp_done(ok, ver, err=""):
+            try:
+                ytdlp_btn.configure(state="normal", text=self.t("set_ytdlp_update"))
+                _set_ytdlp_ver_label(ver)
+                self.status_label.configure(text=self.t("set_ytdlp_done", ver) if ok and ver
+                                            else self.t("set_ytdlp_fail", err or "pip"))
+            except Exception:
+                pass
+
+        def _update_ytdlp_click():
+            ytdlp_btn.configure(state="disabled", text=self.t("set_ytdlp_updating"))
+            self.status_label.configure(text=self.t("set_ytdlp_updating"))
+
+            def worker():
+                err = ""
+                try:
+                    r = subprocess.run(
+                        [sys.executable, "-m", "pip", "install", "-U", "yt-dlp"],
+                        capture_output=True, text=True, timeout=600,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                        if os.name == "nt" else 0,
+                    )
+                    ok = (r.returncode == 0)
+                    err = (r.stderr or "").strip().splitlines()[-1][:60] if r.stderr and r.returncode else ""
+                except Exception as e:
+                    ok, err = False, str(e)[:60]
+                try:
+                    ver = self.yt_api.probe_version()
+                except Exception:
+                    ver = ""
+                self._ui(lambda: _update_ytdlp_done(ok, ver, err))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        ytdlp_btn.configure(command=_update_ytdlp_click)
+
+        def _probe_ytdlp_async():
+            threading.Thread(target=lambda: self._ui(
+                lambda v=(self.yt_api.probe_version() or ""): _set_ytdlp_ver_label(v)
+            ), daemon=True).start()
+
+        _probe_ytdlp_async()
+
         # ===== SoundCloud =====
         dlg(tk.Label(win, text=self.t("set_sc_header"), bg=COLORS["bg"], fg=COLORS["accent_bc"],
                  font=(self.ui_family, 10, "bold"), anchor="w"),
@@ -3763,7 +4178,7 @@ def main():
             try:
                 import wizard
                 wroot = tk.Tk()
-                ok = wizard.run_wizard(wroot)
+                ok = wizard.run_wizard(wroot, app_version=VERSION)
                 wroot.destroy()
                 log_info(f"[INFO] Setup wizard finished={ok}")
             except Exception as e:

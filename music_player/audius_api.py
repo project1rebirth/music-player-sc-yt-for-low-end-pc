@@ -119,6 +119,7 @@ class AudiusAPI:
                     "id": str(t.get("id", "")),
                     "title": t.get("title", "Unknown"),
                     "artist": t.get("user", {}).get("name", "Unknown"),
+                    "artist_id": str(t.get("user", {}).get("id") or ""),
                     "album": "",
                     # Метаданные из выдачи Audius: жанр и год релиза
                     "genre": t.get("genre") or "",
@@ -145,6 +146,7 @@ class AudiusAPI:
             "id": str(t.get("id", "")),
             "title": t.get("title", "Unknown"),
             "artist": t.get("user", {}).get("name", "Unknown"),
+            "artist_id": str(t.get("user", {}).get("id") or ""),
             "album": "",
             "genre": t.get("genre") or "",
             "year": (t.get("release_date") or "")[:4],
@@ -153,6 +155,21 @@ class AudiusAPI:
             "artwork_url": art,
             "source": "audius",
         }
+
+    def get_artist_tracks(self, user_id, limit=50):
+        """Треки артиста Audius по его user-id (профиль артиста, v1.3.22).
+        Публичный эндпоинт /v1/users/{id}/tracks — без ключей."""
+        if not user_id:
+            return []
+        try:
+            data = self._request(f"/v1/users/{user_id}/tracks",
+                                 {"limit": limit, "app_name": "MusicPlayer"})
+            if not data or not data.get("data"):
+                return []
+            return [self._track_from_audius(t) for t in data["data"][:limit] if t]
+        except Exception as e:
+            log_error("Audius: ошибка получения треков артиста", e)
+            return []
 
     def trending(self, genre=None, time_range="week", limit=20):
         """Тренды Audius /v1/tracks/trending — публичный API без ключа.

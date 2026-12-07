@@ -62,6 +62,37 @@ RETRY_HINTS = ("not a bot", "sign in to confirm", "unable to extract player",
 SEARCH_TIMEOUT_S = 60       # на одну попытку поиска
 DOWNLOAD_TIMEOUT_S = 600    # на одну попытку скачивания (страховка от зависшего воркера)
 
+# Воркер-процесс обязан читать stdin/писать stdout в UTF-8. Без этого
+# на русской Windows пайпы наследуют локальную кодировку (cp1251) и
+# кириллические запросы декодировались в абракадабру — YouTube искал
+# мусор и честно отвечал «0 треков». Задача воспроизведена и закрыта (v1.3.22).
+WORKER_ENV_KEY = "PYTHONIOENCODING"
+WORKER_ENV_VALUE = "utf-8"
+
+
+def worker_env():
+    """Окружение для дочернего процесса воркера: текущий env + UTF-8 stdin/out.
+    Отдельная функция — тестируется без запуска реального процесса."""
+    env = dict(os.environ)
+    env[WORKER_ENV_KEY] = WORKER_ENV_VALUE
+    # PYTHONUTF8 мог остаться "0" в окружении — форсируем режим UTF-8 целиком
+    env["PYTHONUTF8"] = "1"
+    return env
+
+
+# Ниже этой версии yt-dlp поиск на YouTube может молча приходить ПУСТЫМ
+# (страница выдачи изменилась, старый экстрактор разбирает её в пустоту).
+# При обнаружении в логе появляется предупреждение, кнопка обновления — в ⚙.
+MIN_YTDLP_VERSION = (2025, 6, 1)
+
+
+def _version_tuple(v):
+    """'2025.05.09' | '2025.5.9' -> (2025, 5, 9); мусор -> ()."""
+    try:
+        return tuple(int(x) for x in str(v).strip().split(".") if str(x).isdigit())
+    except Exception:
+        return ()
+
 
 class YouTubeAPI:
     def __init__(self):
@@ -137,7 +168,7 @@ class YouTubeAPI:
             return subprocess.Popen(
                 cmd,
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                text=True, encoding="utf-8", cwd=APP_DIR, **kwargs
+                text=True, encoding="utf-8", cwd=APP_DIR, env=worker_env(), **kwargs
             )
         except Exception as e:
             log_error("YT worker: не удалось запустить subprocess", e)
@@ -235,7 +266,10 @@ class YouTubeAPI:
     # Поиск
     # ============================================================
     def search(self, query, limit=15):
-        """Поиск треков через ytsearch (yt-dlp в отдельном процессе)."""
+        """Поиск треков через ytsearch (yt-dlp в отдельном процессе).
+        v1.3.22: воркер сам делает фолбэк на страницу YouTube Music, если
+        web-выдача пришла пустой; результат несёт backend и версию yt-dlp —
+        при устаревшей версии пишем разовое предупреждение в лог."""
         log_info(f"YT: поиск '{query}' (limit={limit})...")
         params = {"cmd": "search", "query": query, "limit": limit}
         result, _ = self._run_worker(params, timeout=SEARCH_TIMEOUT_S)
@@ -248,7 +282,50 @@ class YouTubeAPI:
             return []
 
         tracks = result.get("tracks", [])
+        self._warn_old_ytdlp(result.get("ytdlp_version", ""))
+        backend = result.get("backend", "web")
+        if backend == "music":
+            log_info("YT: web-выдача пуста — нашли через YouTube Music")
         log_info(f"YT: найдено {len(tracks)} треков")
+        return tracks
+
+    _ytdlp_warned = False
+
+    @classmethod
+    def _warn_old_ytdlp(cls, version):
+        """Разовое предупреждение об устаревшем yt-dlp (пустая выдача —
+        типичный симптом). Не падает, не мешает поиску."""
+        if cls._ytdlp_warned or not version:
+            return
+        vt = _version_tuple(version)
+        if vt and vt < MIN_YTDLP_VERSION:
+            log_error(f"YT: yt-dlp устарел ({version}) — поиск может возвращать пустоту. "
+                      f"Обновите: {sys.executable} -m pip install -U yt-dlp (кнопка в ⚙)")
+        cls._ytdlp_warned = True
+
+    def probe_version(self):
+        """Версия yt-dlp из воркера (для ⚙ без импорта yt_dlp в главный процесс).
+        Мелкая операция: yt_dlp импортируется и умирает в потомке."""
+        params = {"cmd": "version"}
+        result, _ = self._run_worker(params, timeout=30)
+        if result is None:
+            result = self._run_inprocess(params)
+        return (result or {}).get("version", "")
+
+    def get_channel_tracks(self, channel_id, limit=50):
+        """Видео канала YouTube для профиля артиста (flat, без расшифровки
+        форматов — быстро и дёшево). Возвращает список треков | []."""
+        log_info(f"YT: видео канала {channel_id} (limit={limit})...")
+        params = {"cmd": "channel", "channel_id": channel_id, "limit": limit}
+        result, _ = self._run_worker(params, timeout=SEARCH_TIMEOUT_S)
+        if result is None:
+            result = self._run_inprocess(params)
+        if not result or result.get("status") != "ok":
+            err = (result or {}).get("err", "нет ответа воркера")
+            log_error(f"YT: ошибка получения канала: {err[:120]}")
+            return []
+        tracks = result.get("tracks", [])
+        log_info(f"YT: канал отдал {len(tracks)} видео")
         return tracks
 
     # ============================================================

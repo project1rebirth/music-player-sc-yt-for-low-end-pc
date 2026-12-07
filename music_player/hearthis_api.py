@@ -74,6 +74,7 @@ class HearThisAPI:
             "id": str(item.get("id", "")),
             "title": item.get("title", "Unknown"),
             "artist": user.get("username") or user.get("permalink") or "Unknown",
+            "artist_id": user.get("id"),
             "genre": item.get("genre") or "",
             "duration": int(item.get("duration", 0) or 0),   # секунды
             "duration_str": self._fmt(item.get("duration", 0)),
@@ -111,6 +112,21 @@ class HearThisAPI:
                 log_error("HearThis: парсинг трека", e)
         log_info(f"HearThis: найдено {len(tracks)} треков")
         return tracks
+
+    # ------------------------------------------------------------
+    # Профиль артиста
+    # ------------------------------------------------------------
+    def get_user_tracks(self, user_id, limit=50):
+        """Треки автора HearThis по его user-id (профиль артиста, v1.3.22).
+        API совместим с SoundCloud v2: /users/{id}/tracks — без ключей.
+        Ошибка лимита с одного IP отдаётся как исключение (в профиле это
+        честный статус ошибки, а не «у артиста пусто»)."""
+        if not user_id:
+            raise ValueError("пустой user_id")
+        data = self._get(f"/users/{user_id}/tracks", params={"limit": limit})
+        if isinstance(data, dict):   # неожиданный формат (ошибка API)
+            raise RuntimeError(str(data)[:120])
+        return [self._to_track(t) for t in (data or []) if t][:limit]
 
     # ------------------------------------------------------------
     # Стрим

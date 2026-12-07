@@ -236,14 +236,16 @@ root.update()
 
 # --- Контекстные меню и их пункты ---
 check("меню избранного создано", hasattr(mp, "fav_context"))
-check("меню поиска: 3 пункта", mp.search_context.index("end") == 2,
+# v1.3.22: добавлен пункт «Профиль артиста» — 4 пункта в каждом меню
+check("меню поиска: 4 пункта (с профилем артиста)", mp.search_context.index("end") == 3,
       str(mp.search_context.index("end")))
-check("меню избранного: 3 пункта", mp.fav_context.index("end") == 2)
+check("меню избранного: 4 пункта", mp.fav_context.index("end") == 3)
 
 # --- Смена языка обновляет карточку и меню ---
 mp._set_lang("en")
 root.update()
-check("i18n: меню перерисовано", str(mp.search_context.entrycget(2, "label")) == "Track info")
+check("i18n: меню перерисовано", str(mp.search_context.entrycget(2, "label")) == "Artist profile"
+      and str(mp.search_context.entrycget(3, "label")) == "Track info")
 check("i18n: карточка на английском", "Album" in mp.meta_album_label.cget("text"),
       mp.meta_album_label.cget("text"))
 mp._set_lang("ru")

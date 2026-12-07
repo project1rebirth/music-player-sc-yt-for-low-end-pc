@@ -160,6 +160,8 @@ class SoundCloudAPI:
                     "id": item.get("id"),
                     "title": item.get("title", "Unknown"),
                     "artist": item.get("user", {}).get("username", "Unknown"),
+                    # id автора — для перехода на профиль артиста (v1.3.22)
+                    "artist_id": item.get("user", {}).get("id"),
                     "genre": item.get("genre") or "",   # жанр из выдачи (раньше терялся)
                     "duration": item.get("duration", 0),
                     "duration_str": self._fmt(item.get("duration", 0)),
@@ -170,6 +172,37 @@ class SoundCloudAPI:
             return tracks
         except Exception as e:
             log_error("SC: ошибка поиска", e)
+            return []
+
+    def get_user_tracks(self, user_id, limit=50):
+        """Треки автора SoundCloud (профиль артиста, v1.3.22).
+        Классический эндпоинт /users/{id}/tracks с тем же client_id."""
+        if not self.client_id or not user_id:
+            return []
+        try:
+            r = self.s.get(f"{self.BASE}/users/{user_id}/tracks",
+                           params={"client_id": self.client_id, "limit": limit, "offset": 0},
+                           timeout=15)
+            r.raise_for_status()
+            tracks = []
+            for item in r.json() or []:
+                if not item or item.get("kind") not in (None, "track"):
+                    continue
+                tracks.append({
+                    "id": item.get("id"),
+                    "title": item.get("title", "Unknown"),
+                    "artist": item.get("user", {}).get("username", "Unknown"),
+                    "artist_id": item.get("user", {}).get("id"),
+                    "genre": item.get("genre") or "",
+                    "duration": item.get("duration", 0),
+                    "duration_str": self._fmt(item.get("duration", 0)),
+                    "artwork_url": (item.get("artwork_url") or "").replace("-large", "-t500x500"),
+                    "source": "soundcloud",
+                })
+            log_info(f"SC: у автора {user_id} получили {len(tracks)} треков")
+            return tracks
+        except Exception as e:
+            log_error("SC: ошибка получения треков автора", e)
             return []
 
     # ============================================================

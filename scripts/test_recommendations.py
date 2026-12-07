@@ -180,13 +180,27 @@ check("clear_cache: сброс дал сборку", len(au6.calls) > n_before +
 lim = RecommendationsFeed(au_api=FakeAU(n_trend=20, n_ug=8)).get_feed(limit=5)
 check("лимит: капа", len(lim) == 5, len(lim))
 
-# MAX_SEEDS: 5 семян -> взято 3
+# MAX_SEEDS: 7 семян -> взято MAX_SEEDS (v1.3.22: 4 — 2 избранных + 2 истории)
+check("MAX_SEEDS: поднят до 4", MAX_SEEDS == 4, str(MAX_SEEDS))
 au7 = FakeAU()
 f7 = RecommendationsFeed(au_api=au7)
-seeds = [trk(1000 + i, artist=f"X{i}") for i in range(5)]
+seeds = [trk(1000 + i, artist=f"X{i}") for i in range(7)]
 f7.get_feed(seeds=seeds)
 n_search = len([c for c in au7.calls if c[0] == "search"])
-check("MAX_SEEDS: не больше 3 семян", n_search == MAX_SEEDS, n_search)
+check("MAX_SEEDS: не больше 4 семян", n_search == MAX_SEEDS, n_search)
+
+# История как семена: v1.3.22 передаёт прослушанные треки наравне с избранными,
+# а всё услышанное приходит в exclude — лента не повторяет историю.
+au_hist = FakeAU()
+fh = RecommendationsFeed(au_api=au_hist)
+hist = [trk(2000 + i, artist="Hist Artist", genre="Techno") for i in range(2)]
+feed_hist = fh.get_feed(seeds=[hist[0], hist[1]], exclude={("audius", f"au{2000 + i}") for i in range(2)})
+ids = [(t["source"], str(t["id"])) for t in feed_hist]
+check("история: услышанные треки исключены из ленты",
+      ("audius", "au2000") not in ids and ("audius", "au2001") not in ids, str(ids[:6]))
+check("история: персонализация по истории работает",
+      any("Hist Artist" in str(c[1]) for c in au_hist.calls if c[0] == "search"),
+      str(au_hist.calls)[:120])
 
 # Парсинг Audius trending (мок _request): параметры и поля трека
 class MockReq(AudiusAPI):
@@ -226,8 +240,10 @@ print("--- Часть B: UI ленты ---")
 CONFIG = os.path.join(MUSIC, "config.json")
 FAV = os.path.join(MUSIC, "favorites.json")
 FAV_BAK = FAV + ".bak"
+HIST = os.path.join(MUSIC, "history.json")   # v1.3.22: история стала семенами ленты
 cfg_bak = open(CONFIG, "rb").read() if os.path.exists(CONFIG) else None
 fav_bak = open(FAV, "rb").read() if os.path.exists(FAV) else None
+hist_bak = open(HIST, "rb").read() if os.path.exists(HIST) else None
 sandbox_cfg = os.path.join(tempfile.mkdtemp(), "config.json")
 with open(sandbox_cfg, "w", encoding="utf-8") as f:
     json.dump({"lang": "ru", "ui": {"theme": "dark", "icon_mode": "emoji"},
@@ -239,6 +255,14 @@ with open(CONFIG, "w", encoding="utf-8") as f:
     json.dump({"lang": "ru", "ui": {"theme": "dark", "icon_mode": "emoji"},
                "setup_done": True, "cache_limit_mb": 500,
                "soundcloud": {"client_id": "test-cid"}}, f)
+# Чистые избранное/история: с v1.3.22 история попадает в семена ленты,
+# накопленный мусор менял размер фида и ломал проверки
+with open(FAV, "w", encoding="utf-8") as f:
+    f.write("[]")
+with open(HIST, "w", encoding="utf-8") as f:
+    f.write("[]")
+if os.path.exists(FAV_BAK):
+    os.remove(FAV_BAK)
 
 root = tk.Tk()
 root.geometry("960x820+20+20")
@@ -421,6 +445,13 @@ try:
                 os.remove(p)
 except Exception as e:
     print("favorites restore:", e)
+try:
+    if hist_bak is not None:
+        open(HIST, "wb").write(hist_bak)
+    elif os.path.exists(HIST):
+        os.remove(HIST)
+except Exception as e:
+    print("history restore:", e)
 
 print("\n" + "=" * 64)
 print(f"RECOMMENDATIONS: {len(PASS)} OK, {len(FAIL)} FAIL из {len(PASS) + len(FAIL)}")
