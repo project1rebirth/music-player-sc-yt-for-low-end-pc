@@ -45,5 +45,8 @@ jobs:
       - name: Attach to release
         uses: softprops/action-gh-release@v2
         with:
+          # Явный тег: и при пуше тега, и при workflow_dispatch (где
+          # GITHUB_REF — ветка main, а не тег) релиз v<version> один и тот же.
+          tag_name: v${{ steps.ver.outputs.version }}
           files: dist/MusicPlayer_*_win64_portable.zip
           fail_on_unmatched_files: true
