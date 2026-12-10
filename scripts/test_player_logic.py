@@ -426,6 +426,36 @@ mp._advance_queue()
 pump()
 check("очередь: без цикла и рекомендаций -> stop", mp.player.stopped == before_stop + 1)
 
+# 6g2. 🔁 повтор текущего трека (v1.3.23): конец -> тот же трек заново
+# статус ловим перехватом: воркер воспроизведения затирает статус-бар
+# "Loading..." раньше, чем pump успевает показать статус повтора
+_seen_status = []
+_orig_status = mp._ui_set_status
+mp._ui_set_status = lambda txt: (_seen_status.append(txt), _orig_status(txt))
+mp.repeat_one = True
+mp._apply_repeat_btn()
+mp.current_track_idx = 2
+mp._advance_queue()
+mp._ui_set_status = _orig_status
+pump()
+check("повтор: трек не сменился", mp.current_track_idx == 2)
+check("повтор: статус с 🔁", any("🔁" in s for s in _seen_status), str(_seen_status))
+check("повтор: кнопка подсвечена акцентом", mp.repeat_btn.cget("bg") == M.COLORS["accent"])
+mp.repeat_one = False
+mp._apply_repeat_btn()
+check("повтор выкл: кнопка обычного цвета", mp.repeat_btn.cget("bg") == M.COLORS["btn_bg"])
+
+# 6g3. 🔁 переключатель кнопкой: флаг + config.queue + подсветка
+mp._toggle_repeat()
+pump()
+check("переключатель: repeat_one=True", mp.repeat_one is True)
+check("переключатель: config.queue.repeat_one=True", mp.config["queue"].get("repeat_one") is True)
+check("переключатель: кнопка акцент", mp.repeat_btn.cget("bg") == M.COLORS["accent"])
+mp._toggle_repeat()
+pump()
+check("переключатель: выключен обратно", mp.repeat_one is False)
+check("переключатель: config.queue.repeat_one=False", mp.config["queue"].get("repeat_one") is False)
+
 # 6h. fallback выключен -> статус с ошибкой, без перехода
 mp.fallback_enabled = False
 mp.current_track_idx = 0

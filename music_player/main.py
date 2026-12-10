@@ -76,7 +76,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-VERSION = "1.3.22"
+VERSION = "1.3.23"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -216,6 +216,10 @@ I18N = {
         "fallback_limit": "[FALLBACK] Лимит попыток исчерпан",
         "queue_end_rec": "⤼ Очередь закончилась — рекомендация: {}",
         "loop_start": "⟲ Список по кругу — с начала",
+        "repeat_one": "🔁 Повтор текущего трека",
+        "repeat_again": "🔁 Повтор: {}",
+        "repeat_on": "🔁 Повтор трека включён",
+        "repeat_off": "Повтор трека выключен",
         "no_results": "Ничего не найдено: {}",
         "settings_title": "Настройки",
         "settings_queue": "Очередь и воспроизведение",
@@ -350,6 +354,10 @@ I18N = {
         "fallback_limit": "[FALLBACK] Attempt limit reached",
         "queue_end_rec": "⤼ Queue ended — recommendation: {}",
         "loop_start": "⟲ Looping list from the start",
+        "repeat_one": "Repeat current track",
+        "repeat_again": "🔁 Repeating: {}",
+        "repeat_on": "Track repeat ON",
+        "repeat_off": "Track repeat OFF",
         "no_results": "Nothing found: {}",
         "settings_title": "Settings",
         "settings_queue": "Queue & playback",
@@ -486,6 +494,8 @@ class MusicPlayer:
         # Настройки очереди/fallback (шестерёнка ⚙ -> config.json -> queue)
         qcfg = self.config.get("queue", {})
         self.loop_enabled = bool(qcfg.get("loop", True))
+        # 🔁 Повтор текущего трека — кнопка в панели управления (v1.3.23)
+        self.repeat_one = bool(qcfg.get("repeat_one", False))
         self.recommend_on_end = bool(qcfg.get("recommend_on_end", True))
         self.fallback_enabled = bool(qcfg.get("fallback_enabled", True))
         try:
@@ -1280,6 +1290,13 @@ class MusicPlayer:
         self.forward_btn.pack(side=tk.LEFT, padx=4)
         self.next_btn = self._make_fa_btn(btn_row, FA["next"], self.play_next, font=self.fa_font_big)
         self.next_btn.pack(side=tk.LEFT, padx=4)
+        # 🔁 повтор текущего трека (v1.3.23): переключатель, активное состояние
+        # подсвечено акцентом темы, перекраска на лету через _theme_ui_hooks
+        self.repeat_btn = self._make_fa_btn(btn_row, FA["repeat"], self._toggle_repeat, font=self.fa_font_big)
+        self.repeat_btn.pack(side=tk.LEFT, padx=4)
+        self._add_tooltip(self.repeat_btn, "repeat_one")
+        self._theme_ui_hooks.append(self._apply_repeat_btn)
+        self._apply_repeat_btn()
         self.stop_btn = self._make_fa_btn(btn_row, FA["stop"], self.stop, font=self.fa_font_big)
         self.stop_btn.pack(side=tk.LEFT, padx=(4, 0))
 
@@ -2124,11 +2141,41 @@ class MusicPlayer:
             self.rec_tree.selection_set(row)
             self.feed_context.post(event.x_root, event.y_root)
 
+    def _toggle_repeat(self):
+        """🔁 Повтор текущего трека: пока включён, по окончании трек играет
+        заново и очередь стоит на месте. Состояние хранится в config.queue."""
+        self.repeat_one = not self.repeat_one
+        self.config.setdefault("queue", {})["repeat_one"] = self.repeat_one
+        save_config(self.config)
+        self._apply_repeat_btn()
+        self._ui_set_status(self.t("repeat_on") if self.repeat_one else self.t("repeat_off"))
+        log_info(f"[PLAY] repeat_one={self.repeat_one}")
+
+    def _apply_repeat_btn(self):
+        """Подсветка кнопки 🔁: активная — акцентом темы. Хук в _theme_ui_hooks
+        перекрашивает её при смене темы на лету (по состоянию, не как play_btn)."""
+        if not hasattr(self, "repeat_btn"):
+            return
+        if self.repeat_one:
+            self.repeat_btn.configure(bg=COLORS["accent"], fg=COLORS["accent_fg"],
+                                      activebackground=COLORS["accent_hover"],
+                                      activeforeground=COLORS["accent_fg"])
+        else:
+            self.repeat_btn.configure(bg=COLORS["btn_bg"], fg=COLORS["fg"],
+                                      activebackground=COLORS["btn_hover"],
+                                      activeforeground=COLORS["fg"])
+
     def _on_track_end(self):
         """Трек закончился сам — работает нормальная очередь."""
         self._ui(self._advance_queue)
 
     def _advance_queue(self):
+        # 🔁 Повтор трека (v1.3.23): трек играет по кругу, очередь не двигается
+        if self.repeat_one and 0 <= self.current_track_idx < len(self.current_results):
+            self._ui_set_status(self.t("repeat_again").format(
+                self.current_results[self.current_track_idx].get("title", "")[:40]))
+            self.play_track(self.current_track_idx)
+            return
         nxt_idx = self.current_track_idx + 1
         if 0 <= nxt_idx < len(self.current_results):
             self.play_track(nxt_idx)
@@ -2444,7 +2491,11 @@ class MusicPlayer:
             # трек — семена ленты и исключение «уже услышанного». Потокобезопасно.
             try:
                 self.hist_mgr.add(track)
-                self._rec_feed.clear_cache()   # новая история = новая персонализация
+                # v1.3.23 hotfix: было self._rec_feed (опечатка) — AttributeError
+                # на каждом треке: история писалась, но кэш ленты не сбрасывался
+                # и персонализация протухала до TTL
+                if self.rec_feed is not None:
+                    self.rec_feed.clear_cache()   # новая история = новая персонализация
             except Exception as e:
                 log_error("История: запись", e)
 
@@ -4015,6 +4066,7 @@ class MusicPlayer:
                 self.fallback_limit = MAX_FALLBACK_DEPTH
             self.config["queue"] = {
                 "loop": self.loop_enabled,
+                "repeat_one": self.repeat_one,  # 🔁 кнопка повтора — не затирается при сохранении ⚙
                 "recommend_on_end": self.recommend_on_end,
                 "fallback_enabled": self.fallback_enabled,
                 "fallback_limit": self.fallback_limit,
@@ -4048,7 +4100,7 @@ class MusicPlayer:
                 self.sc_cid_manual = sc_cid
                 threading.Thread(target=self._sc_reinit_worker, args=(sc_cid or None,), daemon=True).start()
             self._apply_icon_mode()
-            log_info(f"[SETTINGS] loop={self.loop_enabled} rec={self.recommend_on_end} "
+            log_info(f"[SETTINGS] loop={self.loop_enabled} repeat={self.repeat_one} rec={self.recommend_on_end} "
                      f"fb={self.fallback_enabled} limit={self.fallback_limit} icons={self.icon_mode} "
                      f"theme={self.theme_key} "
                      f"yt18={self.yt18_enabled} cookies={'да' if self.yt_cookies else 'нет'} "

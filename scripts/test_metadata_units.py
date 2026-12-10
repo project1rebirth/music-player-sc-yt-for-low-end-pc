@@ -193,6 +193,62 @@ check("duration: sec -> 1:30", ds2 == "1:30", ds2)
 ds3 = m.MusicPlayer._track_duration_str(dummy, {"duration_str": "2:22"})
 check("duration: duration_str приоритет", ds3 == "2:22", ds3)
 
+# ============================================================
+# 6. Wikipedia: 404 «артиста нет в вики» — не ошибка, без ретрая (v1.3.23)
+# ============================================================
+import urllib.error
+from unittest import mock
+import metadata_api as md
+
+
+def _http_err(code):
+    return urllib.error.HTTPError("https://ru.wikipedia.org/wiki/x", code, "Err", None, None)
+
+
+md.META_CACHE._cache.clear()
+wiki = md.WikipediaAPI()
+calls, sleeps, errs = [], [], []
+
+
+def _fake_404(req, timeout=10):
+    calls.append(req.full_url)
+    raise _http_err(404)
+
+
+with mock.patch("urllib.request.urlopen", side_effect=_fake_404), \
+     mock.patch("time.sleep", side_effect=lambda s: sleeps.append(s)), \
+     mock.patch.object(md, "log_error", side_effect=lambda *a, **k: errs.append(a)):
+    res = wiki.get_summary("Ghost Artist Xyz", lang="ru")
+
+check("wiki 404: пустая био без исключения", res == "")
+check("wiki 404: ровно 2 запроса (ru+en, без ретрая)", len(calls) == 2, str(len(calls)))
+check("wiki 404: без пауз", sleeps == [], str(sleeps))
+check("wiki 404: без [ERROR] в логе", errs == [], str(errs))
+check("wiki 404: закэширован", md.META_CACHE.get("wiki_ru_ghost artist xyz") == "")
+with mock.patch("urllib.request.urlopen", side_effect=AssertionError("404 должен браться из кэша")):
+    res2 = wiki.get_summary("Ghost Artist Xyz", lang="ru")
+check("wiki 404: повтор из кэша, сеть не дёргается", res2 == "")
+
+# 500 — настоящая сетевая беда: как и раньше, ретраится и логируется
+md.META_CACHE._cache.clear()
+calls5, sleeps5 = [], []
+
+
+def _fake_500(req, timeout=10):
+    calls5.append(req.full_url)
+    raise _http_err(500)
+
+
+with mock.patch("urllib.request.urlopen", side_effect=_fake_500), \
+     mock.patch("time.sleep", side_effect=lambda s: sleeps5.append(s)):
+    res5 = wiki.get_summary("Ghost Artist Xyz", lang="ru")
+
+check("wiki 500: пусто без исключения", res5 == "")
+check("wiki 500: ретраи работают (2 языка x 2 попытки)", len(calls5) == 4, str(len(calls5)))
+check("wiki 500: паузы между ретраями", len(sleeps5) == 2, str(len(sleeps5)))
+check("wiki 500: не кэшируется (сеть может ожить)",
+      md.META_CACHE.get("wiki_ru_ghost artist xyz") is None)
+
 print()
 if FAILS:
     print(f"ПРОВАЛЕНО: {len(FAILS)} -> {FAILS}")

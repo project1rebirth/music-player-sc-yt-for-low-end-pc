@@ -5,8 +5,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-ZIP = Path("/home/z/my-project/download/music_player_v1.3.22_github.zip")
-PREFIX = "music_player_v1.3.22/"
+ZIP = Path(sys.argv[1]) if len(sys.argv) > 1 else \
+    Path("/home/z/my-project/download/music_player_v1.3.23_github.zip")
+PREFIX = sys.argv[2] if len(sys.argv) > 2 else "music_player_v1.3.23/"
 JUNK = (".env", "config.json", "favorites.json", "history.json", "player.log",
         "favorites.json.bak", "__pycache__/", "cache/", ".git/", ".venv/", "download/")
 

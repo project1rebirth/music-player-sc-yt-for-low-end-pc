@@ -54,6 +54,7 @@ def load_config():
         },
         "queue": {
             "loop": True,             # зацикливать список по кругу
+            "repeat_one": False,      # 🔁 повтор текущего трека (v1.3.23)
             "recommend_on_end": True, # рекомендации, когда список закончился
             "fallback_enabled": True, # автопереход при ошибке трека
             "fallback_limit": 6       # макс. попыток подряд

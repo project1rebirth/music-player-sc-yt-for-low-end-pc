@@ -2,7 +2,7 @@
 
 [Русский](README.md)
 
-![Version](https://img.shields.io/badge/version-1.3.22-orange)
+![Version](https://img.shields.io/badge/version-1.3.23-orange)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-800%2B%20checks-brightgreen)
@@ -78,6 +78,7 @@ On Windows, Python 3.9+ with "tcl/tk" enabled (on by default in official install
 - **Ctrl+L** — lyrics panel
 - **Right-click a track** — Play / Favorite / About track / Artist profile
 - **Double-click** — the track becomes a queue (search, favorites, feed, artist profile)
+- **🔁 (next to ⏭)** — repeat the current track; the active button is highlighted with the theme accent
 - **Click the progress bar** — seek
 - ⚙ — settings: sources, EQ, cache, yt-dlp (version + one-click update), loop, fallback
 

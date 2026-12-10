@@ -108,6 +108,8 @@ class WikipediaAPI:
         cached = META_CACHE.get(key)
         if cached is not None:
             return cached
+        saw_404 = False    # «артиста нет в вики» — штатная ситуация (v1.3.23)
+        saw_net_err = False
         for lng in [lang, "en"]:
             for attempt in range(2):  # повтор при капризах сети (лимиты, обрывы)
                 try:
@@ -126,11 +128,28 @@ class WikipediaAPI:
                             META_CACHE.set(key, "")
                             return ""
                         break  # нестандартный ответ — ретраить нечего
-                except Exception as e:
-                    log_error(f"Wiki {lng}: {e}")
+                except urllib.error.HTTPError as e:
+                    if e.code == 404:
+                        # Нет статьи в Википедии (малоизвестный артист) — это НЕ
+                        # ошибка: раньше 404 ретраился дважды и спамил в лог
+                        # 4 строками [ERROR] Wiki ... на каждый такой трек.
+                        saw_404 = True
+                        break
+                    log_error(f"Wiki {lng}: HTTP {e.code}")
+                    saw_net_err = True
                     if attempt == 0:
                         time.sleep(1.2)
                     continue
+                except Exception as e:
+                    log_error(f"Wiki {lng}: {e}")
+                    saw_net_err = True
+                    if attempt == 0:
+                        time.sleep(1.2)
+                    continue
+        if saw_404 and not saw_net_err:
+            # «Артиста нет в вики» кэшируем: каждый следующий трек этого
+            # артиста не ходит в сеть вовсе
+            META_CACHE.set(key, "")
         return ""
 
 
