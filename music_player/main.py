@@ -1,6 +1,10 @@
 """
-Music Player v1.3.22 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+Music Player v1.3.24 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius + HearThis + ccMixter
+v1.3.24: переносимая сборка Windows (MusicPlayer.exe, PyInstaller через GitHub
+Actions) — скачал-распаковал-запустил: Python и pip не нужны; config/лог/кэш
+живут рядом с exe, yt-dlp-воркер работает внутри того же exe (флаг --yt-worker),
+ffmpeg — встроенный из imageio-ffmpeg.
 v1.3.22: починен поиск YouTube (воркер запускается с PYTHONIOENCODING=utf-8 — на
 русской Windows кириллический запрос декодировался в cp1251-абракадабру и YouTube
 честно отвечал «0 треков»; + фолбэк поиска через страницу YouTube Music + разовое
@@ -76,7 +80,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-VERSION = "1.3.23"
+VERSION = "1.3.24"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -3910,6 +3914,11 @@ class MusicPlayer:
             self.status_label.configure(text=self.t("set_ytdlp_updating"))
 
             def worker():
+                if getattr(sys, "frozen", False):
+                    # v1.3.24: portable-сборка — pip внутри exe нет, обновление
+                    # yt-dlp возможно только новой версией самого плеера
+                    self._ui(lambda: _update_ytdlp_done(False, "", "portable: обновите плеер целиком"))
+                    return
                 err = ""
                 try:
                     r = subprocess.run(
@@ -3931,6 +3940,10 @@ class MusicPlayer:
             threading.Thread(target=worker, daemon=True).start()
 
         ytdlp_btn.configure(command=_update_ytdlp_click)
+        if getattr(sys, "frozen", False):
+            # v1.3.24: в переносимой сборке pip-обновление yt-dlp невозможно —
+            # скрываем кнопку, версия встроенного yt-dlp остаётся видна в ⚙.
+            ytdlp_btn.pack_forget()
 
         def _probe_ytdlp_async():
             threading.Thread(target=lambda: self._ui(
@@ -4262,4 +4275,24 @@ def main():
 
 
 if __name__ == "__main__":
+    # v1.3.24: переносимая сборка (PyInstaller) — yt-dlp воркер живёт в том же
+    # exe и запускается флагом --yt-worker (youtube_api._spawn_worker в frozen).
+    # Протокол тот же, что у yt_worker.py: JSON в stdin, @@RESULT@ в stdout.
+    if len(sys.argv) >= 2 and sys.argv[1] == "--yt-worker":
+        import json as _json
+        try:
+            import yt_worker as _ytw
+            _raw = sys.stdin.read()
+            _params = _json.loads(_raw) if _raw.strip() else {}
+            _params["cmd"] = sys.argv[2] if len(sys.argv) > 2 else ""
+            _ytw._out(_ytw.run_params(_params))
+        except Exception as _we:
+            try:
+                import yt_worker as _ytw
+                _ytw._out({"status": "error", "err": str(_we)[:300]})
+            except Exception:
+                print("@@RESULT@" + _json.dumps({"status": "error", "err": str(_we)[:300]},
+                                                ensure_ascii=True), flush=True)
+            sys.exit(1)
+        sys.exit(0)
     main()

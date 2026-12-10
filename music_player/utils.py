@@ -2,6 +2,7 @@
 Утилиты: логирование, кэш, настройки, универсальная загрузка картинок
 """
 import os
+import sys
 import json
 import time
 import logging
@@ -9,7 +10,15 @@ import hashlib
 import urllib.request
 from pathlib import Path
 
-APP_DIR = Path(__file__).parent
+# v1.3.24: в переносимой сборке (PyInstaller) config.json / player.log / cache/
+# создаются рядом с MusicPlayer.exe (sys.executable) — портативную папку можно
+# целиком носить на флешке. При обычном запуске из исходников всё по-прежнему
+# рядом с кодом.
+if getattr(sys, "frozen", False):
+    APP_DIR = Path(sys.executable).parent
+else:
+    APP_DIR = Path(__file__).parent
+
 CACHE_DIR = APP_DIR / "cache"
 COVERS_CACHE = CACHE_DIR / "covers"
 AUDIO_CACHE = CACHE_DIR / "audio"

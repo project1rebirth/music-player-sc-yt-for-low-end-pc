@@ -13,6 +13,10 @@ __pycache__/
 .venv/
 venv/
 
+# --- PyInstaller (portable-сборка v1.3.24) ---
+build/
+dist/
+
 # --- окружение песочницы/сборки (не часть проекта) ---
 .env
 upload/

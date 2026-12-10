@@ -159,7 +159,12 @@ class YouTubeAPI:
     def _spawn_worker(self, params):
         """Запускает yt_worker.py в отдельном процессе. Возвращает Popen | None.
         Ноль ОЗУ в главном процессе: yt_dlp живёт и умирает в потомке."""
-        cmd = [sys.executable, WORKER_SCRIPT, params.get("cmd", "")]
+        if getattr(sys, "frozen", False):
+            # v1.3.24: в переносимой сборке файла yt_worker.py рядом с exe нет —
+            # воркер запускается тем же exe с флагом --yt-worker (см. main()).
+            cmd = [sys.executable, "--yt-worker", params.get("cmd", "")]
+        else:
+            cmd = [sys.executable, WORKER_SCRIPT, params.get("cmd", "")]
         kwargs = {}
         if os.name == "nt":
             # Не мигать консольным окном поверх GUI плеера

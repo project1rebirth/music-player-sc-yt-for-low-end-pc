@@ -1,0 +1,49 @@
+name: Portable EXE (Windows)
+
+# Сборка переносимого MusicPlayer.exe для Windows через PyInstaller.
+# Триггеры: пуш тега v* и ручной запуск (workflow_dispatch).
+# ffmpeg приходит из imageio-ffmpeg (pip) — ручного скачивания бинарников нет.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Read version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (python packaging/read_version.py | Out-String).Trim()
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "VERSION=$v"
+
+      - name: Build portable EXE
+        run: pyinstaller --noconfirm --clean packaging/music_player.spec
+
+      - name: Zip portable folder
+        shell: pwsh
+        run: Compress-Archive -Path dist/MusicPlayer/* -DestinationPath "dist/MusicPlayer_v${{ steps.ver.outputs.version }}_win64_portable.zip" -Force
+
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/MusicPlayer_*_win64_portable.zip
+          fail_on_unmatched_files: true
