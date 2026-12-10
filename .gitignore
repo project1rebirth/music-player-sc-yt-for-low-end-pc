@@ -1,2 +1,22 @@
+# --- пользовательские данные и рантайм плеера (создаются на месте) ---
+music_player/config.json
+music_player/favorites.json
+music_player/favorites.json.bak
+music_player/history.json
+music_player/player.log
+music_player/cache/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# --- окружение песочницы/сборки (не часть проекта) ---
+.env
+upload/
+download/
+tool-results/
 skills/
 node_modules/

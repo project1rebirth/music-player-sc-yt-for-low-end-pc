@@ -1,6 +1,6 @@
 """Скриншоты тем: dark / light / ocean / sunset — для визуальной проверки."""
 import os, sys, time, tempfile
-PROJ = "/home/z/my-project/music_player"
+PROJ = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player")
 sys.path.insert(0, PROJ)
 os.chdir(PROJ)
 os.environ["SDL_AUDIODRIVER"] = "dummy"

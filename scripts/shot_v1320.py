@@ -8,7 +8,7 @@ import json
 import subprocess as sp
 import time
 
-MUSIC = "/home/z/my-project/music_player"
+MUSIC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player")
 sys.path.insert(0, MUSIC)
 os.chdir(MUSIC)
 os.environ["SDL_AUDIODRIVER"] = "dummy"

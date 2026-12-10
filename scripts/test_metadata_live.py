@@ -2,9 +2,10 @@
 Живая проверка метаданных у реальных API (нужен интернет).
 Запуск: python3 scripts/test_metadata_live.py
 """
+import os
 import sys
 
-sys.path.insert(0, "/home/z/my-project/music_player")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
 
 FAILS = []
 SKIPS = []

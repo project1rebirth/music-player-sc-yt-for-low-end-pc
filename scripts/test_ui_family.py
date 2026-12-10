@@ -1,6 +1,7 @@
 """Юнит: ui_family() — Windows-ветка (Segoe UI найден) и fallback-ветка (пустой список)."""
+import os
 import sys
-sys.path.insert(0, "/home/z/my-project/music_player")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
 import tkinter as tk
 import tkinter.font as tkfont
 import icons as IC

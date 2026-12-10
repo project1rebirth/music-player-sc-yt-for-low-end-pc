@@ -10,13 +10,13 @@ import os
 import sys
 import time
 
-sys.path.insert(0, "/home/z/my-project/music_player")
-os.chdir("/home/z/my-project/music_player")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
+os.chdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
 
 import time
 
-sys.path.insert(0, "/home/z/my-project/music_player")
-os.chdir("/home/z/my-project/music_player")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
+os.chdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
 
 import requests  # noqa: E402
 

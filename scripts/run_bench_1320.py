@@ -4,7 +4,7 @@ import sys
 import os
 import time
 
-SCRIPTS = "/home/z/my-project/scripts"
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 ENV = dict(os.environ)
 ENV["SDL_AUDIODRIVER"] = "dummy"
 ENV["DISPLAY"] = ENV.get("DISPLAY") or ":99"
@@ -36,7 +36,7 @@ results = []
 for name, needs_x in SUITES:
     t0 = time.time()
     p = subprocess.run([sys.executable, os.path.join(SCRIPTS, name)],
-                       cwd="/home/z/my-project/music_player", env=ENV,
+                       cwd=MUSIC, env=ENV,
                        capture_output=True, text=True, timeout=900)
     dt = time.time() - t0
     ok = p.returncode == 0

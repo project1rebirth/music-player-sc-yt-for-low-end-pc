@@ -1,8 +1,9 @@
 """Прямые пробы iTunes / Deezer / Bandcamp: отличить блок датацентра от бага плеера."""
+import os
 import sys
 import requests
 
-sys.path.insert(0, "/home/z/my-project/music_player")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
 
 # iTunes напрямую
 r = requests.get("https://itunes.apple.com/search",

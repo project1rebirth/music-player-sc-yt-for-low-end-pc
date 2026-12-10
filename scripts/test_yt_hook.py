@@ -8,8 +8,8 @@ import time
 import tempfile
 import subprocess
 
-sys.path.insert(0, "/home/z/my-project/music_player")
-os.chdir("/home/z/my-project/music_player")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
+os.chdir(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
 
 PASS, FAIL = [], []
 
@@ -48,7 +48,7 @@ hook3({"status": "downloading", "downloaded_bytes": 43, "total_bytes": 100})
 check("hook: 1-арговый колбэк работает", one_arg == [42, 43], f"got {one_arg}")
 
 # Нормальный путь (subprocess жив) вообще не тянет yt_dlp в главный процесс
-sys.path.insert(0, "/home/z/my-project/music_player")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
 assert "yt_dlp" not in sys.modules, "yt_dlp уже загружен — тест некорректен"
 from youtube_api import YouTubeAPI as _YTCheck
 _YTCheck()  # конструктор + импорт модуля
@@ -110,7 +110,7 @@ dt = time.time() - t0
 check("worker: таймаут возвращает None без cancel", result is None and cancelled is False, f"res={result} c={cancelled}")
 check("worker: таймаут срабатывает (~1с)", 0.8 < dt < 5, f"{dt:.2f}s")
 
-YT.WORKER_SCRIPT = os.path.join("/home/z/my-project/music_player", "yt_worker.py")
+YT.WORKER_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player", "yt_worker.py")
 
 # ============================================================
 # 4. Fallback без subprocess: yt_worker импортируется в процесс,
@@ -248,7 +248,7 @@ for line in bad_out.splitlines():
 check("демонстрация: без фикса cp1251-потомок получает абракадабру",
       bad_q != CYR and bad_q.startswith("Р°"),  # mojibake 'а' -> 'Р°' в cp1251
       repr(bad_q[:12]))
-YT.WORKER_SCRIPT = os.path.join("/home/z/my-project/music_player", "yt_worker.py")
+YT.WORKER_SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player", "yt_worker.py")
 
 # _out: ensure_ascii — строка результата всегда чистый ASCII ('charmap' не стреляет)
 import io as _io

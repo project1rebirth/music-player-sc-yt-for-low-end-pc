@@ -6,8 +6,9 @@
 4) бренд-цвета сервисов не зависят от темы
 5) валидатор validate_theme не пропускает битые палитры
 """
+import os
 import sys
-sys.path.insert(0, "/home/z/my-project/music_player")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player"))
 
 import themes as TH
 

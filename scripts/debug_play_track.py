@@ -1,6 +1,6 @@
 """Репро: play_track не доходит до UI-обновления — ищем исключение в воркере."""
 import os, sys, time, tempfile, threading
-PROJ = "/home/z/my-project/music_player"
+PROJ = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player")
 sys.path.insert(0, PROJ)
 os.chdir(PROJ)
 os.environ["SDL_AUDIODRIVER"] = "dummy"

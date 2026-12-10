@@ -19,7 +19,7 @@ import sys
 import types
 import tempfile
 
-PROJ = "/home/z/my-project/music_player"
+PROJ = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "music_player")
 sys.path.insert(0, PROJ)
 os.chdir(PROJ)
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
