@@ -62,7 +62,10 @@ probe = subprocess.run(
 try:
     before, after = [int(x) / 1024 for x in probe.stdout.split()]
     print(f"  [ОЗУ] python сам: {before:.1f} MB, с yt_dlp: {after:.1f} MB (дельта {after - before:.1f} MB)")
-    check("импорт yt_dlp стоит >35 MB (значит вынос в процесс экономит)", after - before > 35,
+    # порог 20 MB: дельта зависит от версии Python (GH Actions python 3.11.18
+    # даёт ~30.5 MB, локальные 3.12/3.13 — >35 MB); суть проверки — импорт
+    # yt_dlp ТЯЖЁЛЫЙ, поэтому вынос в дочерний процесс реально экономит ОЗУ.
+    check("импорт yt_dlp стоит >20 MB (значит вынос в процесс экономит)", after - before > 20,
           f"дельта {after - before:.1f} MB")
 except Exception as e:
     print(f"  (замер yt_dlp не удался: {e}; stdout={probe.stdout!r} stderr={probe.stderr[:200]!r})")

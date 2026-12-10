@@ -175,16 +175,21 @@ check("зебра: цвет тега = цвет темы", even_bg == THEMES["oc
 # 6. Кнопка 🎨 открывает галерею тем: карточки, живой предпросмотр, отмена/применение
 check("кнопка темы есть", getattr(mp, "theme_btn", None) is not None)
 first = mp.theme_key
+# v1.3.23+: хук 🔁-кнопки (_apply_repeat_btn) живёт в реестре ПОСТОЯННО по дизайну
+# (перекраска повтор-кнопки при каждой смене темы), поэтому количества галереи
+# считаем ОТНОСИТЕЛЬНО базы, а не от нуля.
+hooks_base = len(mp._theme_ui_hooks)
 mp._open_theme_picker(); pump(0.4)
 check("галерея: открылась", mp._theme_win is not None and mp._theme_win.winfo_exists())
-check("галерея: хук рамки зарегистрирован", len(mp._theme_ui_hooks) == 1)
+check("галерея: хук рамки зарегистрирован", len(mp._theme_ui_hooks) == hooks_base + 1,
+      str(len(mp._theme_ui_hooks)))
 mp._theme_preview("latte"); pump(0.3)
 check("галерея: предпросмотр latte применился", mp.theme_key == "latte")
 check("галерея: предпросмотр НЕ сохранён", mp.config.get("ui", {}).get("theme") != "latte")
 mp._picker_cancel(); pump(0.3)
 check("галерея: отмена вернула тему", mp.theme_key == first, mp.theme_key)
 check("галерея: окно закрылось", mp._theme_win is None)
-check("галерея: хук снят", len(mp._theme_ui_hooks) == 0)
+check("галерея: хук снят", len(mp._theme_ui_hooks) == hooks_base, str(len(mp._theme_ui_hooks)))
 # двойной клик по карточке = применить и сохранить в конфиг
 mp._open_theme_picker(); pump(0.3)
 mp._theme_preview("cyber"); pump(0.2)
@@ -192,7 +197,7 @@ mp._picker_apply(); pump(0.3)
 check("галерея: apply применил и сохранил",
       mp.theme_key == "cyber" and mp.config.get("ui", {}).get("theme") == "cyber")
 check("галерея: apply закрыл окно", mp._theme_win is None)
-check("галерея: apply снял хук", len(mp._theme_ui_hooks) == 0)
+check("галерея: apply снял хук", len(mp._theme_ui_hooks) == hooks_base, str(len(mp._theme_ui_hooks)))
 # повторный вызов не плодит окон
 mp._open_theme_picker(); pump(0.2)
 mp._open_theme_picker(); pump(0.2)
@@ -238,7 +243,7 @@ if chips:
 # 9. Реестр чист: умершие диалоги выкинуты, хуки выбора тем сняты
 dead = [w for w, _ in mp._themed if not w.winfo_exists()]
 check("реестр: без мёртвых виджетов", len(dead) == 0, str(len(dead)))
-check("хуки выбора тем сняты", len(mp._theme_ui_hooks) == 0, str(len(mp._theme_ui_hooks)))
+check("хуки выбора тем сняты", len(mp._theme_ui_hooks) == hooks_base, str(len(mp._theme_ui_hooks)))
 
 # 10. Светлая тема: Play-кнопка остаётся акцентной и читаемой
 mp._set_theme("light", save=False); pump(0.2)

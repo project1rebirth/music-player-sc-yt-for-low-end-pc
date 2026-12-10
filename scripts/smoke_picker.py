@@ -82,9 +82,13 @@ def check(name, cond, extra=""):
     if not cond: fails.append(name)
 
 # --- галерея ---
+# v1.3.23+: хук 🔁-кнопки (_apply_repeat_btn) в реестре ПОСТОЯННЫЙ — количества
+# галереи считаем относительно базы, а не от нуля.
+hooks_base = len(mp._theme_ui_hooks)
 mp._open_theme_picker(); pump(0.4)
 check("picker открылся", mp._theme_win is not None and mp._theme_win.winfo_exists())
-check("хук галереи зарегистрирован", len(mp._theme_ui_hooks) == 1)
+check("хук галереи зарегистрирован", len(mp._theme_ui_hooks) == hooks_base + 1,
+      str(len(mp._theme_ui_hooks)))
 theme_before = mp.theme_key
 mp._theme_preview("latte"); pump(0.2)
 check("предпросмотр latte применился", mp.theme_key == "latte")
@@ -99,7 +103,7 @@ mp._picker_apply(); pump(0.3)
 check("apply: тема gta6", mp.theme_key == "gta6")
 check("apply: конфиг сохранён", mp.config.get("ui", {}).get("theme") == "gta6")
 check("apply: окно закрылось", mp._theme_win is None)
-check("apply: хук снят", len(mp._theme_ui_hooks) == 0)
+check("apply: хук снят", len(mp._theme_ui_hooks) == hooks_base, str(len(mp._theme_ui_hooks)))
 
 # повторное открытие не плодит окон
 theme_before2 = mp.theme_key  # к чему должна вернуться отмена этого окна
@@ -111,7 +115,7 @@ check("повторное открытие: одно окно", len(wins) == 1, 
 mp._theme_preview("light"); pump(0.1)
 mp._picker_cancel(); pump(0.3)
 check("cancel: тема вернулась", mp.theme_key == theme_before2, mp.theme_key)
-check("cancel: хук снят", len(mp._theme_ui_hooks) == 0)
+check("cancel: хук снят", len(mp._theme_ui_hooks) == hooks_base, str(len(mp._theme_ui_hooks)))
 
 # --- чипы настроек ---
 mp._open_settings(); pump(0.4)
@@ -133,7 +137,7 @@ for tl in root.winfo_children():
 if cancel_btn:
     cancel_btn.invoke(); pump(0.3)
     check("настройки: отмена вернула тему", mp.theme_key == settings_theme_before, mp.theme_key)
-check("настройки: хуки сняты", len(mp._theme_ui_hooks) == 0)
+check("настройки: хуки сняты", len(mp._theme_ui_hooks) == hooks_base)
 check("реестр без мёртвых", all(w.winfo_exists() for w, _ in mp._themed))
 
 # Ctrl+T циклит по 9 темам
