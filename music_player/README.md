@@ -292,8 +292,8 @@
 - Слайдеры настраиваются в реальном времени (debounce 400ms). Кэш обработанных файлов по сигнатуре параметров.
 ## Запуск
 ```bash
-pip install -r requirements.txt
-python main.py
+pip install -r requirements.txt    # requirements.txt в корне репозитория
+python music_player/main.py
 ```
 
 ## Зависимости
