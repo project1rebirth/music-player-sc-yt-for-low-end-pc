@@ -11,13 +11,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Установить tkinter и Xvfb (нужны UI-тестам)
-        run: sudo apt-get update && sudo apt-get install -y python3-tk python3-venv xvfb
+      - name: Установить tkinter-библиотеки и Xvfb (нужны UI-тестам)
+        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb
+
+      # v1.3.24: Python 3.11 через setup-python вместо системного python3 —
+      # у системного (3.14 на свежих образах ubuntu-latest) у pygame нет
+      # готового колеса, pip уходит в сборку из исходников и падает на
+      # отсутствующем sdl2-config. 3.11 — та же версия, что в release_exe.yml
+      # (сборка Windows на ней зелёная), колёса pygame/Pillow гарантированы.
+      - name: Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Проверка tkinter до тестов (быстрый отказ с ясной причиной)
+        run: python -c "import tkinter; print('tkinter OK, Tk', tkinter.TkVersion)"
 
       - name: Зависимости проекта
         run: |
-          python3 -m venv --system-site-packages .venv
-          .venv/bin/pip install -q -r requirements.txt
+          python -m pip install --upgrade pip
+          pip install -q -r requirements.txt
 
       - name: Офлайн-часть тестового стенда (800+ проверок)
         env:
@@ -50,7 +63,7 @@ jobs:
           ; do
             echo "=== $t ==="
             if ! xvfb-run -a -s "-screen 0 1280x900x24" \
-                 .venv/bin/python "scripts/$t"; then
+                 python "scripts/$t"; then
               echo "FAILED: $t"; fail=1
             fi
           done
