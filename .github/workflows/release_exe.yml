@@ -40,7 +40,7 @@ jobs:
 
       - name: Zip portable folder
         shell: pwsh
-        run: Compress-Archive -Path dist/LRed/* -DestinationPath "dist/MusicPlayer_v${{ steps.ver.outputs.version }}_win64_portable.zip" -Force
+        run: Compress-Archive -Path dist/LRed/* -DestinationPath "dist/LRed_v${{ steps.ver.outputs.version }}_win64_portable.zip" -Force
 
       - name: Attach to release
         uses: softprops/action-gh-release@v2
@@ -48,5 +48,5 @@ jobs:
           # Явный тег: и при пуше тега, и при workflow_dispatch (где
           # GITHUB_REF — ветка main, а не тег) релиз v<version> один и тот же.
           tag_name: v${{ steps.ver.outputs.version }}
-          files: dist/MusicPlayer_*_win64_portable.zip
+          files: dist/LRed_*_win64_portable.zip
           fail_on_unmatched_files: true
