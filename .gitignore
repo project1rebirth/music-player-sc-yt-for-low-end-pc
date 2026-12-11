@@ -20,6 +20,11 @@ venv/
 build/
 dist/
 
+# --- C-прототип (ветка experiment/c-port) ---
+c_port/.deps/
+c_port/lred_c
+c_port/src/*.o
+
 # --- окружение песочницы/сборки (не часть проекта) ---
 .env
 upload/
