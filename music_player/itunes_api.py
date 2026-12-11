@@ -39,7 +39,8 @@ class iTunesAPI:
                 art = r.get("artworkUrl100", "")
                 if art:
                     art = art.replace("100x100", "1000x1000")
-                duration_ms = int(r.get("trackTimeMillis", 0))
+                # v1.3.30-фикс: trackTimeMillis бывает null — int(None) ронял весь поиск
+                duration_ms = int(r.get("trackTimeMillis") or 0)
                 tracks.append({
                     "id": str(r.get("trackId", "")),
                     "title": r.get("trackName", "Unknown"),
@@ -78,7 +79,7 @@ class iTunesAPI:
                 art = r.get("artworkUrl100", "")
                 if art:
                     art = art.replace("100x100", "1000x1000")
-                duration_ms = int(r.get("trackTimeMillis", 0))
+                duration_ms = int(r.get("trackTimeMillis") or 0)
                 tracks.append({
                     "id": str(r.get("trackId", "")),
                     "title": r.get("trackName", "Unknown"),
@@ -156,5 +157,6 @@ class iTunesAPI:
             return None
 
     def _fmt(self, sec):
-        s = int(sec)
+        # v1.3.30-фикс: sec=None не роняет форматирование
+        s = int(sec or 0)
         return f"{s//60}:{s%60:02d}"

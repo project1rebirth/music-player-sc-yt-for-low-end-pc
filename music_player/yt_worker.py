@@ -289,7 +289,6 @@ def _finalize_download(info, base_path):
 
 def cmd_download(params, emit=None):
     import yt_dlp
-    from yt_dlp.utils import DownloadError
     try:
         from yt_dlp.utils import AgeRestrictedError
     except ImportError:  # старые версии yt-dlp

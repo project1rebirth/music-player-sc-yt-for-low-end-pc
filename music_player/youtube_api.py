@@ -371,7 +371,9 @@ class YouTubeAPI:
         print(f"[YT] URL: {url[:80]}...")
         print(f"[YT] 18+ обход: {'вкл' if allow_explicit else 'выкл'} | cookies: {'да' if self._cookie_opts(cookies) else 'нет'}")
 
-        base_path = output_path.replace(".mp3", "")
+        # v1.3.30-фикс: срезаем ровно суффикс ".mp3". Раньше replace() заменял
+        # ВСЕ вхождения по всему пути — каталог с ".mp3" в имени ломал путь.
+        base_path = output_path[:-4] if output_path.endswith(".mp3") else output_path
         dl_opts = {
             "outtmpl": base_path + ".%(ext)s",
             "postprocessors": [{

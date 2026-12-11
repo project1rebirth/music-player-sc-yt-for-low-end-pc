@@ -18,7 +18,7 @@
 """
 import time
 import threading
-from utils import log_info, log_error
+from utils import log_error
 
 # TTL кэша ленты в секундах (перевход на вкладку не дёргает сеть)
 FEED_TTL_SEC = 600
@@ -60,6 +60,20 @@ class RecommendationsFeed:
         with self._lock:
             hit = self._cache.get(key)
             if hit and now - hit[0] < self._ttl:
+                # v1.3.30-фикс: exclude повторно применяется и при cache-hit.
+                # Раньше фильтр «не показывать услышанное/избранное» работал
+                # только при сборке: трек, добавленный в избранное/историю
+                # ПОСЛЕ сборки ленты, ещё 10 минут (TTL) болтался в фиде.
+                excl = exclude or set()
+                if excl:
+                    def _excluded(t):
+                        try:
+                            return (t.get("source"), str(t.get("id"))) in excl
+                        except Exception:
+                            return True
+                    fresh = [t for t in hit[1] if not _excluded(t)]
+                    if len(fresh) != len(hit[1]):
+                        hit[1][:] = fresh   # подчистим и сам кэш, чтобы фильтр не «дышал»
                 return hit[1][:limit]
 
         tracks = self._build(genre, time_range, seeds, exclude)

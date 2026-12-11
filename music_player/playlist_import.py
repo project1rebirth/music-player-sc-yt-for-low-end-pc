@@ -33,14 +33,13 @@ import os
 import re
 import csv
 import json
-import time
 import html
 import difflib
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
 
-from utils import log_info, log_error
+from utils import log_error
 
 LIMIT = 500           # максимум пунктов из одного источника
 NET_TIMEOUT = 15

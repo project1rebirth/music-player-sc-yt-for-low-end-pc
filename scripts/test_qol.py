@@ -203,7 +203,7 @@ check("shuffle: выключилось обратно", mp.shuffle_mode is False
 mp.shuffle_mode = True
 mp.current_results = tracks(8)
 mp.current_track_idx = 0
-mp._shuffle_list_id = None
+mp._shuffle_list = None   # v1.3.30: поколение прохода — ссылка на список (было id())
 mp._shuffle_played = set()
 order = []
 while True:
@@ -227,7 +227,7 @@ captured = []
 mp.play_track = lambda idx, depth=0, start_at=None: captured.append(idx)
 mp.current_results = tracks(5)
 mp.current_track_idx = 0
-mp._shuffle_list_id = None
+mp._shuffle_list = None
 mp.play_next()
 check("shuffle: ⏭ выбрал не-текущий индекс",
       captured and captured[0] in (1, 2, 3, 4), str(captured))
@@ -239,8 +239,8 @@ mp.loop_enabled = False
 mp.recommend_on_end = False
 mp.current_results = tracks(3)
 mp.current_track_idx = 0
-mp._shuffle_list_id = id(mp.current_results)   # проход принадлежит этому списку
-mp._shuffle_played = {0, 1, 2}                 # всё сыграно
+mp._shuffle_list = mp.current_results   # v1.3.30: проход принадлежит этому списку (ссылка)
+mp._shuffle_played = {0, 1, 2}           # всё сыграно
 mp._advance_queue()
 check("shuffle: всё сыграно, без цикла и рекомендаций -> стоп (без play_track)",
       captured == [] and not mp.player.is_playing)

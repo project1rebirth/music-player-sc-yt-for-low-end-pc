@@ -8,7 +8,6 @@ import os
 import re
 import time
 import threading
-import json
 import requests
 import subprocess
 from urllib.parse import urljoin

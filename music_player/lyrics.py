@@ -188,18 +188,20 @@ class LyricsFetcher:
             if ts and time.time() - ts < NEG_TTL:
                 return {"kind": K_NONE, "lines": [], "plain": None,
                         "source": None, "instrumental": False}
-        p = self._cache_path(key)
-        if os.path.exists(p) and os.path.getsize(p) > 2:
-            try:
-                with open(p, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                if data.get("kind") in (K_SYNCED, K_PLAIN, K_INSTRUMENTAL):
-                    data["lines"] = [tuple(x) for x in data.get("lines", [])]
-                    with self._lock:
+            # v1.3.30-фикс: чтение дискового кэша тоже под lock'ом — fetch()
+            # стартует в новом потоке на каждый трек, без lock'а два потока
+            # могли одновременно читать/писать один файл.
+            p = self._cache_path(key)
+            if os.path.exists(p) and os.path.getsize(p) > 2:
+                try:
+                    with open(p, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    if data.get("kind") in (K_SYNCED, K_PLAIN, K_INSTRUMENTAL):
+                        data["lines"] = [tuple(x) for x in data.get("lines", [])]
                         self._mem[key] = dict(data)
-                    return data
-            except Exception as e:
-                log_error("Lyrics cache read", e)
+                        return data
+                except Exception as e:
+                    log_error("Lyrics cache read", e)
         return None
 
     def _cache_put(self, key, result):
@@ -210,11 +212,18 @@ class LyricsFetcher:
             if len(self._mem) > 64:
                 for old in list(self._mem.keys())[:-64]:
                     self._mem.pop(old, None)
-        try:
-            with open(self._cache_path(key), "w", encoding="utf-8") as f:
-                json.dump(result, f, ensure_ascii=False)
-        except Exception as e:
-            log_error("Lyrics cache write", e)
+            # v1.3.30-фикс: атомарная запись (tmp + os.replace) под lock'ом.
+            # Раньше два потока при быстрой смене трека писали один и тот же
+            # {md5}.json одновременно без lock'а — байты перемешивались,
+            # битый JSON оставался на диске до следующего удачного put.
+            try:
+                p = self._cache_path(key)
+                tmp = p + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(result, f, ensure_ascii=False)
+                os.replace(tmp, p)
+            except Exception as e:
+                log_error("Lyrics cache write", e)
 
     # ---------- сайдкар ----------
     @staticmethod
@@ -381,6 +390,12 @@ class LyricsFetcher:
             return res
         with self._lock:
             self._neg[key] = time.time()
+            # v1.3.30-фикс: _neg раньше рос безгранично — чистим протухшие
+            # записи при добавлении, чтобы за долгую сессию не раздувать ОЗУ
+            if len(self._neg) > 256:
+                now = time.time()
+                self._neg = {k: ts for k, ts in self._neg.items()
+                             if now - ts < NEG_TTL}
         return {"kind": K_NONE, "lines": [], "plain": None,
                 "source": None, "instrumental": False}
 

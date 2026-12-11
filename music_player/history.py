@@ -31,6 +31,7 @@ _LEGACY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "history
 class HistoryManager:
     def __init__(self, path=HISTORY_FILE, cap=HISTORY_CAP):
         self._path = path
+        self._backup = str(path) + ".bak"   # v1.3.30: бэкап РЯДОМ с файлом истории
         self._cap = max(1, int(cap))
         self._tracks = []
         self._lock = threading.Lock()
@@ -56,32 +57,52 @@ class HistoryManager:
     # ---------- данные ----------
 
     def _load(self):
-        if os.path.exists(self._path):
+        # v1.3.30-фикс: добавлен fallback на .bak — история была единственным
+        # из трёх менеджеров без бэкапа и при повреждении JSON обнулялась
+        # целиком (а это семена/исключения ленты рекомендаций).
+        sources = [(self._path, "основной"), (self._backup, "бэкап")]
+        for path, label in sources:
+            if not os.path.exists(path):
+                continue
             try:
-                with open(self._path, "r", encoding="utf-8") as f:
+                with open(path, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 if isinstance(data, list):
                     self._tracks = [t for t in data
                                     if isinstance(t, dict) and "id" in t and "source" in t]
-                    log_info(f"История загружена: {len(self._tracks)} треков")
+                    log_info(f"История загружена ({label}): {len(self._tracks)} треков")
+                    if label == "бэкап" and os.path.exists(self._path):
+                        import shutil
+                        shutil.copy2(self._backup, self._path)
+                        log_info("Восстановлен history.json из бэкапа")
                     return
-                log_error("История: неверный формат данных")
+                log_error(f"История ({label}): неверный формат данных")
             except json.JSONDecodeError as e:
-                log_error(f"История: повреждённый JSON — {e}")
+                log_error(f"История ({label}): повреждённый JSON — {e}")
             except Exception as e:
-                log_error("Ошибка загрузки истории", e)
+                log_error(f"Ошибка загрузки истории ({label})", e)
         self._tracks = []
 
     def save(self):
+        # v1.3.30-фикс: вся запись под self._lock. Раньше под замком был только
+        # снимок, а файл писался вне lock'а в ОБЩИЙ .tmp — два параллельных
+        # save() (быстрое переключение треков / add из worker + clear из UI)
+        # писали один файл одновременно, и os.replace публиковал битый JSON.
+        # Плюс создаётся .bak — по образцу favorites_manager.
         with self._lock:
-            snapshot = list(self._tracks)
-        try:
-            tmp = self._path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(snapshot, f, indent=1, ensure_ascii=False)
-            os.replace(tmp, self._path)
-        except Exception as e:
-            log_error("Ошибка сохранения истории", e)
+            try:
+                tmp = self._path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(self._tracks, f, indent=1, ensure_ascii=False)
+                if os.path.exists(self._path):
+                    import shutil
+                    shutil.copy2(self._path, self._backup)
+                else:
+                    import shutil
+                    shutil.copy2(tmp, self._backup)
+                os.replace(tmp, self._path)
+            except Exception as e:
+                log_error("Ошибка сохранения истории", e)
 
     # ---------- операции ----------
 

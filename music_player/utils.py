@@ -4,7 +4,7 @@
 import os
 import sys
 import json
-import time
+import shutil
 import logging
 import hashlib
 import urllib.request
@@ -108,13 +108,45 @@ def load_config():
             return cfg
         except Exception as e:
             log_error("Ошибка загрузки конфига", e)
+            # v1.3.30-фикс: битый config.json больше не затирается дефолтами.
+            # Раньше сюда падали при прерванной записи (kill/сбой питания) и
+            # settings пользователя (тема, cookies SoundCloud, громкость,
+            # resume) молча уничтожались. Пробуем бэкап, дефолты — лишь если
+            # и бэкап не читается.
+            backup = Path(str(CONFIG_FILE) + ".bak")
+            if backup.exists():
+                try:
+                    with open(backup, "r", encoding="utf-8") as f:
+                        cfg = json.load(f)
+                    log_info("Конфиг восстановлен из бэкапа")
+                    for key, val in defaults.items():
+                        if key not in cfg:
+                            cfg[key] = val
+                        elif isinstance(val, dict):
+                            for k, v in val.items():
+                                if k not in cfg[key]:
+                                    cfg[key][k] = v
+                    save_config(cfg)
+                    return cfg
+                except Exception as e2:
+                    log_error("Бэкап конфига тоже повреждён", e2)
     save_config(defaults)
     return defaults
 
 def save_config(cfg):
+    # v1.3.30-фикс: атомарная запись (tmp + os.replace) + бэкап — по образцу
+    # favorites_manager. Прежняя прямая open(..., "w") при сбое посреди записи
+    # оставляла битый JSON, а load_config затем затирал настройки дефолтами.
     try:
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        tmp = Path(str(CONFIG_FILE) + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2, ensure_ascii=False)
+        if CONFIG_FILE.exists():
+            shutil.copy2(str(CONFIG_FILE), str(CONFIG_FILE) + ".bak")
+        else:
+            # Бэкап и при самой первой записи — как в favorites_manager
+            shutil.copy2(str(tmp), str(CONFIG_FILE) + ".bak")
+        os.replace(str(tmp), str(CONFIG_FILE))
     except Exception as e:
         log_error("Ошибка сохранения конфига", e)
 
@@ -130,8 +162,13 @@ def save_to_cache(url, data, subdir="covers"):
     path = get_cache_path(url, subdir)
     try:
         mode = "wb" if isinstance(data, bytes) else "w"
-        with open(path, mode, encoding="utf-8" if mode == "w" else None) as f:
+        # v1.3.30-фикс: атомарная запись (tmp + os.replace). Прежние два потока
+        # могли писать один файл параллельно — рваный файл оставался в кэше
+        # навсегда (cache_exists() дальше говорил «есть» и не перекачивал).
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        with open(tmp, mode, encoding="utf-8" if mode == "w" else None) as f:
             f.write(data)
+        os.replace(str(tmp), str(path))
         cleanup_cache()
         return str(path)
     except Exception as e:

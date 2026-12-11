@@ -38,8 +38,9 @@ class DeezerAPI:
                     "artist": t.get("artist", {}).get("name", "Unknown"),
                     "artist_id": t.get("artist", {}).get("id"),   # профиль артиста (v1.3.22)
                     "album": t.get("album", {}).get("title", ""),
-                    "duration": t.get("duration", 0) * 1000,
-                    "duration_str": self._fmt(t.get("duration", 0)),
+                    # v1.3.30-фикс: duration бывает null — None * 1000 ронял весь поиск
+                    "duration": (t.get("duration") or 0) * 1000,
+                    "duration_str": self._fmt(t.get("duration") or 0),
                     "artwork_url": t.get("album", {}).get("cover_big") or t.get("album", {}).get("cover", ""),
                     "preview_url": t.get("preview", ""),
                     "source": "deezer",
@@ -67,8 +68,8 @@ class DeezerAPI:
                     "artist": t.get("artist", {}).get("name", "Unknown"),
                     "artist_id": t.get("artist", {}).get("id"),
                     "album": t.get("album", {}).get("title", ""),
-                    "duration": t.get("duration", 0) * 1000,
-                    "duration_str": self._fmt(t.get("duration", 0)),
+                    "duration": (t.get("duration") or 0) * 1000,
+                    "duration_str": self._fmt(t.get("duration") or 0),
                     "artwork_url": t.get("album", {}).get("cover_big") or t.get("album", {}).get("cover", ""),
                     "preview_url": t.get("preview", ""),
                     "source": "deezer",
@@ -163,5 +164,6 @@ class DeezerAPI:
             return None
 
     def _fmt(self, sec):
-        s = int(sec)
+        # v1.3.30-фикс: sec=None (null в ответе API) не роняет форматирование
+        s = int(sec or 0)
         return f"{s//60}:{s%60:02d}"

@@ -8,7 +8,7 @@ import urllib.parse
 import urllib.error
 import json
 import threading
-from utils import log_info, log_error
+from utils import log_error
 
 # === Потокобезопасный ОЗУ-кэш (с лимитом — ОЗУ low-end ПК не резиновое) ===
 MAX_META_ENTRIES = 256  # ~1-2 MB потолок (каждая запись — JSON метаданных, килобайты)
@@ -19,12 +19,17 @@ class _MetaCache:
     _lock = threading.Lock()
 
     def __new__(cls):
+        # v1.3.30-фикс: полуготовый синглтон больше не виден другим потокам —
+        # поля заполняются ДО публикации экземпляра (раньше между присваиванием
+        # cls.__instance и созданием _cache/_lock другой поток мог получить
+        # объект без полей и упасть с AttributeError).
         if cls.__instance is None:
             with cls._lock:
                 if cls.__instance is None:
-                    cls.__instance = super().__new__(cls)
-                    cls.__instance._cache = {}
-                    cls.__instance._lock = threading.Lock()
+                    inst = super().__new__(cls)
+                    inst._cache = {}
+                    inst._lock = threading.Lock()
+                    cls.__instance = inst
         return cls.__instance
 
     def get(self, key):
@@ -80,9 +85,13 @@ class MusicBrainzAPI:
         if not release_id:
             return None
         key = f"mb_cover_{release_id}"
+        # v1.3.30-фикс: негативный кэш раньше хранил None, а get() возвращает
+        # None и для отсутствующего ключа — проверка is not None считала его
+        # промахом, и HEAD-запрос на coverartarchive уходил НА КАЖДОМ треке.
+        # Нет обложки -> кэшируем строку-заглушку "" (falsy, но не None).
         cached = META_CACHE.get(key)
         if cached is not None:
-            return cached
+            return cached or None
         url = f"{self.COVER}{release_id}/front-250"
         try:
             req = urllib.request.Request(url, method="HEAD", headers={
@@ -94,7 +103,7 @@ class MusicBrainzAPI:
                 return final
         except urllib.error.HTTPError as e:
             if e.code == 404:
-                META_CACHE.set(key, None)
+                META_CACHE.set(key, "")   # «обложки нет» — штатная ситуация, кэшируем
             return None
         except Exception as e:
             log_error(f"MB Cover: {e}")

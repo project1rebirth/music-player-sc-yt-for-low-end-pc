@@ -102,8 +102,7 @@ from favorites_manager import FavoritesManager
 from history import HistoryManager
 from playlist_manager import PlaylistManager
 from playlist_import import (from_url as pl_from_url, from_file as pl_from_file,
-                             from_text as pl_from_text, match_entry as pl_match_entry,
-                             detect_url as pl_detect_url)
+                             from_text as pl_from_text, match_entry as pl_match_entry)
 from artist_profile import ArtistProfiles, REASON_NO_ID
 from recommendations import RecommendationsFeed, MAX_SEEDS
 from lyrics import LyricsFetcher, LyricsPanel
@@ -224,6 +223,21 @@ def is_text_input(widget):
     except Exception:
         return True
     return cls in TEXT_INPUT_CLASSES or cls in BUTTON_CLASSES
+
+
+def is_typing(widget):
+    """True, ТОЛЬКО если фокус в поле ввода текста (v1.3.30). В отличие от
+    is_text_input: None (фокус на окне, а не виджете) и кнопки — не считаются
+    вводом. Хоткеи Ctrl+T / Ctrl+L / Ctrl+1..4 / F5 не должны глушиться, когда
+    пользователь просто ходит по кнопкам/окну — глушились лишь в наборе текста,
+    чтобы Ctrl+T в Entry не менял тему и не переставлял символы одновременно."""
+    if widget is None:
+        return False
+    try:
+        cls = widget.winfo_class()
+    except Exception:
+        return False
+    return cls in TEXT_INPUT_CLASSES
 
 
 def track_share_text(track):
@@ -807,7 +821,9 @@ class LRed:
         # 🔀 перемешивание очереди — config.queue.shuffle, кнопка в панели;
         self.shuffle_mode = bool(qcfg.get("shuffle", False))
         self._shuffle_played = set()   # индексы, уже сыгранные в текущем проходе
-        self._shuffle_list_id = None   # id списка очереди — смена списка = новый проход
+        self._shuffle_list = None      # ссылка на список очереди — смена списка = новый проход
+                                       # (v1.3.30-фикс: раньше был id(); ссылка держит объект живым,
+                                       #  поэтому адрес не может переиспользоваться новым списком)
         # ⏱ таймер сна — только на сессию (после перезапуска таймер честно сброшен)
         self._sleep_job = None         # after-id финального останова
         self._sleep_tick = None        # after-id тика обратного отсчёта
@@ -1138,6 +1154,11 @@ class LRed:
         self._set_theme(nxt, save=True)
 
     def _hotkey_next_theme(self, event=None):
+        # v1.3.30-фикс: guard от полей ввода — Ctrl+T в Entry переставлял
+        # два символа (класс-биндинг) и затем менял тему. Фокус на окне/кнопке
+        # тему менять не мешает — guard только для набора текста.
+        if is_typing(self.root.focus_get()):
+            return None
         self._cycle_theme()
         return "break"
 
@@ -2818,7 +2839,12 @@ class LRed:
             matched = pl_match_entry(entry, yt_api=self.yt_api, dz_api=self.dz_api,
                                      au_api=self.au_api, hh_api=self.hh_api)
             def done():
-                if seq != self._pl_match_seq:
+                # v1.3.30-фикс: сравниваем со СВОИМ счётчиком. Раньше seq брался
+                # из _pl_auto_seq, а проверялся против _pl_match_seq (пакетный
+                # подбор) — на свежем запуске они не равны, done() всегда
+                # выходил по return: найденный трек отбрасывался, двойной клик
+                # по неподобранному пункту «подбирает» вечно и не играет.
+                if seq != self._pl_auto_seq:
                     return
                 if matched:
                     self.pl_mgr.set_matched(pl["id"], idx, matched)
@@ -3216,7 +3242,7 @@ class LRed:
         self.config.setdefault("queue", {})["shuffle"] = self.shuffle_mode
         save_config(self.config)
         self._shuffle_played = set()
-        self._shuffle_list_id = None
+        self._shuffle_list = None
         self._apply_shuffle_btn()
         self._ui_set_status(self.t("shuffle_on") if self.shuffle_mode else self.t("shuffle_off"))
         log_info(f"[PLAY] shuffle={self.shuffle_mode}")
@@ -3239,8 +3265,8 @@ class LRed:
         уже сыгран; при wrap=True список пройден заново — новый проход).
         Смена очереди (новый поиск/плейлист/избранное) сбрасывает проход:
         индексы пройденного относятся к другому списку."""
-        if id(self.current_results) != self._shuffle_list_id:
-            self._shuffle_list_id = id(self.current_results)
+        if self.current_results is not self._shuffle_list:
+            self._shuffle_list = self.current_results
             self._shuffle_played = set()
         if wrap:
             self._shuffle_played = set()
@@ -3356,6 +3382,15 @@ class LRed:
 
     def _sleep_fire(self):
         self._sleep_job = None
+        # v1.3.30-фикс: осиротевший тик отменяем через after_cancel. Просто
+        # обнулить _sleep_tick мало — уже запланированный after-колбэк сработает;
+        # если в этом окне задать новый таймер, появлялась вторая параллельная
+        # цепочка тиков (двойные обновления метки, отменялась лишь одна).
+        if self._sleep_tick:
+            try:
+                self.root.after_cancel(self._sleep_tick)
+            except Exception:
+                pass
         self._sleep_tick = None
         self._sleep_deadline = None
         self._apply_sleep_label()
@@ -3500,6 +3535,10 @@ class LRed:
         return None
 
     def _hotkey_tab(self, n):
+        # v1.3.30-фикс: guard — Ctrl+1..4 не дёргают вкладки, пока пользователь
+        # набирает текст в поиске/полях настроек
+        if is_typing(self.root.focus_get()):
+            return None
         try:
             if n - 1 < self.notebook.index("end"):
                 self.notebook.select(n - 1)
@@ -3508,6 +3547,9 @@ class LRed:
         return "break"
 
     def _hotkey_refresh(self, event=None):
+        # v1.3.30-фикс: guard от полей ввода (F5 в Entry не запускает поиск)
+        if is_typing(self.root.focus_get()):
+            return None
         try:
             tab = self.notebook.index(self.notebook.select())
         except Exception:
@@ -3542,7 +3584,12 @@ class LRed:
         self.current_track_idx = 0
         self.playlist_context = "search"
         # Стримы (радио) живут «в моменте» — позиции у них нет, ищем с нуля
-        pos = float(last.get("position") or 0)
+        # v1.3.30-фикс: конвертация под try — ручная правка config.json
+        # (position: "abc") раньше валила __init__ и плеер не стартовал.
+        try:
+            pos = float(last.get("position") or 0)
+        except (TypeError, ValueError):
+            pos = 0.0
         self._resume_start_at = pos if (track.get("source") != "stream" and pos > 1) else None
         self._resume_pending = True
         self.track_label.configure(text=self.t("resume_card", track["title"][:70]))
@@ -3637,10 +3684,16 @@ class LRed:
         if rec is None:
             self._ui(self.stop)
             return
-        # Список мог замениться новым поиском — проверяем и добавляем аккуратно
-        self.current_results.append(rec)
-        self._ui_set_status(self.t("queue_end_rec", rec.get("title", "?")[:35]))
-        self.play_track(len(self.current_results) - 1)
+        # v1.3.30-фикс: append и вычисление индекса выполняются в GUI-потоке
+        # одним шагом. Раньше append шёл из воркера, а play_track(len(...) - 1)
+        # читал список повторно — между двумя шагами главный поток мог подменить
+        # current_results новым поиском, и индекс попадал в чужой список
+        # (игрался не тот трек) либо вылетал по bounds-check.
+        def _rec_apply():
+            self.current_results.append(rec)
+            self._ui_set_status(self.t("queue_end_rec", rec.get("title", "?")[:35]))
+            self.play_track(len(self.current_results) - 1)
+        self._ui(_rec_apply)
 
     # ============================================================
     # SEARCH
@@ -3726,6 +3779,11 @@ class LRed:
     def _show_results(self, results, src):
         self.current_results = results
         self.current_track_idx = -1  # новая выдача — старая позиция очереди недействительна
+        # v1.3.30-фикс: любой новый поиск = новый проход shuffle. TTL-кэш
+        # возвращает ТОТ ЖЕ объект списка — сравнение по ссылке/id() его бы
+        # не заметило, и уже «сыгранные» индексы пропускались бы мимо.
+        self._shuffle_list = None
+        self._shuffle_played = set()
         lbl_map = SOURCE_LABELS
         for i, t in enumerate(results, 1):
             lbl = lbl_map.get(t.get("source", ""), "?")
@@ -3769,8 +3827,8 @@ class LRed:
             self._resume_pending = False
         # 🔀: трек становится сыгранным в текущем проходе (клик/⏭/fallback)
         if self.shuffle_mode and 0 <= idx < len(self.current_results):
-            if id(self.current_results) != self._shuffle_list_id:
-                self._shuffle_list_id = id(self.current_results)
+            if self.current_results is not self._shuffle_list:
+                self._shuffle_list = self.current_results
                 self._shuffle_played = set()
             self._shuffle_played.add(idx)
         threading.Thread(target=self._play_track_worker, args=(idx, depth, seq, start_at), daemon=True).start()
@@ -4095,9 +4153,13 @@ class LRed:
         if self.recommend_on_end:
             rec = self._get_recommended(track)
             if rec:
-                self.current_results.append(rec)
-                self._ui_set_status(self.t("fallback_rec", rec.get("title", "?")[:35]))
-                self._schedule_fallback(len(self.current_results) - 1, depth)
+                # v1.3.30-фикс: append + индекс — в GUI-потоке одним шагом,
+                # как в _recommend_worker_async (см. комментарий там)
+                def _rec_apply(rec=rec, depth=depth):
+                    self.current_results.append(rec)
+                    self._ui_set_status(self.t("fallback_rec", rec.get("title", "?")[:35]))
+                    self._schedule_fallback(len(self.current_results) - 1, depth)
+                self._ui(_rec_apply)
                 return
 
         # Нечего предложить — показываем реальную ошибку
@@ -4963,6 +5025,9 @@ class LRed:
             self._show_lyrics_panel()
 
     def _hotkey_toggle_lyrics(self, event=None):
+        # v1.3.30-фикс: guard от полей ввода (см. _hotkey_next_theme)
+        if is_typing(self.root.focus_get()):
+            return None
         self._toggle_lyrics()
         return "break"
 

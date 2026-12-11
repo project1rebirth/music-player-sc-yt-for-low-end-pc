@@ -163,8 +163,10 @@ class SoundCloudAPI:
                     # id автора — для перехода на профиль артиста (v1.3.22)
                     "artist_id": item.get("user", {}).get("id"),
                     "genre": item.get("genre") or "",   # жанр из выдачи (раньше терялся)
-                    "duration": item.get("duration", 0),
-                    "duration_str": self._fmt(item.get("duration", 0)),
+                    # v1.3.30-фикс: duration бывает null — .get(key, 0) при этом
+                    # возвращает None, и None // 1000 ронял ВЕСЬ поиск до []
+                    "duration": item.get("duration") or 0,
+                    "duration_str": self._fmt(item.get("duration") or 0),
                     "artwork_url": (item.get("artwork_url") or "").replace("-large", "-t500x500"),
                     "source": "soundcloud",
                 })
@@ -194,8 +196,8 @@ class SoundCloudAPI:
                     "artist": item.get("user", {}).get("username", "Unknown"),
                     "artist_id": item.get("user", {}).get("id"),
                     "genre": item.get("genre") or "",
-                    "duration": item.get("duration", 0),
-                    "duration_str": self._fmt(item.get("duration", 0)),
+                    "duration": item.get("duration") or 0,
+                    "duration_str": self._fmt(item.get("duration") or 0),
                     "artwork_url": (item.get("artwork_url") or "").replace("-large", "-t500x500"),
                     "source": "soundcloud",
                 })
@@ -313,8 +315,8 @@ class SoundCloudAPI:
                     "title": item.get("title", "Unknown"),
                     "artist": item.get("user", {}).get("username", "Unknown"),
                     "genre": item.get("genre") or "",
-                    "duration": item.get("duration", 0),
-                    "duration_str": self._fmt(item.get("duration", 0)),
+                    "duration": item.get("duration") or 0,
+                    "duration_str": self._fmt(item.get("duration") or 0),
                     "artwork_url": (item.get("artwork_url") or "").replace("-large", "-t500x500"),
                     "source": "soundcloud",
                 })
@@ -336,5 +338,6 @@ class SoundCloudAPI:
             return None
 
     def _fmt(self, ms):
-        s = ms // 1000
+        # v1.3.30-фикс: ms=None (null в ответе API) не роняет форматирование
+        s = (ms or 0) // 1000
         return f"{s//60}:{s%60:02d}"

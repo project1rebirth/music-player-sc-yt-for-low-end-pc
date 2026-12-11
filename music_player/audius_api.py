@@ -11,7 +11,7 @@ v1.3.10:
 import urllib.request
 import urllib.parse
 import json
-from utils import log_info, log_error, save_to_cache, load_from_cache, cache_exists, get_cache_path
+from utils import log_info, log_error, save_to_cache, cache_exists, get_cache_path
 
 # Резервный список на случай, если api.audius.co не ответит
 FALLBACK_HOSTS = [

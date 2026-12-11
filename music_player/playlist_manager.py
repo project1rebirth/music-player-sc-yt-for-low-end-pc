@@ -127,18 +127,21 @@ class PlaylistManager:
         self._lists = []
 
     def save(self):
+        # v1.3.30-фикс: вся запись под self._lock (RLock — переentrant, операции,
+        # зовущие save() под замком, не подвиснут). Раньше под замком был только
+        # снимок, а файл писался в ОБЩИЙ .tmp вне замка: set_matched идёт и из
+        # match-воркера, и из UI — два параллельных save() портили playlists.json.
         with self._lock:
-            snapshot = list(self._lists)
-        try:
-            tmp = str(self._path) + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(snapshot, f, indent=1, ensure_ascii=False)
-            if os.path.exists(str(self._path)):
-                shutil.copy2(str(self._path), self._backup)
-            os.replace(tmp, str(self._path))
-            log_info(f"Плейлисты сохранены: {len(snapshot)}")
-        except Exception as e:
-            log_error("Ошибка сохранения плейлистов", e)
+            try:
+                tmp = str(self._path) + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(self._lists, f, indent=1, ensure_ascii=False)
+                if os.path.exists(str(self._path)):
+                    shutil.copy2(str(self._path), self._backup)
+                os.replace(tmp, str(self._path))
+                log_info(f"Плейлисты сохранены: {len(self._lists)}")
+            except Exception as e:
+                log_error("Ошибка сохранения плейлистов", e)
 
     # ---------- операции ----------
 

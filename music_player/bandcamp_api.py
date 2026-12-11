@@ -12,7 +12,7 @@ import re
 import json
 import html as html_mod
 import requests
-from utils import log_info, log_error, save_to_cache, load_from_cache, cache_exists, get_cache_path
+from utils import log_info, log_error, save_to_cache, cache_exists, get_cache_path
 
 class BandcampAPI:
     # Актуальный endpoint поиска (его использует сам сайт bandcamp.com)
@@ -73,6 +73,10 @@ class BandcampAPI:
                 return tracks
         except Exception as e:
             log_error("BC: ошибка elastic-поиска", e)
+            # v1.3.30-фикс: частичные результаты elastic не смешиваем с fallback —
+            # исключение посреди цикла оставляло непустой tracks, и fallback
+            # дописывался поверх (дубли, превышение лимита).
+            tracks = []
 
         # Запасной вариант — старый endpoint
         try:
