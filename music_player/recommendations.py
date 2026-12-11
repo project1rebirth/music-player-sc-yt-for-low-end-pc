@@ -42,6 +42,7 @@ class RecommendationsFeed:
         self._ttl = ttl
         self._cache = {}          # ключ сборки -> (timestamp, tracks)
         self._lock = threading.Lock()
+        self.last_errors = []     # v1.3.25: почему лента могла быть пустой
 
     # ---------- публичный API ----------
 
@@ -82,6 +83,7 @@ class RecommendationsFeed:
     def _build(self, genre, time_range, seeds, exclude):
         feed = []
         seen = set()
+        self.last_errors = []   # свежая сборка — свежие причины пустоты
 
         def excluded(track):
             try:
@@ -121,6 +123,7 @@ class RecommendationsFeed:
                                           limit=TRENDING_FETCH), ("trend", ""))
             except Exception as e:
                 log_error("Лента: тренды Audius", e)
+                self.last_errors.append("audius trending")
 
         # 3) Андиграунд — добор свежих имён
         if self.au_api:
@@ -129,6 +132,7 @@ class RecommendationsFeed:
                      ("underground", ""))
             except Exception as e:
                 log_error("Лента: андиграунд Audius", e)
+                self.last_errors.append("audius underground")
 
         return feed
 

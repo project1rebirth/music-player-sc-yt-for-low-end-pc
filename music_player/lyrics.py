@@ -34,8 +34,11 @@ from tkinter import ttk
 from themes import COLORS  # живой словарь темы, мутируется apply_theme()
 from utils import log_error, CACHE_DIR
 
-VERSION_TXT = "1.3.19"
-USER_AGENT = f"MusicPlayer/{VERSION_TXT} (desktop player; low-end friendly)"
+VERSION_TXT = "1.3.25"
+# LRCLIB просит честный User-Agent с контактом (их etiquette для клиентов):
+# заодно это страховка от будущих анти-бот фильтров по «анонимным» UA.
+USER_AGENT = (f"MusicPlayer/{VERSION_TXT} (desktop player; low-end friendly; "
+              "+https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc)")
 LRCLIB_GET = "https://lrclib.net/api/get"
 LRCLIB_SEARCH = "https://lrclib.net/api/search"
 HTTP_TIMEOUT = 10
@@ -243,11 +246,27 @@ class LyricsFetcher:
 
     # ---------- LRCLIB ----------
     def _http_json(self, url, params):
+        """GET с одним ретраем: на флэпах домашней сети (DNS/роутер/Wi-Fi)
+        единственный повтор через 0.5 с спасает от ложного «сеть недоступна».
+        4xx не ретраим (лимит/нет трека — это ответ, а не сбой), 5xx — ретраим."""
         qs = urllib.parse.urlencode(params)
-        req = urllib.request.Request(f"{url}?{qs}", headers={
-            "User-Agent": USER_AGENT, "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
-            return json.loads(resp.read().decode("utf-8", "replace"))
+        for attempt in (1, 2):
+            req = urllib.request.Request(f"{url}?{qs}", headers={
+                "User-Agent": USER_AGENT, "Accept": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+                    return json.loads(resp.read().decode("utf-8", "replace"))
+            except urllib.error.HTTPError as e:
+                if attempt == 1 and 500 <= e.code < 600:
+                    time.sleep(0.5)
+                    continue
+                raise
+            except OSError as e:   # URLError/DNS/socket.timeout
+                reason = getattr(e, "reason", e)
+                if attempt == 1:
+                    time.sleep(0.5)
+                    continue
+                raise NetworkError(f"LRCLIB недоступен: {reason}") from e
 
     def _result_from_item(self, item):
         if not isinstance(item, dict):

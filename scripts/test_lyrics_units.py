@@ -248,6 +248,38 @@ check("сеть лежит: не висим дольше ~HTTP_TIMEOUT", time.ti
 LY.LRCLIB_GET, LY.LRCLIB_SEARCH = orig_get, orig_search
 srv.shutdown(); srv2.shutdown(); srv3.shutdown()
 
+# v1.3.25: ретрай — 503 на первый GET, успех на второй (флэп домашней сети)
+flap = {"get_hits": 0}
+class FlapThenOk(Handler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        if "/api/get" in self.path:
+            flap["get_hits"] += 1
+            if flap["get_hits"] == 1:
+                self.send_response(503); self.end_headers(); self.wfile.write(b"boom")
+                return
+        self.send_response(200); self.end_headers()
+        self.wfile.write(json.dumps({
+            "trackName": "Song", "artistName": "Artist", "duration": 24,
+            "instrumental": False, "plainLyrics": "plain text",
+            "syncedLyrics": "[00:01.00]one\n[00:02.00]two"}).encode())
+
+srv4 = HTTPServer(("127.0.0.1", 0), FlapThenOk)
+port4 = srv4.server_address[1]
+threading.Thread(target=srv4.serve_forever, daemon=True).start()
+LY.LRCLIB_GET = f"http://127.0.0.1:{port4}/api/get"
+LY.LRCLIB_SEARCH = f"http://127.0.0.1:{port4}/api/search"
+tmp5 = tempfile.mkdtemp()
+fn8 = LY.LyricsFetcher(cache_dir=os.path.join(tmp5, "lc"))
+res = fn8.fetch("Artist", "Song", duration=24.0)
+check("v1325: 503 затем успех -> ретрай спасает",
+      res["kind"] == "synced" and len(res["lines"]) == 2, str(res.get("kind")))
+check("v1325: ретрай сделал ровно 2 GET", flap["get_hits"] == 2, str(flap["get_hits"]))
+check("v1325: UA несёт контакт проекта", "github.com/project1rebirth" in LY.USER_AGENT,
+      LY.USER_AGENT[:90])
+check("v1325: версия UA синхронизирована", LY.VERSION_TXT == "1.3.25", LY.VERSION_TXT)
+srv4.shutdown()
+
 # пустой тайтл — сразу none, без сети
 res = fn7.fetch("Artist", "", duration=None)
 check("fetch: пустой тайтл -> none", res["kind"] == "none", str(res.get("kind")))

@@ -390,7 +390,22 @@ if app is not None:
           app.status_label.cget("text"))
     noid = {"id": "9", "source": "youtube", "title": "YT", "artist": "YT Artist"}
     app._open_artist_profile(noid)
-    check("B: без artist_id -> окно не открылось", app._artist_win is None)
+    pump(0.35)
+    # v1.3.25: трек без artist_id, но С именем — окно открывается: профиль
+    # может спасти фолбэк-поиск по имени. Все API в диспетчере пусты ->
+    # статус-бар честно объясняет «нет id», окно остаётся пустым.
+    st_noid = app._artist_win
+    ok_noid = (st_noid is not None and st_noid.get("window") is not None
+               and "нет id артиста" in app.status_label.cget("text"))
+    check("B: без artist_id, но с именем -> окно открылось, статус объясняет",
+          ok_noid, app.status_label.cget("text"))
+    if st_noid and st_noid.get("window"):
+        st_noid["window"].destroy()
+        pump(0.15)
+    # полностью без id и имени — окно по-прежнему не открывается
+    noname = {"id": "9", "source": "youtube", "title": "YT"}
+    app._open_artist_profile(noname)
+    check("B: без id и имени -> окно не открылось", app._artist_win is None)
 
     # сборка ленты: история прослушиваний попадает в семена и исключения
     hist_seed = {"id": "500", "source": "audius", "title": "Исторический", "artist": "Hist A",
@@ -405,6 +420,91 @@ if app is not None:
     check("B: семян не больше MAX_SEEDS", len(seeds) <= M.MAX_SEEDS, str(len(seeds)))
 
     root.destroy()
+
+# ============================================================
+# Часть A3 (v1.3.25): фолбэк профиля ПО ИМЕНИ артиста
+# ============================================================
+print("--- Часть A: фолбэк по имени (v1.3.25) ---")
+
+class FakeSearchAPI:
+    """Источник фолбэк-цепочки: search() + счётчик вызовов."""
+    def __init__(self, result=None, fail=False):
+        self.result = result if result is not None else []
+        self.fail = fail
+        self.calls = []
+    def search(self, query, limit=20):
+        self.calls.append((query, limit))
+        if self.fail:
+            raise RuntimeError("blocked (RKN)")
+        return [dict(t) for t in self.result]
+
+def _sc_boom(ident, limit=50):
+    raise RuntimeError("SC blocked (RKN)")
+
+def make_fb(au=None, hh=None, cc=None, it=None):
+    """Диспетчер с мёртвым SoundCloud (реальный кейс: РКН-блок) и фейковыми
+    фолбэк-источниками."""
+    return ArtistProfiles(
+        sc_api=type("S", (), {"get_user_tracks": staticmethod(_sc_boom)})(),
+        au_api=au, hh_api=hh, cc_api=cc, it_api=it,
+    )
+
+good_au = FakeSearchAPI([trk(10, "audius", artist="Nirvana")])
+good_hh = FakeSearchAPI([trk(11, "hearthis", artist="Nirvana Tribute")])
+good_cc = FakeSearchAPI([trk(12, "ccmixter", artist="nirvana-cc")])
+good_it = FakeSearchAPI([trk(13, "itunes", artist="Nirvana (preview)")])
+
+ap_fb = make_fb(au=good_au, hh=good_hh, cc=good_cc, it=good_it)
+tracks, reason = ap_fb.get_tracks({"source": "soundcloud", "artist_id": 123,
+                                   "artist": "Nirvana"}, limit=20)
+check("fb: сбой SC -> фолбэк собрал треки", tracks and reason is None,
+      f"reason={reason} n={len(tracks)}")
+check("fb: треки помечены profile_fallback",
+      tracks and all(t.get("profile_fallback") for t in tracks), str(tracks)[:80])
+check("fb: фолбэк прошёл по всей цепочке", len(tracks) == 4,
+      str([t.get("source") for t in tracks]))
+check("fb: поиск шёл по имени семени", good_au.calls and good_au.calls[0][0] == "Nirvana",
+      str(good_au.calls))
+
+ap_fb2 = make_fb(au=FakeSearchAPI([trk(14, "audius", artist="Rezz")]))
+tracks, reason = ap_fb2.get_tracks({"source": "soundcloud", "artist": "Rezz"})
+check("fb: нет artist_id, есть имя -> фолбэк", tracks and reason is None and
+      tracks[0].get("source") == "audius", f"reason={reason} tracks={tracks[:1]}")
+
+ap_fb3 = make_fb(au=FakeSearchAPI([trk(15, "audius", artist="Pendulum")]))
+tracks, reason = ap_fb3.get_tracks({"source": "soundcloud", "artist_id": 5, "artist": "Nirvana"})
+check("fb: однофамильцы отфильтрованы", tracks == [] and reason == REASON_ERROR,
+      f"reason={reason} tracks={tracks}")
+
+ap_fb4 = make_fb(au=FakeSearchAPI(fail=True), hh=FakeSearchAPI(fail=True),
+                 cc=FakeSearchAPI(fail=True), it=FakeSearchAPI(fail=True))
+tracks, reason = ap_fb4.get_tracks({"source": "soundcloud", "artist_id": 5, "artist": "Nirvana"})
+check("fb: всё недоступно -> REASON_ERROR", tracks == [] and reason == REASON_ERROR, str(reason))
+
+ap_fb5 = ArtistProfiles(
+    sc_api=type("S", (), {"get_user_tracks": staticmethod(lambda i, limit=50: [])})(),
+)
+tracks, reason = ap_fb5.get_tracks({"source": "soundcloud", "artist_id": 5, "artist": "Nirvana"})
+check("fb: источник ответил пусто и фолбэк пуст -> ([], None)",
+      tracks == [] and reason is None, f"reason={reason}")
+
+dup_src = FakeSearchAPI([trk(16, "audius", artist="Nirvana"), trk(16, "audius", artist="Nirvana")])
+ap_fb6 = make_fb(au=dup_src)
+tracks, _ = ap_fb6.get_tracks({"source": "soundcloud", "artist_id": 5, "artist": "Nirvana"})
+check("fb: дедуп по (source, id)", len(tracks) == 1, str(len(tracks)))
+
+ap_fb7 = make_fb(au=FakeSearchAPI(fail=True), hh=FakeSearchAPI(fail=True),
+                 cc=FakeSearchAPI([trk(17, "ccmixter", artist="Nirvana")]))
+tracks, reason = ap_fb7.get_tracks({"source": "soundcloud", "artist_id": 5, "artist": "Nirvana"})
+check("fb: au/hh упали -> спасает ccMixter", tracks and tracks[0].get("source") == "ccmixter"
+      and reason is None, f"reason={reason} tracks={tracks[:1]}")
+
+tracks, reason = ap_fb.get_tracks({"source": "soundcloud", "artist_id": 5})
+check("fb: нет имени -> прежний REASON_ERROR", tracks == [] and reason == REASON_ERROR, str(reason))
+tracks, reason = ap_fb.get_tracks({"source": "bandcamp", "artist": "Nirvana"})
+check("fb: bandcamp по-прежнему REASON_UNSUPPORTED", reason == REASON_UNSUPPORTED, str(reason))
+tracks, reason = make_fb().get_tracks({"source": "youtube"})
+check("fb: нет id и имени -> REASON_NO_ID", reason == REASON_NO_ID, str(reason))
 
 # Восстановление файлов плеера (песочница не должна пачкать репо)
 try:

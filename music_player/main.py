@@ -61,7 +61,7 @@ from audio_player import AudioPlayer, CANCELLED
 from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
 from history import HistoryManager
-from artist_profile import ArtistProfiles
+from artist_profile import ArtistProfiles, REASON_NO_ID
 from recommendations import RecommendationsFeed, MAX_SEEDS
 from lyrics import LyricsFetcher, LyricsPanel
 from icons import load_font, build_icons, ui_family
@@ -80,7 +80,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-VERSION = "1.3.24"
+VERSION = "1.3.25"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -156,6 +156,7 @@ I18N = {
         "rec_col_reason": "ПОЧЕМУ В ЛЕНТЕ",
         "rec_loading": "Собираем ленту...",
         "rec_empty": "Лента пуста — нажмите \u21bb и попробуйте ещё раз",
+        "rec_empty_net": "Лента пуста: источники трендов недоступны (проверьте сеть)",
         "rec_count": "В ленте: {}",
         "rec_ok": "Лента обновлена: {}",
         "rec_reason_trend": "Тренд Audius", "rec_reason_underground": "Андиграунд Audius",
@@ -204,6 +205,7 @@ I18N = {
         "artist_unsupported": "Источник {} не поддерживает профили артистов",
         "artist_no_id": "Для этого трека нет id артиста — откройте профиль из выдачи поиска",
         "artist_error": "Ошибка загрузки профиля артиста",
+        "artist_fallback": "Источник трека недоступен — треки собраны по имени артиста с других источников",
         "artist_hint": "Подсказка: двойной клик по колонке «Артист» открывает профиль",
         "set_ytdlp_ver": "Версия yt-dlp: {}",
         "set_ytdlp_update": "Обновить yt-dlp (pip)",
@@ -294,6 +296,7 @@ I18N = {
         "rec_col_reason": "WHY IN FEED",
         "rec_loading": "Building the feed...",
         "rec_empty": "Feed is empty — press \u21bb and try again",
+        "rec_empty_net": "Feed is empty: trend sources unreachable (check your connection)",
         "rec_count": "{} in feed",
         "rec_ok": "Feed refreshed: {}",
         "rec_reason_trend": "Audius trending", "rec_reason_underground": "Audius underground",
@@ -342,6 +345,7 @@ I18N = {
         "artist_unsupported": "Source {} does not support artist profiles",
         "artist_no_id": "No artist id for this track — open the profile from search results",
         "artist_error": "Error loading artist profile",
+        "artist_fallback": "Track source unreachable — tracks matched by artist name from other sources",
         "artist_hint": "Tip: double-click the Artist column to open the profile",
         "set_ytdlp_ver": "yt-dlp version: {}",
         "set_ytdlp_update": "Update yt-dlp (pip)",
@@ -558,6 +562,7 @@ class MusicPlayer:
         self.artist_profiles = ArtistProfiles(
             yt_api=self.yt_api, sc_api=self.sc_api, au_api=self.au_api,
             hh_api=self.hh_api, dz_api=self.dz_api, it_api=self.it_api,
+            cc_api=self.ccm_api,   # v1.3.25: фолбэк-поиск по имени артиста
         )
         # Лента рекомендаций (v1.3.21): сборщик с TTL-кэшом, API инъецируются
         self.rec_feed = RecommendationsFeed(au_api=self.au_api, sc_api=self.sc_api, hh_api=self.hh_api)
@@ -2067,6 +2072,9 @@ class MusicPlayer:
         self._render_feed_rows()
         if self._feed_results:
             self.rec_count_label.configure(text=self.t("rec_count", len(self._feed_results)))
+        elif getattr(self.rec_feed, "last_errors", None):
+            # v1.3.25: пусто И сеть источников ленты падала — не «пусто вообще»
+            self.rec_count_label.configure(text=self.t("rec_empty_net"))
         else:
             self.rec_count_label.configure(text=self.t("rec_empty"))
         # Статус-бар: счётчик ленты (как ♥ у избранного), если не играет музыка
@@ -3089,7 +3097,7 @@ class MusicPlayer:
         if not self.artist_profiles.is_supported(track):
             self._ui_set_status(self.t("artist_unsupported", src_label))
             return
-        if not track.get("artist_id"):
+        if not track.get("artist_id") and not (track.get("artist") or "").strip():
             self._ui_set_status(self.t("artist_no_id"))
             return
         artist = (track.get("artist") or "").strip() or src_label
@@ -3222,11 +3230,15 @@ class MusicPlayer:
         if reason is not None:
             st["tracks"] = []
             fill_fn([])
-            self._ui_set_status(self.t("artist_error"))
+            self._ui_set_status(self.t("artist_no_id" if reason == REASON_NO_ID
+                                       else "artist_error"))
             return
         st["tracks"] = list(tracks)
         fill_fn(tracks)
-        if not tracks:
+        if tracks and tracks[0].get("profile_fallback"):
+            # v1.3.25: источник трека недоступен — профиль собран по имени
+            self._ui_set_status(self.t("artist_fallback"))
+        elif not tracks:
             self._ui_set_status(self.t("artist_empty"))
 
     def _artist_win_play(self):

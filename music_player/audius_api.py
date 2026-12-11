@@ -183,7 +183,13 @@ class AudiusAPI:
         try:
             data = self._request("/v1/tracks/trending", params)
             if not data or not data.get("data"):
-                return []
+                # v1.3.25: реестр теперь отдаёт единственный шлюз api.audius.co;
+                # пустой ответ = перебор хостов один раз, а не мгновенно пустая лента
+                self._select_endpoint()
+                data = self._raw_request(self._active_endpoint,
+                                         "/v1/tracks/trending", params)
+                if not data or not data.get("data"):
+                    return []
             tracks = [self._track_from_audius(t) for t in data["data"][:limit]]
             log_info(f"Audius: трендов {len(tracks)} ({time_range}{', ' + genre if genre else ''})")
             return tracks
@@ -197,7 +203,12 @@ class AudiusAPI:
             data = self._request("/v1/tracks/trending/underground",
                                  {"app_name": "MusicPlayer"})
             if not data or not data.get("data"):
-                return []
+                self._select_endpoint()   # v1.3.25: пусто -> другой хост
+                data = self._raw_request(self._active_endpoint,
+                                         "/v1/tracks/trending/underground",
+                                         {"app_name": "MusicPlayer"})
+                if not data or not data.get("data"):
+                    return []
             tracks = [self._track_from_audius(t) for t in data["data"][:limit]]
             log_info(f"Audius: андиграунд {len(tracks)}")
             return tracks

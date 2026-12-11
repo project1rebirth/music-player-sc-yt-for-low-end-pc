@@ -454,6 +454,29 @@ except Exception as e:
     print("history restore:", e)
 
 print("\n" + "=" * 64)
+# ============================================================
+# v1.3.25: last_errors — честная причина пустой ленты
+# ============================================================
+class AllFailAU:
+    def trending(self, genre=None, time_range="week", limit=20):
+        raise RuntimeError("audius down")
+    def underground(self, limit=10):
+        raise RuntimeError("audius down")
+
+f_err = RecommendationsFeed(au_api=AllFailAU())
+got = f_err.get_feed()
+check("v1325: все сети упали -> лента пуста", got == [], str(len(got)))
+check("v1325: last_errors = trending+underground",
+      "audius trending" in f_err.last_errors and "audius underground" in f_err.last_errors,
+      str(f_err.last_errors))
+f_ok = RecommendationsFeed(au_api=FakeAU(n_trend=4))
+got = f_ok.get_feed()
+check("v1325: успех -> last_errors пуст", got and f_ok.last_errors == [], str(f_ok.last_errors))
+f_ok2 = RecommendationsFeed(au_api=FakeAU(fail_trend=True))
+f_ok2.get_feed()
+check("v1325: упал только тренд -> в last_errors один пункт",
+      f_ok2.last_errors == ["audius trending"], str(f_ok2.last_errors))
+
 print(f"RECOMMENDATIONS: {len(PASS)} OK, {len(FAIL)} FAIL из {len(PASS) + len(FAIL)}")
 if FAIL:
     for name in FAIL:
