@@ -1,6 +1,18 @@
 """
-LRed (LowRamed Music Player) v1.3.28 (8 Engines + Playlist Import + Favorites Fix + i18n + Icons + Threaded Playback)
+LRed (LowRamed Music Player) v1.3.29 (8 Engines + QoL: Shuffle / Sleep Timer / Hotkeys / Resume)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius + HearThis + ccMixter
+v1.3.29: «удобные функции» — то, чего в ежедневном использовании не хватало:
+🔀 перемешивание очереди (кнопка в панели управления, честный полный обход
+списка без повторов до конца прохода, состояние переживает перезапуск);
+⏱ таймер сна (15/30/45/60/90 мин, обратный отсчёт у кнопки, по истечении
+воспроизведение останавливается); горячие клавиши окна (Space — пауза,
+Ctrl+→/← — трек, Ctrl+↑/↓ — громкость, Delete — удалить из избранного/
+плейлиста, Esc — панель текста, Ctrl+1..4 — вкладки, F5 — обновить поиск/ленту,
+поля ввода не перехватываются); 📋 «Копировать: исполнитель — трек» во всех
+контекстных меню (строка + ссылка в буфер — поделиться треком одним пунктом);
+⏵ возобновление: при выходе запоминается последний трек и секунда, при
+запуске карточка показывает «Продолжить: …», ▶ продолжает с сохранённого
+места (галочка в ⚙, stream-радио ищется с нуля — там позиции нет).
 v1.3.28: вкладка «♦ Плейлисты» — импорт плейлистов из сервисов и файлов:
 по ссылке (YouTube/YouTube Music через yt-dlp, Spotify через публичную
 embed-страницу, Deezer через публичный API — без ключей и логина), файлом
@@ -63,6 +75,7 @@ import re
 import json
 import queue
 import time
+import random
 import urllib.request
 import threading
 import subprocess   # кнопка «Обновить yt-dlp» в ⚙ (v1.3.22)
@@ -110,7 +123,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-VERSION = "1.3.28"
+VERSION = "1.3.29"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -182,6 +195,79 @@ def src_badges():
         "hearthis": ("HearThis", COLORS["accent_hh"], "#ffffff"),
         "ccmixter": ("ccMixter", COLORS["accent_cc"], "#0d1f14"),
     }
+
+
+# ============================================================
+# УДОБНЫЕ ФУНКЦИИ (v1.3.29) — чистые помощники без Tk.
+# Живут на уровне модуля, чтобы scripts/test_qol.py проверял их
+# без запуска GUI: формат копирования, выбор в перемешивании,
+# обратный отсчёт таймера сна, «перехватывать ли клавишу».
+# ============================================================
+
+# Классы Tk/ttk-виджетов, которым Space/Delete/стрелки нужны для своей работы
+# (ввод текста, выбор значения). Глухой перехват ломал бы набор запроса в поиске
+# и значения в комбобоксах/спинбоксах эквалайзера.
+TEXT_INPUT_CLASSES = ("Entry", "Text", "Combobox", "Spinbox", "TCombobox", "TSpinbox")
+# Кнопки тоже не перехватываем: у Tk-кнопки Space = нажатие (двойной запуск
+# команды иначе). Treeview/Label/Scale — перехватываем, там клавиши свободны.
+BUTTON_CLASSES = ("Button", "TButton")
+
+
+def is_text_input(widget):
+    """True, если фокус в поле ввода или на кнопке — Space/Delete/стрелки
+    не должны обрабатываться плеером. Нет виджета/он уже разрушен — True
+    (безопаснее не перехватывать)."""
+    if widget is None:
+        return True
+    try:
+        cls = widget.winfo_class()
+    except Exception:
+        return True
+    return cls in TEXT_INPUT_CLASSES or cls in BUTTON_CLASSES
+
+
+def track_share_text(track):
+    """Строка «Артист — Трек [ссылка]» для копирования в буфер обмена.
+    Части, которых нет, не выводятся (без лишних «— » и «[]»); не-словарь
+    и пустота — пустая строка (копировать нечего). Ссылка — любая из
+    известных ключей: url / permalink_url / origin_url (пункты плейлистов
+    из импорта несут ссылку сервиса именно в origin_url)."""
+    if not isinstance(track, dict):
+        return ""
+    artist = str(track.get("artist", "") or "").strip()
+    title = str(track.get("title", "") or "").strip()
+    name = f"{artist} — {title}" if artist and title else (title or artist)
+    url = (str(track.get("url", "") or "").strip()
+           or str(track.get("permalink_url", "") or "").strip()
+           or str(track.get("origin_url", "") or "").strip())
+    if not name:
+        return url
+    return f"{name} [{url}]" if url else name
+
+
+def pick_shuffle(total, current_idx, played):
+    """Случайный индекс очереди в режиме 🔀: из ещё не сыгранных, текущий
+    исключён. Все треки уже сыграны (или очередь пуста) -> None — вызывающий
+    код решает: новый проход по кругу или стоп. Полный обход без повторов —
+    «случайность» в плеерах, которая повторяет трек два раза подряд, бесит."""
+    if total <= 0:
+        return None
+    played = played or set()
+    candidates = [i for i in range(total) if i != current_idx and i not in played]
+    if not candidates:
+        return None
+    return random.choice(candidates)
+
+
+def fmt_countdown(seconds):
+    """Остаток таймера сна как «М:СС» для подписи у кнопки (2:05, 0:59);
+    отрицательное значение (после тика на границе) = 0:00."""
+    s = max(0, int(seconds))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+# Варианты таймера сна (минуты) — и для диалога, и для проверки в тесте.
+SLEEP_CHOICES = (15, 30, 45, 60, 90)
 
 I18N = {
     "ru": {
@@ -389,6 +475,25 @@ I18N = {
         "pl_auto_match": "Подбираем «{}»…",
         "pl_auto_match_fail": "«{}» не найден в источниках",
         "pl_stream": "стрим",
+        # v1.3.29: удобные функции
+        "tooltip_shuffle": "Перемешивание очереди — случайный порядок без повторов до конца списка",
+        "shuffle_on": "🔀 Перемешивание включено",
+        "shuffle_off": "Перемешивание выключено",
+        "tooltip_sleep": "Таймер сна — остановить воспроизведение через заданное время",
+        "sleep_title": "Таймер сна",
+        "sleep_hint": "Остановить воспроизведение через:",
+        "sleep_off": "Выключить таймер",
+        "sleep_min": "{} мин",
+        "sleep_set": "⏱ Таймер сна: {} мин",
+        "sleep_canceled": "Таймер сна выключен",
+        "sleep_fired": "⏱ Таймер сна: воспроизведение остановлено",
+        "context_copy": "Копировать: исполнитель — трек",
+        "copied": "Скопировано: {}",
+        "volume_set": "Громкость: {}%",
+        "resume_card": "Продолжить: {}",
+        "resume_status": "▶ — продолжить с сохранённого места ({})",
+        "set_resume": "Возобновлять последний трек после запуска (▶ — с сохранённой позиции)",
+        "hotkeys_hint": "Горячие клавиши: Space — пауза · Ctrl+→/← — трек · Ctrl+↑/↓ — громкость · F5 — обновить",
     },
     "en": {
         "search_tab": "\U0001F50D Search", "fav_tab": "\u2665 Favorites",
@@ -595,6 +700,25 @@ I18N = {
         "pl_auto_match": "Matching «{}»…",
         "pl_auto_match_fail": "«{}» not found in sources",
         "pl_stream": "stream",
+        # v1.3.29: quality-of-life
+        "tooltip_shuffle": "Shuffle queue — random order, no repeats until the list is done",
+        "shuffle_on": "🔀 Shuffle on",
+        "shuffle_off": "Shuffle off",
+        "tooltip_sleep": "Sleep timer — stop playback after a set time",
+        "sleep_title": "Sleep timer",
+        "sleep_hint": "Stop playback after:",
+        "sleep_off": "Turn timer off",
+        "sleep_min": "{} min",
+        "sleep_set": "⏱ Sleep timer: {} min",
+        "sleep_canceled": "Sleep timer off",
+        "sleep_fired": "⏱ Sleep timer: playback stopped",
+        "context_copy": "Copy: artist — track",
+        "copied": "Copied: {}",
+        "volume_set": "Volume: {}%",
+        "resume_card": "Resume: {}",
+        "resume_status": "▶ — continue from saved position ({})",
+        "set_resume": "Resume last track on launch (▶ continues from saved position)",
+        "hotkeys_hint": "Hotkeys: Space — play/pause · Ctrl+→/← — track · Ctrl+↑/↓ — volume · F5 — refresh",
     }
 }
 
@@ -678,6 +802,21 @@ class LRed:
             self.fallback_limit = max(1, min(10, int(qcfg.get("fallback_limit", MAX_FALLBACK_DEPTH))))
         except Exception:
             self.fallback_limit = MAX_FALLBACK_DEPTH
+
+        # Удобные функции (v1.3.29):
+        # 🔀 перемешивание очереди — config.queue.shuffle, кнопка в панели;
+        self.shuffle_mode = bool(qcfg.get("shuffle", False))
+        self._shuffle_played = set()   # индексы, уже сыгранные в текущем проходе
+        self._shuffle_list_id = None   # id списка очереди — смена списка = новый проход
+        # ⏱ таймер сна — только на сессию (после перезапуска таймер честно сброшен)
+        self._sleep_job = None         # after-id финального останова
+        self._sleep_tick = None        # after-id тика обратного отсчёта
+        self._sleep_deadline = None    # time.monotonic() момента останова
+        # ⏵ возобновление — config.playback (resume + last{track, position})
+        pcfg = self.config.get("playback", {})
+        self.resume_enabled = bool(pcfg.get("resume", True))
+        self._resume_start_at = None   # секунда старта предзагруженного трека
+        self._resume_pending = False   # карточка предзагружена, ждём ▶
 
         # Лента рекомендаций (v1.3.21): жанр/период переживают перезапуск
         fcfg = self.config.get("feed", {})
@@ -811,26 +950,51 @@ class LRed:
         self._pump_ui_queue()
         self._schedule_ui_update()
         # Горячие клавиши окна: Ctrl+T — следующая тема, Ctrl+F — фокус в поиск,
-        # Ctrl+L — текст песни
+        # Ctrl+L — текст песни; v1.3.29 — полный набор удобных клавиш:
+        # Space (пауза), Ctrl+→/← (трек), Ctrl+↑/↓ (громкость), Delete (удалить
+        # из избранного/плейлиста), Esc (панель текста), Ctrl+1..4 (вкладки),
+        # F5 (обновить поиск/ленту). Поля ввода и кнопки не перехватываются.
         self.root.bind("<Control-t>", self._hotkey_next_theme)
         self.root.bind("<Control-f>", self._hotkey_focus_search)
         self.root.bind("<Control-T>", self._hotkey_next_theme)
         self.root.bind("<Control-l>", self._hotkey_toggle_lyrics)
         self.root.bind("<Control-L>", self._hotkey_toggle_lyrics)
+        self.root.bind("<space>", self._hotkey_space)
+        self.root.bind("<Control-Right>", self._hotkey_next_track)
+        self.root.bind("<Control-Left>", self._hotkey_prev_track)
+        self.root.bind("<Control-Up>", lambda e: self._hotkey_volume(+0.05))
+        self.root.bind("<Control-Down>", lambda e: self._hotkey_volume(-0.05))
+        self.root.bind("<Delete>", self._hotkey_delete)
+        self.root.bind("<Escape>", self._hotkey_escape)
+        self.root.bind("<F5>", self._hotkey_refresh)
+        for _n in range(1, 5):
+            self.root.bind(f"<Control-Key-{_n}>", lambda e, n=_n: self._hotkey_tab(n))
 
         self.player.on_track_end = self._on_track_end
+
+        # ⏵ Возобновление (v1.3.29): если в прошлом запуске что-то играло —
+        # карточка сразу показывает «Продолжить: …», ▶/Space стартует с
+        # сохранённой секунды (само воспроизведение НЕ включается).
+        self._preload_resume()
 
         # Статус-строка «источники: OK/НЕТ»: у всех источников, кроме
         # SoundCloud, нет этапа авторизации — все считаются OK при старте.
         sc_ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
         src_status = f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK HT:OK CC:OK"
         log_info(f"[INFO] Launch v{VERSION} | Lang:{self.lang} | Setup:{'done' if self.config.get('setup_done') else 'skip'}")
-        log_info(f"[INFO] {src_status} | Meta:ON | Fav:{len(self.fav_mgr.get_all())}")
-        self._ui_set_status(
+        log_info(f"[INFO] {src_status} | Meta:ON | Fav:{len(self.fav_mgr.get_all())}"
+                 + (f" | Resume:{self._resume_start_at or 0}s" if self._resume_pending else ""))
+        base_status = (
             f"{src_status} | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | "
             f"♫:{len(self.pl_mgr.get_all())} | ✨:{len(self._feed_results)} | "
             f"Cache:{get_cache_size_mb()}MB"
         )
+        if self._resume_pending:
+            # Подсказка о возобновлении важнее сводки — пользователь сразу
+            # видит, что ▶ продолжит с сохранённого места (v1.3.29)
+            self._ui_set_status(self._resume_hint_text())
+        else:
+            self._ui_set_status(base_status)
 
     def t(self, key, *args):
         s = I18N.get(self.lang, I18N["ru"]).get(key, key)
@@ -1580,8 +1744,24 @@ class LRed:
         self._add_tooltip(self.repeat_btn, "repeat_one")
         self._theme_ui_hooks.append(self._apply_repeat_btn)
         self._apply_repeat_btn()
+        # 🔀 перемешивание очереди (v1.3.29): подсветка активного состояния
+        # — по образцу 🔁 (хук перекрашивает кнопку при смене темы)
+        self.shuffle_btn = self._make_fa_btn(btn_row, FA["shuffle"], self._toggle_shuffle, font=self.fa_font_big)
+        self.shuffle_btn.pack(side=tk.LEFT, padx=4)
+        self._add_tooltip(self.shuffle_btn, "tooltip_shuffle")
+        self._theme_ui_hooks.append(self._apply_shuffle_btn)
+        self._apply_shuffle_btn()
         self.stop_btn = self._make_fa_btn(btn_row, FA["stop"], self.stop, font=self.fa_font_big)
         self.stop_btn.pack(side=tk.LEFT, padx=(4, 0))
+        # ⏱ таймер сна (v1.3.29): кнопка открывает меню выбора; рядом живёт
+        # подпись с обратным отсчётом — статус-бар постоянно перезаписывается
+        # другими сообщениями, а эта метка всегда на виду и не спорит ни с кем.
+        self.sleep_btn = self._make_fa_btn(btn_row, FA["sleep"], self._open_sleep_dialog, font=self.fa_font_big)
+        self.sleep_btn.pack(side=tk.LEFT, padx=(8, 0))
+        self._add_tooltip(self.sleep_btn, "tooltip_sleep")
+        self.sleep_label = self._reg(tk.Label(btn_row, text="", bg=COLORS["bg"], fg=COLORS["accent"],
+                                    font=(self.ui_family, 9, "bold")), bg="bg", fg="accent")
+        self.sleep_label.pack(side=tk.LEFT, padx=(4, 0))
 
         vol = self._reg(tk.Frame(btn_row, bg=COLORS["bg"]), bg="bg")
         vol.pack(side=tk.RIGHT)
@@ -1698,6 +1878,9 @@ class LRed:
         self.search_context.add_command(label=self.t("context_play"), command=self._play_selected_search)
         self.search_context.add_command(label=self.t("context_artist"), command=self._open_artist_from_search)
         self.search_context.add_command(label=self.t("info"), command=self._show_info_from_search)
+        # v1.3.29: «Копировать: исполнитель — трек» — поделиться треком одним
+        # пунктом (строка + ссылка в буфер обмена)
+        self.search_context.add_command(label=self.t("context_copy"), command=self._copy_from_search)
 
         # Контекстное меню в Избранном (раньше его не было вообще)
         self.fav_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
@@ -1708,6 +1891,7 @@ class LRed:
         self.fav_context.add_command(label=self.t("context_remove"), command=self.remove_selected_favorite)
         self.fav_context.add_command(label=self.t("context_artist"), command=self._open_artist_from_fav)
         self.fav_context.add_command(label=self.t("info"), command=self._show_info_from_fav)
+        self.fav_context.add_command(label=self.t("context_copy"), command=self._copy_from_fav)
 
         # Контекстное меню ленты рекомендаций (v1.3.21)
         self.feed_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
@@ -1718,6 +1902,7 @@ class LRed:
         self.feed_context.add_command(label=self.t("context_add"), command=self._add_feed_to_fav)
         self.feed_context.add_command(label=self.t("context_artist"), command=self._open_artist_from_feed)
         self.feed_context.add_command(label=self.t("info"), command=self._show_info_from_feed)
+        self.feed_context.add_command(label=self.t("context_copy"), command=self._copy_from_feed)
 
         # Контекстное меню плейлистов (v1.3.28): трек в плейлисте
         self.pl_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
@@ -1728,6 +1913,7 @@ class LRed:
         self.pl_context.add_command(label=self.t("pl_ctx_fav"), command=self._pl_add_track_to_fav)
         self.pl_context.add_command(label=self.t("pl_ctx_remove"), command=self._pl_remove_track)
         self.pl_context.add_command(label=self.t("pl_ctx_info"), command=self._show_info_from_playlist)
+        self.pl_context.add_command(label=self.t("context_copy"), command=self._copy_from_playlist)
 
         # Контекстное меню списка плейлистов: экспорт в три формата
         self.pl_list_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
@@ -1934,15 +2120,27 @@ class LRed:
         self.feed_context.entryconfigure(1, label=self.t("context_add"))
         self.feed_context.entryconfigure(2, label=self.t("context_artist"))
         self.feed_context.entryconfigure(3, label=self.t("info"))
+        self.feed_context.entryconfigure(4, label=self.t("context_copy"))  # v1.3.29
         # Тултипы обновлять не нужно — текст берётся из ключа в момент наведения
         self.search_context.entryconfigure(0, label=self.t("context_add"))
         self.search_context.entryconfigure(1, label=self.t("context_play"))
         self.search_context.entryconfigure(2, label=self.t("context_artist"))
         self.search_context.entryconfigure(3, label=self.t("info"))
+        self.search_context.entryconfigure(4, label=self.t("context_copy"))  # v1.3.29
         self.fav_context.entryconfigure(0, label=self.t("context_play"))
         self.fav_context.entryconfigure(1, label=self.t("context_remove"))
         self.fav_context.entryconfigure(2, label=self.t("context_artist"))
         self.fav_context.entryconfigure(3, label=self.t("info"))
+        self.fav_context.entryconfigure(4, label=self.t("context_copy"))  # v1.3.29
+        # v1.3.29: меню трека плейлиста тоже пятипунктовое
+        try:
+            self.pl_context.entryconfigure(0, label=self.t("pl_ctx_play"))
+            self.pl_context.entryconfigure(1, label=self.t("pl_ctx_fav"))
+            self.pl_context.entryconfigure(2, label=self.t("pl_ctx_remove"))
+            self.pl_context.entryconfigure(3, label=self.t("pl_ctx_info"))
+            self.pl_context.entryconfigure(4, label=self.t("context_copy"))
+        except Exception:
+            pass
         # Карточка метаданных: перерисовать на текущем языке (без перекачки обложки)
         if getattr(self, "_last_meta", None):
             self._apply_metadata(self._last_meta, with_cover=False)
@@ -1955,7 +2153,12 @@ class LRed:
         # Эквалайзер: подписи пресетов локализованы
         self.refresh_eq_combo()
         if not self.player.is_playing and not self.player.is_paused:
-            self.track_label.configure(text=self.t("nothing_playing"))
+            if self._resume_pending:
+                # ⏵ карточка возобновления не должна затираться «Ничего не играет»
+                last = self.config.get("playback", {}).get("last", {}).get("track", {})
+                self.track_label.configure(text=self.t("resume_card", str(last.get("title", ""))[:70]))
+            else:
+                self.track_label.configure(text=self.t("nothing_playing"))
             self.artist_label.configure(text=self.t("dash"))
             self.status_label.configure(text=self.t("ready"))
 
@@ -2999,6 +3202,381 @@ class LRed:
                                       activebackground=COLORS["btn_hover"],
                                       activeforeground=COLORS["fg"])
 
+    # ============================================================
+    # 🔀 ПЕРЕМЕШИВАНИЕ ОЧЕРЕДИ (v1.3.29)
+    # Кнопка в панели управления рядом с 🔁. Пока включено, переход к
+    # следующему треку (⏭ и естественный конец трека) идёт в случайном
+    # порядке, НО каждый трек очереди играется ровно один раз за проход —
+    # только когда весь список сыгран, проход начинается заново (по кругу,
+    # если включён цикл в ⚙). Состояние — config.queue.shuffle, переживает
+    # перезапуск; новый поиск/плейлист = новый проход (список сменился).
+    # ============================================================
+    def _toggle_shuffle(self):
+        self.shuffle_mode = not self.shuffle_mode
+        self.config.setdefault("queue", {})["shuffle"] = self.shuffle_mode
+        save_config(self.config)
+        self._shuffle_played = set()
+        self._shuffle_list_id = None
+        self._apply_shuffle_btn()
+        self._ui_set_status(self.t("shuffle_on") if self.shuffle_mode else self.t("shuffle_off"))
+        log_info(f"[PLAY] shuffle={self.shuffle_mode}")
+
+    def _apply_shuffle_btn(self):
+        """Подсветка 🔀 активным акцентом — как у 🔁 (v1.3.23)."""
+        if not hasattr(self, "shuffle_btn"):
+            return
+        if self.shuffle_mode:
+            self.shuffle_btn.configure(bg=COLORS["accent"], fg=COLORS["accent_fg"],
+                                       activebackground=COLORS["accent_hover"],
+                                       activeforeground=COLORS["accent_fg"])
+        else:
+            self.shuffle_btn.configure(bg=COLORS["btn_bg"], fg=COLORS["fg"],
+                                       activebackground=COLORS["btn_hover"],
+                                       activeforeground=COLORS["fg"])
+
+    def _shuffle_next_index(self, wrap=False):
+        """Индекс следующего трека в случайном порядке или None (весь список
+        уже сыгран; при wrap=True список пройден заново — новый проход).
+        Смена очереди (новый поиск/плейлист/избранное) сбрасывает проход:
+        индексы пройденного относятся к другому списку."""
+        if id(self.current_results) != self._shuffle_list_id:
+            self._shuffle_list_id = id(self.current_results)
+            self._shuffle_played = set()
+        if wrap:
+            self._shuffle_played = set()
+        self._shuffle_played.add(self.current_track_idx)
+        return pick_shuffle(len(self.current_results), self.current_track_idx,
+                            self._shuffle_played)
+
+    # ============================================================
+    # ⏱ ТАЙМЕР СНА (v1.3.29)
+    # Кнопка в панели управления: 15/30/45/60/90 минут или выключить.
+    # Обратный отсчёт живёт подписью рядом с кнопкой (статус-бар постоянно
+    # перезаписывается другими сообщениями). По истечении — stop().
+    # Таймер сознательно НЕ переживает перезапуск: после открытия плеера
+    # «таймер на 60 минут» без спроса останавливать музыку — сюрприз.
+    # ============================================================
+    def _open_sleep_dialog(self):
+        if getattr(self, "_sleep_win", None) is not None:
+            try:
+                self._sleep_win.lift()
+                self._sleep_win.focus_set()
+                return
+            except tk.TclError:
+                self._sleep_win = None
+        win = tk.Toplevel(self.root)
+        self._sleep_win = win
+        win.title(self.t("sleep_title"))
+        win.configure(bg=COLORS["bg"])
+        win.transient(self.root)
+        win.resizable(False, False)
+        self._dialog_themed = []
+        dlg = lambda w, **spec: self._dialog_themed.append((w, spec)) or w
+
+        def _destroyed(e=None):
+            if e is not None and e.widget is not win:
+                return
+            self._dialog_themed = []
+            if self._sleep_win is win:
+                self._sleep_win = None
+
+        win.bind("<Destroy>", _destroyed)
+        win.bind("<Escape>", lambda _e: win.destroy())
+
+        dlg(tk.Label(win, text=self.t("sleep_title"), bg=COLORS["bg"], fg=COLORS["fg"],
+                     font=(self.ui_family, 12, "bold"), anchor="w"),
+            bg="bg", fg="fg").pack(fill="x", padx=16, pady=(12, 2))
+        dlg(tk.Label(win, text=self.t("sleep_hint"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                     font=(self.ui_family, 9), anchor="w"),
+            bg="bg", fg="fg_secondary").pack(fill="x", padx=16, pady=(0, 8))
+
+        btns = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        btns.pack(fill="x", padx=16)
+        for mins in SLEEP_CHOICES:
+            def _set(m=mins):
+                self._set_sleep_timer(m)
+                win.destroy()
+            dlg(tk.Button(btns, text=self.t("sleep_min", mins), command=_set,
+                          bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
+                          font=(self.ui_family, 10), padx=10, pady=4),
+                bg="btn_bg", fg="fg").pack(side=tk.LEFT, padx=(0, 6))
+
+        def _off():
+            if self._cancel_sleep():
+                self._ui_set_status(self.t("sleep_canceled"))
+            win.destroy()
+
+        dlg(tk.Button(win, text=self.t("sleep_off"), command=_off,
+                      bg=COLORS["btn_bg"], fg=COLORS["fg_secondary"], relief=tk.FLAT, cursor="hand2",
+                      font=(self.ui_family, 9), padx=10, pady=3),
+            bg="btn_bg", fg="fg_secondary").pack(anchor="w", padx=16, pady=(10, 0))
+
+        win.update_idletasks()
+        try:
+            x = self.root.winfo_x() + max(0, (self.root.winfo_width() - win.winfo_reqwidth()) // 2)
+            y = self.root.winfo_y() + max(0, (self.root.winfo_height() - win.winfo_reqheight()) // 3)
+            win.geometry(f"+{x}+{y}")
+        except Exception:
+            pass
+
+    def _set_sleep_timer(self, minutes):
+        """Включить/перепланировать таймер сна на минуты (SLEEP_CHOICES)."""
+        self._cancel_sleep()
+        self._sleep_deadline = time.monotonic() + int(minutes) * 60
+        self._sleep_job = self.root.after(int(minutes) * 60 * 1000, self._sleep_fire)
+        self._sleep_tick_loop()
+        self._ui_set_status(self.t("sleep_set", minutes))
+        log_info(f"[SLEEP] timer set: {minutes} min")
+
+    def _cancel_sleep(self):
+        """Выключить таймер сна. True — если он был включён."""
+        was_on = self._sleep_deadline is not None or self._sleep_job is not None
+        if self._sleep_job:
+            try:
+                self.root.after_cancel(self._sleep_job)
+            except Exception:
+                pass
+            self._sleep_job = None
+        if self._sleep_tick:
+            try:
+                self.root.after_cancel(self._sleep_tick)
+            except Exception:
+                pass
+            self._sleep_tick = None
+        self._sleep_deadline = None
+        self._apply_sleep_label()
+        return was_on
+
+    def _sleep_tick_loop(self):
+        """Тик раз в секунду: обновляем отсчёт у кнопки ⏱."""
+        if self._sleep_deadline is None:
+            return
+        self._apply_sleep_label()
+        self._sleep_tick = self.root.after(1000, self._sleep_tick_loop)
+
+    def _sleep_fire(self):
+        self._sleep_job = None
+        self._sleep_tick = None
+        self._sleep_deadline = None
+        self._apply_sleep_label()
+        if self.player.is_playing or self.player.is_paused:
+            self.stop()
+        self._ui_set_status(self.t("sleep_fired"))
+        log_info("[SLEEP] timer fired — playback stopped")
+
+    def _apply_sleep_label(self):
+        if not hasattr(self, "sleep_label"):
+            return
+        if self._sleep_deadline is None:
+            self.sleep_label.configure(text="")
+        else:
+            self.sleep_label.configure(
+                text=f"{FA['sleep']} {fmt_countdown(self._sleep_deadline - time.monotonic())}")
+
+    # ============================================================
+    # 📋 КОПИРОВАНИЕ ТРЕКА (v1.3.29)
+    # Один пункт «Копировать: исполнитель — трек» в каждом контекстном меню:
+    # строка + ссылка уходят в буфер обмена — поделиться треком в мессенджере
+    # теперь один клик, а не перепечатывание.
+    # ============================================================
+    def _copy_track_to_clipboard(self, track):
+        text = track_share_text(track)
+        if not text:
+            return
+        try:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+        except Exception as e:
+            log_error("Clipboard", e)
+            return
+        self._ui_set_status(self.t("copied", text[:48] + ("…" if len(text) > 48 else "")))
+
+    def _copy_from_search(self):
+        sel = self.tree.selection()
+        if not sel:
+            return
+        try:
+            idx = int(self.tree.item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        if 0 <= idx < len(self.current_results):
+            self._copy_track_to_clipboard(self.current_results[idx])
+
+    def _copy_from_fav(self):
+        sel = self.fav_tree.selection()
+        if not sel:
+            return
+        try:
+            idx = int(self.fav_tree.item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        tracks = self._fav_results if self._fav_results else self.fav_mgr.get_all()
+        if 0 <= idx < len(tracks):
+            self._copy_track_to_clipboard(tracks[idx])
+
+    def _copy_from_feed(self):
+        sel = self.rec_tree.selection()
+        if not sel:
+            return
+        try:
+            idx = int(self.rec_tree.item(sel[0]).get("tags", ["0"])[0])
+        except Exception:
+            return
+        if 0 <= idx < len(self._feed_results):
+            self._copy_track_to_clipboard(self._feed_results[idx])
+
+    def _copy_from_playlist(self):
+        sel = self.pl_track_tree.selection()
+        if not sel:
+            return
+        pl = self._pl_selected_playlist()
+        if not pl:
+            return
+        try:
+            idx = int((self.pl_track_tree.item(sel[0]).get("tags") or ["0"])[0])
+        except Exception:
+            return
+        if 0 <= idx < len(pl["entries"]):
+            self._copy_track_to_clipboard(pl["entries"][idx])
+
+    # ============================================================
+    # ГОРЯЧИЕ КЛАВИШИ ОКНА (v1.3.29)
+    # Поля ввода (Entry/Text/Combobox/Spinbox) и кнопки НЕ перехватываются:
+    # в поиске Space обязан рисовать пробел, Delete — удалять символ,
+    # а на кнопке Space = нажатие кнопки (двойной запуск команды иначе).
+    # ============================================================
+    def _hotkey_space(self, event=None):
+        if is_text_input(self.root.focus_get()):
+            return None
+        self.toggle_play()
+        return "break"
+
+    def _hotkey_next_track(self, event=None):
+        if is_text_input(self.root.focus_get()):
+            return None
+        self.play_next()
+        return "break"
+
+    def _hotkey_prev_track(self, event=None):
+        if is_text_input(self.root.focus_get()):
+            return None
+        self.play_prev()
+        return "break"
+
+    def _hotkey_volume(self, delta):
+        if is_text_input(self.root.focus_get()):
+            return None
+        try:
+            v = min(1.0, max(0.0, float(self.volume_var.get()) + delta))
+        except Exception:
+            return "break"
+        self.volume_var.set(v)
+        self._on_volume_change(v)
+        self._ui_set_status(self.t("volume_set", int(round(v * 100))))
+        self.root.after(1500, lambda: self._restore_status())
+        return "break"
+
+    def _hotkey_delete(self, event=None):
+        if is_text_input(self.root.focus_get()):
+            return None
+        try:
+            tab = self.notebook.index(self.notebook.select())
+        except Exception:
+            return None
+        if tab == 1:
+            self.remove_selected_favorite()
+            return "break"
+        if tab == 3:
+            self._pl_remove_track()
+            return "break"
+        return None
+
+    def _hotkey_escape(self, event=None):
+        # Esc закрывает панель текста песни; галерея тем/настройки/профили
+        # артистов закрывают свои окна собственными биндингами Escape.
+        if self._lyrics_open:
+            self._hide_lyrics_panel()
+            return "break"
+        return None
+
+    def _hotkey_tab(self, n):
+        try:
+            if n - 1 < self.notebook.index("end"):
+                self.notebook.select(n - 1)
+        except Exception:
+            pass
+        return "break"
+
+    def _hotkey_refresh(self, event=None):
+        try:
+            tab = self.notebook.index(self.notebook.select())
+        except Exception:
+            return None
+        if tab == 2:
+            self._refresh_feed_manual()
+        elif tab == 0:
+            self.do_search()
+        return "break"
+
+    # ============================================================
+    # ⏵ ВОЗОБНОВЛЕНИЕ ПОСЛЕ ПЕРЕЗАПУСКА (v1.3.29)
+    # При выходе (и в памяти до сохранения ⚙) запоминается последний трек
+    # целиком (как он записан в истории — со всеми полями источника) и
+    # секунда позиции. При следующем запуске очередь = этот трек, карточка
+    # показывает «Продолжить: …», ▶/Space стартует с сохранённой секунды.
+    # Никто не включает звук сам — пользователь жмёт ▶, когда готов.
+    # ============================================================
+    def _preload_resume(self):
+        if not self.resume_enabled:
+            return
+        try:
+            last = self.config.get("playback", {}).get("last") or {}
+        except Exception:
+            last = {}
+        track = last.get("track") if isinstance(last, dict) else None
+        if not isinstance(track, dict) or not track.get("title"):
+            return
+        if track.get("source") not in SOURCE_KEYS:
+            return
+        self.current_results = [track]
+        self.current_track_idx = 0
+        self.playlist_context = "search"
+        # Стримы (радио) живут «в моменте» — позиции у них нет, ищем с нуля
+        pos = float(last.get("position") or 0)
+        self._resume_start_at = pos if (track.get("source") != "stream" and pos > 1) else None
+        self._resume_pending = True
+        self.track_label.configure(text=self.t("resume_card", track["title"][:70]))
+        self.artist_label.configure(text=self._artist_line(track))
+        log_info(f"[RESUME] preload: {track.get('artist', '')} — {track.get('title', '')[:40]} "
+                 f"at {self._resume_start_at}s" if self._resume_start_at else "[RESUME] preload track")
+
+    def _resume_hint_text(self):
+        if self._resume_start_at:
+            return self.t("resume_status", self._fmt_time(self._resume_start_at))
+        return self.t("resume_status", "0:00")
+
+    def _save_resume_snapshot(self):
+        """Снапшот «что играет» для возобновления: вызывается при выходе.
+        Данные пишутся в self.config — сам файл сохраняет save_config(),
+        который on_close зовёт сразу после этого."""
+        try:
+            if not self.resume_enabled:
+                # Возобновление выключено — последний трек не запоминаем
+                self.config.setdefault("playback", {}).pop("last", None)
+                return
+            track = self.player.current_track or {}
+            if not isinstance(track, dict) or not track.get("source") or not track.get("title"):
+                return
+            pos, _dur = self.player.get_progress()
+            self.config["playback"] = {
+                "resume": True,
+                "last": {"track": track, "position": round(float(pos or 0), 1)},
+            }
+            log_info(f"[RESUME] saved: {track.get('artist', '')} — {track.get('title', '')[:40]} "
+                     f"at {round(float(pos or 0), 1)}s")
+        except Exception as e:
+            log_error("Resume snapshot", e)
+
     def _on_track_end(self):
         """Трек закончился сам — работает нормальная очередь."""
         self._ui(self._advance_queue)
@@ -3010,8 +3588,24 @@ class LRed:
                 self.current_results[self.current_track_idx].get("title", "")[:40]))
             self.play_track(self.current_track_idx)
             return
+        # 🔀 Перемешивание (v1.3.29): следующий — случайный из ещё не сыгранных;
+        # весь список пройден — по кругу в новом порядке (если цикл включён)
+        shuffle_exhausted = False
+        if self.shuffle_mode and len(self.current_results) > 1:
+            idx = self._shuffle_next_index()
+            if idx is None and self.loop_enabled:
+                idx = self._shuffle_next_index(wrap=True)
+                if idx is not None:
+                    self._ui_set_status(self.t("loop_start"))
+            if idx is not None:
+                self.play_track(idx)
+                return
+            # список сыгран целиком, цикл выключен: линейный «следующий» вернул
+            # бы уже сыгранный трек — уходим сразу в конец очереди
+            # (рекомендации / стоп)
+            shuffle_exhausted = True
         nxt_idx = self.current_track_idx + 1
-        if 0 <= nxt_idx < len(self.current_results):
+        if not shuffle_exhausted and 0 <= nxt_idx < len(self.current_results):
             self.play_track(nxt_idx)
             return
         # Конец очереди: цикл / рекомендации (настройки в ⚙)
@@ -3159,16 +3753,29 @@ class LRed:
     # ============================================================
     # PLAYBACK — В ОТДЕЛЬНОМ ПОТОКЕ
     # ============================================================
-    def play_track(self, idx, depth=0):
+    def play_track(self, idx, depth=0, start_at=None):
         """Запускает воспроизведение в отдельном потоке, чтобы GUI не зависал.
         depth — глубина цепочки fallback (защита от бесконечного переключения).
+        start_at — начальная позиция в секундах (⏵ возобновление, v1.3.29):
+        применяется один раз к конкретному запуску, fallback-замена играет с нуля.
         Каждое новое воспроизведение инвалидирует предыдущий воркер (_play_seq):
         клик по другому треку во время загрузки отрабатывает мгновенно."""
         self._play_seq += 1
         seq = self._play_seq
-        threading.Thread(target=self._play_track_worker, args=(idx, depth, seq), daemon=True).start()
+        if start_at is None:
+            # Любой другой запуск — сохранённая позиция возобновления больше
+            # не ждёт (пользователь ушёл играть другое)
+            self._resume_start_at = None
+            self._resume_pending = False
+        # 🔀: трек становится сыгранным в текущем проходе (клик/⏭/fallback)
+        if self.shuffle_mode and 0 <= idx < len(self.current_results):
+            if id(self.current_results) != self._shuffle_list_id:
+                self._shuffle_list_id = id(self.current_results)
+                self._shuffle_played = set()
+            self._shuffle_played.add(idx)
+        threading.Thread(target=self._play_track_worker, args=(idx, depth, seq, start_at), daemon=True).start()
 
-    def _play_track_worker(self, idx, depth=0, seq=None):
+    def _play_track_worker(self, idx, depth=0, seq=None, start_at=None):
         if seq is None:
             seq = self._play_seq
         if idx < 0 or idx >= len(self.current_results):
@@ -3327,6 +3934,16 @@ class LRed:
 
             # Успех — обновляем UI
             self._failed_keys.clear()  # цепочка fallback завершена успешно
+            # ⏵ возобновление (v1.3.29): трек прошлого запуска стартует с
+            # сохранённой секунды. Стриму позиция не нужна (он «в моменте»),
+            # fallback-замена играет с нуля (start_at приходит только на
+            # исходный запуск). Короткие сдвиги (<1 c) не стоят перемотки.
+            if start_at and start_at > 1 and source != "stream":
+                try:
+                    self.player.seek(float(start_at))
+                    log_info(f"[RESUME] seek to {float(start_at):.1f}s")
+                except Exception as e:
+                    log_error("Resume seek", e)
             # Тяжёлый пайплайн (yt-dlp/ffmpeg/PIL обложек/Tk-виджеты карточки)
             # оставляет циклы мусора — разовый gc не даёт ему копиться между
             # треками (низкофоново: раз в трек, ~10 мс в worker-потоке)
@@ -4178,7 +4795,12 @@ class LRed:
         if not self.player.is_playing and not self.player.is_paused:
             # Возобновить очередь, если она была (стоп -> play)
             if self.current_results and 0 <= self.current_track_idx < len(self.current_results):
-                self.play_track(self.current_track_idx)
+                # ⏵ возобновление (v1.3.29): предзагруженный трек прошлого
+                # запуска стартует с сохранённой секунды — один раз
+                start_at = self._resume_start_at
+                self._resume_start_at = None
+                self._resume_pending = False
+                self.play_track(self.current_track_idx, start_at=start_at)
                 return
             # Иначе — трек из активной вкладки (учитываем, где находится пользователь)
             try:
@@ -4240,6 +4862,16 @@ class LRed:
         self.root.title(f"LRed v{VERSION}")
 
     def play_next(self):
+        # 🔀 Перемешивание (v1.3.29): ручной ⏭ тоже случайный, но если весь
+        # список уже сыгран — начинаем новый проход (пользователь просит
+        # трек — долг перед ним всегда есть, в отличие от конца трека)
+        if self.shuffle_mode and len(self.current_results) > 1:
+            idx = self._shuffle_next_index()
+            if idx is None:
+                idx = self._shuffle_next_index(wrap=True)
+            if idx is not None:
+                self.play_track(idx)
+                return
         nxt = self.current_track_idx + 1
         if 0 <= nxt < len(self.current_results):
             self.play_track(nxt)
@@ -4806,9 +5438,11 @@ class LRed:
         var_loop = tk.BooleanVar(value=self.loop_enabled)
         var_rec = tk.BooleanVar(value=self.recommend_on_end)
         var_fb = tk.BooleanVar(value=self.fallback_enabled)
+        var_resume = tk.BooleanVar(value=self.resume_enabled)   # v1.3.29: ⏵ возобновление
         for var, label in ((var_loop, self.t("set_loop")),
                            (var_rec, self.t("set_rec")),
-                           (var_fb, self.t("set_fb"))):
+                           (var_fb, self.t("set_fb")),
+                           (var_resume, self.t("set_resume"))):
             dlg(tk.Checkbutton(win, text=label, variable=var, bg=COLORS["bg"], fg=COLORS["fg"],
                            selectcolor=COLORS["bg_tertiary"], activebackground=COLORS["bg"],
                            activeforeground=COLORS["fg"], highlightthickness=0,
@@ -5062,10 +5696,15 @@ class LRed:
             self.config["queue"] = {
                 "loop": self.loop_enabled,
                 "repeat_one": self.repeat_one,  # 🔁 кнопка повтора — не затирается при сохранении ⚙
+                "shuffle": self.shuffle_mode,   # 🔀 кнопка перемешивания — не затирается (v1.3.29)
                 "recommend_on_end": self.recommend_on_end,
                 "fallback_enabled": self.fallback_enabled,
                 "fallback_limit": self.fallback_limit,
             }
+            # ⏵ возобновление (v1.3.29): галочка применяется сразу;
+            # last (трек+позиция) сохраняется в self.config и переживает ⚙
+            self.resume_enabled = bool(var_resume.get())
+            self.config.setdefault("playback", {})["resume"] = self.resume_enabled
             # YouTube 18+ и cookies — применяются сразу к следующему треку
             self.yt18_enabled = bool(var_yt18.get())
             self.yt_cookies = var_cookies.get().strip()
@@ -5096,7 +5735,8 @@ class LRed:
                 threading.Thread(target=self._sc_reinit_worker, args=(sc_cid or None,), daemon=True).start()
             self._apply_icon_mode()
             log_info(f"[SETTINGS] loop={self.loop_enabled} repeat={self.repeat_one} rec={self.recommend_on_end} "
-                     f"fb={self.fallback_enabled} limit={self.fallback_limit} icons={self.icon_mode} "
+                     f"fb={self.fallback_enabled} limit={self.fallback_limit} shuffle={self.shuffle_mode} "
+                     f"resume={self.resume_enabled} icons={self.icon_mode} "
                      f"theme={self.theme_key} "
                      f"yt18={self.yt18_enabled} cookies={'да' if self.yt_cookies else 'нет'} "
                      f"cache={self.cache_limit_mb}MB keep_audio={self.keep_audio_on_exit}")
@@ -5163,6 +5803,10 @@ class LRed:
 
     def on_close(self):
         self._play_seq += 1
+        # ⏵ возобновление (v1.3.29): запоминаем последний трек и секунду,
+        # чтобы следующий запуск мог продолжить с того же места.
+        self._save_resume_snapshot()
+        self._cancel_sleep()
         # v1.3.20: аудио-кэш по умолчанию ПЕРЕЖИВАЕТ перезапуск (быстрый повтор
         # треков после закрытия) — при выходе только LRU-подрезка по лимиту.
         # Старое поведение (полная очистка) включается чекбоксом в ⚙.

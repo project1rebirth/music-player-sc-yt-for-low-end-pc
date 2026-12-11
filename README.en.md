@@ -2,7 +2,7 @@
 
 [Русский](README.md)
 
-![Version](https://img.shields.io/badge/version-1.3.28-orange)
+![Version](https://img.shields.io/badge/version-1.3.29-orange)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-800%2B%20checks-brightgreen)
@@ -36,6 +36,7 @@ Main window in the Cyberpunk theme: ![Cyberpunk](docs/screenshots/main_cyber.png
 
 - **8 audio sources, zero API keys** — SoundCloud, Bandcamp, YouTube, Deezer (30-sec previews), iTunes (30-sec previews), Audius, HearThis.at (remixes/bootlegs), ccMixter (Creative Commons remixes).
 - **Artist profile** — right-click "Artist profile" (or double-click the artist column) opens the author's tracks from 6 sources; double-click starts a track and queues the whole artist list.
+- **Quality-of-life (v1.3.29)** — 🔀 shuffle that never repeats within a pass, ⏱ sleep timer (15–90 min with countdown), hotkeys (Space — play/pause, Ctrl+→/← — track, Ctrl+↑/↓ — volume, Delete — remove from favorites/playlist, Ctrl+1..4 — tabs, F5 — refresh), "Copy: artist — track" in all context menus, and ⏵ resume of the last track from the saved second after relaunch.
 - **Playlist import (v1.3.28)** — the "♦ Playlists" tab: by link (YouTube / Spotify / Deezer — no keys or login), by file (M3U/M3U8, PLS, XSPF, Exportify CSV, TXT, JSON) or by pasting an "Artist - Track" list (VK Music, Yandex Music, Apple Music and any other service). Tracks are matched automatically in the player's sources (YouTube full tracks first, then Deezer/Audius/HearThis); unmatched rows stay marked. Local mp3 files and radio streams from M3U/PLS play directly. Export back to M3U/TXT/JSON.
 - **Recommendations feed** — the "✨ Recommendations" tab: personal picks from favorites and listening history ("Similar to: …"), global Audius trends with genre and period filters; already-heard tracks are excluded.
 - **Spotify-style synced lyrics** — current line highlighted in time with the vocals (LRCLIB.net, local .lrc/.txt files), click a line to seek, ±0.5 s calibration, auto-scroll with manual mode.

@@ -40,6 +40,7 @@ jobs:
           fail=0
           for t in \
             test_player_logic.py \
+            test_qol.py \
             test_sources_units.py \
             test_metadata_units.py \
             test_sc_hls.py \
