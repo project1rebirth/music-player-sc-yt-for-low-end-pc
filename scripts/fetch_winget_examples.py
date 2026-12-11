@@ -1,8 +1,11 @@
-"""Ground truth: реальные installer.yaml zip+portable из winget-pkgs (cmder, FFmpeg)."""
+"""Ground truth: реальные installer.yaml zip+portable из winget-pkgs (токен в заголовках)."""
 import json
+import os
 import urllib.request
 
 UA = {"User-Agent": "promo-prep"}
+if os.path.exists("/tmp/.ghtoken"):
+    UA["Authorization"] = "Bearer " + open("/tmp/.ghtoken").read().strip()
 PKG = "microsoft/winget-pkgs"
 
 
