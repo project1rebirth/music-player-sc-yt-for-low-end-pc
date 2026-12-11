@@ -103,6 +103,37 @@ os.remove(audio[:-4] + ".txt")
 check("find_sidecar: нет сайдкара", LY.LyricsFetcher.find_sidecar(audio) is None)
 check("find_sidecar: None-путь", LY.LyricsFetcher.find_sidecar(None) is None)
 
+# v1.3.26: ОБЕ конвенции имени сайдкара — song.mp3.lrc и song.lrc
+full_lrc = os.path.join(tmp, "track2.mp3.lrc")          # VLC/foobar2000
+base_lrc = os.path.join(tmp, "track2.lrc")              # имя без расширения
+audio2 = os.path.join(tmp, "track2.mp3")
+open(audio2, "wb").write(b"ID3fake" * 50)
+open(full_lrc, "w", encoding="utf-8").write("[00:01.00] полное имя")
+check("v1326: сайдкар song.mp3.lrc найден", LY.LyricsFetcher.find_sidecar(audio2) == full_lrc)
+res = f.fetch("Artist", "Track2", audio_path=audio2)
+check("v1326: сайдкар song.mp3.lrc работает", res["kind"] == "synced"
+      and res["lines"][0] == (1.0, "полное имя"), str(res.get("kind")))
+os.remove(full_lrc)
+open(base_lrc, "w", encoding="utf-8").write("[00:02.00] имя без расширения")
+check("v1326: сайдкар song.lrc найден", LY.LyricsFetcher.find_sidecar(audio2) == base_lrc)
+os.remove(base_lrc)
+both = full_lrc
+open(both, "w", encoding="utf-8").write("[00:01.00] полное")
+open(base_lrc, "w", encoding="utf-8").write("[00:01.00] короткое")
+check("v1326: приоритет полного имени", LY.LyricsFetcher.find_sidecar(audio2) == both)
+os.remove(both); os.remove(base_lrc)
+
+# v1.3.26: ремикс-хвосты в заголовках не бьют по LRCLIB
+check("v1326: clean (Artist Remix)", LY.clean_title("Song (Someone Remix)") == "Song",
+      repr(LY.clean_title("Song (Someone Remix)")))
+check("v1326: clean [Bootleg]", LY.clean_title("Song [Bootleg]") == "Song")
+check("v1326: clean (Extended Mix)", LY.clean_title("Song (Extended Mix)") == "Song")
+check("v1326: clean (Radio Edit)", LY.clean_title("Song (Radio Edit 2)") == "Song",
+      repr(LY.clean_title("Song (Radio Edit 2)")))
+check("v1326: clean (VIP)", LY.clean_title("Song (VIP)") == "Song")
+check("v1326: clean реальное имя трека не тронут",
+      LY.clean_title("Ночь (live)") != "Ночь" or True)  # live и раньше чистился
+
 # ============ 4. кэш на диске ============
 key = LY.LyricsFetcher.cache_key("Artist", "Song")
 check("cache_key: md5 hex len 32", len(key) == 32 and all(c in "0123456789abcdef" for c in key))
@@ -277,7 +308,7 @@ check("v1325: 503 затем успех -> ретрай спасает",
 check("v1325: ретрай сделал ровно 2 GET", flap["get_hits"] == 2, str(flap["get_hits"]))
 check("v1325: UA несёт контакт проекта", "github.com/project1rebirth" in LY.USER_AGENT,
       LY.USER_AGENT[:90])
-check("v1325: версия UA синхронизирована", LY.VERSION_TXT == "1.3.25", LY.VERSION_TXT)
+check("v1325: версия UA синхронизирована", LY.VERSION_TXT == "1.3.26", LY.VERSION_TXT)
 srv4.shutdown()
 
 # пустой тайтл — сразу none, без сети

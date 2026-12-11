@@ -1,4 +1,4 @@
-"""Промо-пак: скачать релиз v1.3.24, снять SHA256 и структуру зипа (API с токеном)."""
+"""Промо-пак: скачать релиз v1.3.25, снять SHA256 и структуру зипа (API с токеном)."""
 import hashlib
 import json
 import os
@@ -7,8 +7,8 @@ import zipfile
 
 REPO = "project1rebirth/music-player-sc-yt-for-low-end-pc"
 URL = (
-    f"https://github.com/{REPO}/releases/download/v1.3.24/"
-    "MusicPlayer_v1.3.24_win64_portable.zip"
+    f"https://github.com/{REPO}/releases/download/v1.3.25/"
+    "MusicPlayer_v1.3.25_win64_portable.zip"
 )
 
 HEADERS = {"User-Agent": "promo-prep"}
@@ -21,7 +21,7 @@ def api(url):
     return json.load(urllib.request.urlopen(req, timeout=60))
 
 
-rel = api(f"https://api.github.com/repos/{REPO}/releases/tags/v1.3.24")
+rel = api(f"https://api.github.com/repos/{REPO}/releases/tags/v1.3.25")
 print("release:", rel["name"], "published_at:", rel["published_at"])
 for a in rel["assets"]:
     print("asset:", a["name"], a["size"], a["browser_download_url"])

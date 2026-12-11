@@ -3,7 +3,7 @@
 по ходу песни, с кликом-перемоткой.
 
 Откуда текст:
-  1) сайдкар .lrc/.txt рядом с файлом трека (например, cache/audio/track.mp3.lrc);
+  1) сайдкар .lrc/.txt рядом с файлом трека (song.mp3.lrc или song.lrc);
   2) LRCLIB.net — открытый API синхронизированных текстов, без ключей;
   3) plain-текст (без таймингов) — показывается прокруткой без подсветки.
 
@@ -34,7 +34,7 @@ from tkinter import ttk
 from themes import COLORS  # живой словарь темы, мутируется apply_theme()
 from utils import log_error, CACHE_DIR
 
-VERSION_TXT = "1.3.25"
+VERSION_TXT = "1.3.26"
 # LRCLIB просит честный User-Agent с контактом (их etiquette для клиентов):
 # заодно это страховка от будущих анти-бот фильтров по «анонимным» UA.
 USER_AGENT = (f"MusicPlayer/{VERSION_TXT} (desktop player; low-end friendly; "
@@ -123,7 +123,8 @@ _NOISE = re.compile(
     r"official|video|audio|lyrics?|lyric|hd|4k|8k|hq|mv|m/v|visualizer|"
     r"remaster(?:ed)?|color\s*coded|kanji|romaji|romanized|eng(?:lish)?|"
     r"sub(?:s)?|cc|esp|full\s*album|explicit|clean|instrumental|live|"
-    r"nightcore|speed\s*up|slowed|reverb|cover|karaoke|fan\s*video",
+    r"nightcore|speed\s*up|slowed|reverb|cover|karaoke|fan\s*video|"
+    r"remix(?:es)?|bootleg|extended\s*mix|radio\s*edit|vip",
     re.I)
 _FEAT = re.compile(r"\s*\b(feat\.?|featuring|ft\.?|vs\.?)\s+.*$", re.I)
 _MULTI_SP = re.compile(r"\s{2,}")
@@ -218,12 +219,19 @@ class LyricsFetcher:
     # ---------- сайдкар ----------
     @staticmethod
     def find_sidecar(audio_path):
-        """Локальный .lrc/.txt рядом с аудиофайлом (song.lrc у song.mp3)."""
+        """Локальный .lrc/.txt рядом с аудиофайлом.
+
+        v1.3.26: принимаем ОБЕ конвенции имени — «song.mp3.lrc» (полное имя
+        файла + .lrc, так кладут VLC/foobar2000/MusicBee и большинство
+        пользователей) и «song.lrc» (имя без расширения, так отдают многие
+        lrc-редакторы). Это была реальная причина «текст не найден» у
+        локальных файлов: код видел только вторую форму.
+        Порядок: более конкретное полное имя первым."""
         if not audio_path:
             return None
-        base, _ = os.path.splitext(str(audio_path))
-        for ext in (".lrc", ".txt"):
-            cand = base + ext
+        base, ext = os.path.splitext(str(audio_path))
+        for cand in (base + ext + ".lrc", base + ".lrc",
+                     base + ext + ".txt", base + ".txt"):
             if os.path.exists(cand) and os.path.getsize(cand) > 4:
                 return cand
         return None

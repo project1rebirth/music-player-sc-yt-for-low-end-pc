@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-![Версия](https://img.shields.io/badge/версия-1.3.25-orange)
+![Версия](https://img.shields.io/badge/версия-1.3.26-orange)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Лицензия](https://img.shields.io/badge/лицензия-MIT-green)
 ![Тесты](https://img.shields.io/badge/тесты-800%2B%20проверок-brightgreen)

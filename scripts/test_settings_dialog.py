@@ -101,5 +101,52 @@ M.save_config(cfg)
 mp.sc_cid_manual = ""
 print("SETTINGS OK #4: client_id сохраняется в config.json")
 
+# ===== v1.3.26: самодиагностика сети — окно строится, статусы проставляются =====
+import types
+
+class _FakeResp:
+    status_code = 200
+    def __init__(self, code):
+        self.status_code = code
+
+_calls = []
+def _fake_get(url, timeout=6, headers=None):
+    _calls.append(url)
+    return _FakeResp(200)
+
+import requests
+requests.get = _fake_get
+
+diag_win = mp._net_diagnostics(root)
+root.update()
+assert isinstance(diag_win, tk.Toplevel), "диагностика не создала окно"
+
+# качаем цикл, пока worker сделает все 9 probe-запросов
+deadline = __import__("time").time() + 10
+while __import__("time").time() < deadline:
+    root.update()
+    if len(_calls) >= 9:
+        break
+    __import__("time").sleep(0.05)
+deadline = __import__("time").time() + 3
+while __import__("time").time() < deadline:
+    root.update()
+    __import__("time").sleep(0.05)
+
+texts = []
+for w in diag_win.winfo_children():
+    if isinstance(w, tk.Label):
+        texts.append(w.cget("text"))
+    if isinstance(w, tk.Frame):
+        for c in w.winfo_children():
+            texts.append(c.cget("text"))
+joined = " ".join(str(t) for t in texts)
+assert len(_calls) >= 9, f"ожидали >=9 probe-запросов, сделано {len(_calls)}"
+assert "жив" in joined, f"нет статуса 'жив': {joined[:200]}"
+assert "Диагностика:" in joined, "нет итоговой строки"
+diag_win.destroy()
+root.update()
+print("SETTINGS OK #5: окно диагностики, 9 probe-запросов, статусы и итог")
+
 root.destroy()
 print("ALL SETTINGS SMOKE TESTS PASSED")

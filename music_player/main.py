@@ -80,7 +80,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-VERSION = "1.3.25"
+VERSION = "1.3.26"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -284,6 +284,18 @@ I18N = {
         "set_cache_keep": "Хранить аудио-кэш между запусками (быстрый повтор треков)",
         "set_cache_clear": "Очистить кэш",
         "cache_cleared": "Кэш очищен: {} MB",
+        "diag_title": "Диагностика сети",
+        "diag_btn": "Диагностика сети",
+        "diag_hint": ("Любой HTTP-ответ = источник жив (даже 403 — это ответ сервера).\n"
+                      "«Недоступен» = сеть/блокировка провайдера или перехват HTTPS "
+                      "(антивирус/прокси) — проверьте исключения для MusicPlayer."),
+        "diag_ok": "жив ({} мс)",
+        "diag_alive": "отвечает, но не выдаёт треки (HTTP {})",
+        "diag_dead": "НЕДОСТУПЕН ({})",
+        "diag_client": "client_id жив",
+        "diag_noclient": "client_id не получен",
+        "diag_run": "Проверяем…",
+        "diag_done": "Диагностика: {} из {} источников живы (подробности в player.log)",
         "cache_confirm": "Очистить весь кэш (аудио, обложки, тексты)?",
         "search_cached": "{}: {} треков (из кэша, свежее {} сек назад)",
         "rec_hearthis": "fallback HearThis",
@@ -424,6 +436,18 @@ I18N = {
         "set_cache_keep": "Keep audio cache between launches (instant replays)",
         "set_cache_clear": "Clear cache",
         "cache_cleared": "Cache cleared: {} MB",
+        "diag_title": "Network diagnostics",
+        "diag_btn": "Network diagnostics",
+        "diag_hint": ("Any HTTP response means the source is alive (even 403 is an answer).\n"
+                      "'Unreachable' = ISP network/block or HTTPS interception "
+                      "(antivirus/proxy) — check firewall exceptions for MusicPlayer."),
+        "diag_ok": "alive ({} ms)",
+        "diag_alive": "answers, but no tracks (HTTP {})",
+        "diag_dead": "UNREACHABLE ({})",
+        "diag_client": "client_id alive",
+        "diag_noclient": "client_id missing",
+        "diag_run": "Checking…",
+        "diag_done": "Diagnostics: {} of {} sources alive (details in player.log)",
         "cache_confirm": "Clear the whole cache (audio, covers, lyrics)?",
         "search_cached": "{}: {} tracks (from cache, {} sec ago)",
         "rec_hearthis": "HearThis fallback",
@@ -3817,6 +3841,118 @@ class MusicPlayer:
         self.root.after(1500, self._restore_status)
 
     # ============================================================
+    # ДИАГНОСТИКА СЕТИ (v1.3.26): «фичи не работают» -> видимая причина
+    # Проверяет доступность каждого источника и текст-сервера прямо на
+    # машине пользователя: блокировка провайдера, гео-лимиты, перехват
+    # HTTPS (антивирус/прокси) перестают быть невидимыми.
+    # ============================================================
+    DIAG_PROBES = (
+        # (ключ-метка, URL) — любой HTTP-ответ значит «сеть до сервера дошла»
+        ("soundcloud", "https://api.soundcloud.com/tracks?limit=1"),
+        ("audius", "https://api.audius.co"),
+        ("hearthis", "https://hearthis.at/api/v2/categories/?depth=1"),
+        ("ccmixter", "https://ccmixter.org/api/query?f=json&sinced=1d&limit=1"),
+        ("itunes", "https://itunes.apple.com/search?term=a&limit=1"),
+        ("deezer", "https://api.deezer.com/search?q=a&limit=1"),
+        ("bandcamp", "https://bandcamp.com"),
+        ("youtube", "https://www.youtube.com/generate_204"),
+        ("lrclib", "https://lrclib.net/api/search?q=test&limit=1"),
+    )
+
+    def _net_diagnostics(self, parent=None):
+        """Окно самодиагностики: строка на источник, статус в главном потоке,
+        сама сеть — в worker-потоке (UI не блокируем)."""
+        win = tk.Toplevel(parent or self.root)
+        win.title(self.t("diag_title"))
+        win.configure(bg=COLORS["bg"])
+        win.transient(parent or self.root)
+        win.geometry("560x380")
+        win.minsize(500, 340)
+        self._dialog_themed = []
+        dlg = lambda w, **spec: self._dialog_themed.append((w, spec)) or w
+
+        def _diag_destroyed(e=None):
+            if e is not None and e.widget is not win:
+                return
+            self._dialog_themed = []
+
+        win.bind("<Destroy>", _diag_destroyed)
+
+        dlg(tk.Label(win, text=self.t("diag_title"), bg=COLORS["bg"], fg=COLORS["fg"],
+                     font=(self.ui_family, 12, "bold"), anchor="w"),
+            bg="bg", fg="fg").pack(fill="x", padx=14, pady=(12, 2))
+        dlg(tk.Label(win, text=self.t("diag_hint"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                     font=(self.ui_family, 8), anchor="w", justify=tk.LEFT),
+            bg="bg", fg="fg_secondary").pack(fill="x", padx=14, pady=(0, 6))
+
+        body = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        body.pack(fill="both", expand=True, padx=14)
+        rows = {}
+        for key, _url in self.DIAG_PROBES:
+            name = SOURCE_LABELS.get(key, key)
+            lbl_name = tk.Label(body, text=name, bg=COLORS["bg"], fg=COLORS["fg"],
+                                font=(self.ui_family, 10), anchor="w")
+            lbl_name.pack(fill="x", pady=(6, 0))
+            lbl_st = tk.Label(body, text=self.t("diag_run"), bg=COLORS["bg"],
+                              fg=COLORS["fg_secondary"], font=(self.ui_family, 9), anchor="w")
+            lbl_st.pack(fill="x")
+            rows[key] = lbl_st
+
+        summary = dlg(tk.Label(win, text="", bg=COLORS["bg"], fg=COLORS["accent"],
+                               font=(self.ui_family, 9), anchor="w"),
+                      bg="bg", fg="accent")
+        summary.pack(fill="x", padx=14, pady=(8, 10))
+
+        import requests as _rq
+
+        def probe_one(key, url):
+            """Любой HTTP-ответ = сеть до сервера дошла; SSL/таймаут/DNS = нет."""
+            if key == "soundcloud" and self.sc_api.client_id:
+                url += f"&client_id={self.sc_api.client_id}"
+            try:
+                r = _rq.get(url, timeout=6, headers={
+                    "User-Agent": f"MusicPlayer/{VERSION}"})
+                return True, r.status_code, ""
+            except Exception as e:
+                reason = str(getattr(e, "reason", e) or e)[:60]
+                return False, 0, reason
+
+        def worker():
+            results = []
+            for key, url in self.DIAG_PROBES:
+                ok, code, err = probe_one(key, url)
+                results.append((key, ok, code, err))
+                def paint(key=key, ok=ok, code=code, err=err):
+                    try:
+                        if ok:
+                            rows[key].configure(
+                                text=self.t("diag_ok", code) if code == 200
+                                else self.t("diag_alive", code),
+                                fg=COLORS["accent"] if code == 200 else COLORS["fg_secondary"])
+                        else:
+                            rows[key].configure(text=self.t("diag_dead", err),
+                                                fg=COLORS["fg"])
+                    except tk.TclError:
+                        pass
+                self._ui(paint)
+            alive_n = sum(1 for _, ok, _, _ in results if ok)
+            total = len(results)
+            sc = self.sc_api.client_id
+            def finish():
+                try:
+                    summary.configure(text=self.t("diag_done", alive_n, total))
+                except tk.TclError:
+                    pass
+                log_info(f"[DIAG] {alive_n}/{total} alive; "
+                         + "; ".join(f"{k}={'OK' if ok else 'FAIL:' + err}"
+                                     for k, ok, _, err in results)
+                         + f"; sc_client_id={'yes' if sc else 'no'}")
+            self._ui(finish)
+
+        threading.Thread(target=worker, daemon=True).start()
+        return win
+
+    # ============================================================
     # НАСТРОЙКИ (шестерёнка ⚙) — очередь, fallback и иконки
     # ============================================================
     def _open_settings(self):
@@ -3901,10 +4037,13 @@ class MusicPlayer:
         from youtube_api import _version_tuple, MIN_YTDLP_VERSION
 
         def _set_ytdlp_ver_label(ver):
-            vt = _version_tuple(ver)
-            old = bool(vt) and vt < MIN_YTDLP_VERSION
-            ytdlp_ver_lbl.configure(text=self.t("set_ytdlp_ver", ver or "?")
-                                    + (self.t("set_ytdlp_old") if old else ""))
+            try:
+                vt = _version_tuple(ver)
+                old = bool(vt) and vt < MIN_YTDLP_VERSION
+                ytdlp_ver_lbl.configure(text=self.t("set_ytdlp_ver", ver or "?")
+                                        + (self.t("set_ytdlp_old") if old else ""))
+            except tk.TclError:
+                pass  # окно настроек закрыли до ответа воркера
 
         ytdlp_btn = dlg(tk.Button(win, text=self.t("set_ytdlp_update"),
                         bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
@@ -4019,6 +4158,13 @@ class MusicPlayer:
             log_info(f"[CACHE] Очищено из настроек: {freed} MB")
 
         dlg(tk.Button(win, text=self.t("set_cache_clear"), command=_clear_cache_click,
+                  bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
+                  font=(self.ui_family, 9), padx=10, pady=3),
+                  bg="btn_bg", fg="fg").pack(anchor="w", padx=16, pady=(2, 0))
+
+        # v1.3.26: самодиагностика — «фичи не работают» превращается в видимый
+        # ответ, какой источник жив, а какой недоступен на этой машине
+        dlg(tk.Button(win, text=self.t("diag_btn"), command=lambda: self._net_diagnostics(win),
                   bg=COLORS["btn_bg"], fg=COLORS["fg"], relief=tk.FLAT, cursor="hand2",
                   font=(self.ui_family, 9), padx=10, pady=3),
                   bg="btn_bg", fg="fg").pack(anchor="w", padx=16, pady=(2, 0))
