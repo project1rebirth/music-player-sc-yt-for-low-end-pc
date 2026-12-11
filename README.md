@@ -6,8 +6,15 @@
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Лицензия](https://img.shields.io/badge/лицензия-MIT-green)
 ![Тесты](https://img.shields.io/badge/тесты-800%2B%20проверок-brightgreen)
+![CI](https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc/actions/workflows/ci.yml/badge.png)
 
 Легковесный музыкальный плеер для low-end ПК (Windows 10 1607+ и Linux). Смысл проекта: на слабой машине с 2–4 ГБ ОЗУ плеер почти не потребляет память и CPU — чтобы можно было играть в игры под музыку.
+
+## Скачать (без установки)
+
+- **EXE одним файлом**: [MusicPlayer portable для Windows](https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc/releases/latest) — скачал zip, распаковал, запустил. Python и ffmpeg не нужны.
+- **Через winget** (когда PR примут): `winget install Project1Rebirth.MusicPlayer`
+- **Через scoop**: `scoop bucket add extras && scoop install musicplayer` (когда PR примут)
 
 ## Скриншоты
 

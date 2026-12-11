@@ -6,8 +6,15 @@
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-800%2B%20checks-brightgreen)
+![CI](https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc/actions/workflows/ci.yml/badge.png)
 
 A lightweight music player for low-end PCs (Windows 10 1607+ and Linux). The point: on a weak machine with 2–4 GB of RAM the player barely touches memory or CPU — so you can play games while listening to music.
+
+## Download (no installation)
+
+- **Single EXE**: [MusicPlayer portable for Windows](https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc/releases/latest) — download the zip, unzip, run. No Python, no ffmpeg needed.
+- **Via winget** (once the PR lands): `winget install Project1Rebirth.MusicPlayer`
+- **Via scoop**: `scoop bucket add extras && scoop install musicplayer` (once the PR lands)
 
 ## Screenshots
 
