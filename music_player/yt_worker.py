@@ -20,6 +20,8 @@ yt_dlp импортируется лениво ВНУТРИ функций, по
                                                                   "backend": "web"|"music",
                                                                   "ytdlp_version": "..."}
   channel  {"channel_id": str, "limit": int}                   -> {"status":"ok","tracks":[...]}   (профиль артиста)
+  playlist {"url": str, "limit": int}                          -> {"status":"ok","name": str,
+                                                                  "tracks":[...]}   (импорт плейлистов, v1.3.28)
   download {"url", "base_path", "opts": {...yt-dlp opts...}}   -> {"status":"ok","path":...}
                                                                 | {"status":"age_restricted"}
                                                                 | {"status":"error","err":...}
@@ -231,6 +233,44 @@ def cmd_channel(params, emit=None):
 
 
 # ============================================================
+# ПЛЕЙЛИСТ ПО ССЫЛКЕ (v1.3.28, импорт плейлистов):
+# flat-извлечение без скачивания — названия/каналы/длительности
+# ============================================================
+def cmd_playlist(params, emit=None):
+    import yt_dlp
+
+    limit = int(params.get("limit") or 500)
+    url = str(params.get("url") or "").strip()
+    if not url:
+        return {"status": "error", "err": "пустой url"}
+    opts = {
+        "nocheckcertificate": True,
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": False,          # ТУТ нужен плейлист целиком
+        "noprogress": True,
+        "socket_timeout": 20,
+        "retries": 2,
+        "extract_flat": True,
+        "playlistend": limit,
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+
+    entries = list((info or {}).get("entries") or [])
+    # возможна вложенность: entry -> "entries" (альбомы/каналы) — разворачиваем один уровень
+    flat = []
+    for e in entries:
+        if e and isinstance(e.get("entries"), list):
+            flat.extend(e2 for e2 in e["entries"] if e2)
+        elif e:
+            flat.append(e)
+    tracks = [_entry_to_track(e) for e in flat[:limit] if e and e.get("title")]
+    return {"status": "ok", "name": (info or {}).get("title") or "",
+            "tracks": tracks, "ytdlp_version": _ytdlp_version()}
+
+
+# ============================================================
 # СКАЧИВАНИЕ (одна попытка; цепочка клиентов — в главном процессе)
 # ============================================================
 def _finalize_download(info, base_path):
@@ -313,6 +353,8 @@ def run_params(params, emit=None):
         return cmd_search(params, emit)
     if cmd == "channel":
         return cmd_channel(params, emit)
+    if cmd == "playlist":
+        return cmd_playlist(params, emit)
     if cmd == "version":
         return cmd_version(params, emit)
     if cmd == "download":

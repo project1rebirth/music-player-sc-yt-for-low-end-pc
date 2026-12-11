@@ -1,6 +1,30 @@
 """
-LRed (LowRamed Music Player) v1.3.27 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+LRed (LowRamed Music Player) v1.3.28 (8 Engines + Playlist Import + Favorites Fix + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius + HearThis + ccMixter
+v1.3.28: вкладка «♦ Плейлисты» — импорт плейлистов из сервисов и файлов:
+по ссылке (YouTube/YouTube Music через yt-dlp, Spotify через публичную
+embed-страницу, Deezer через публичный API — без ключей и логина), файлом
+(M3U/M3U8, PLS, XSPF, CSV Exportify, TXT, JSON — экспорт VLC/foobar2000/
+MediaMonkey и почти всех онлайн-конвертеров) и вставкой списка
+«Исполнитель - Трек» (VK Музыка, Яндекс Музыка, Apple Music — то, что
+экспортом не вытащить). Пункты автоматически подбираются в источниках
+плеера (YouTube полными, дальше Deezer/Audius/HearThis) в фоновом потоке
+с кнопкой «Стоп»; неподобранное видно честно. Двойной клик по неподобранному
+подбирает и играет сразу. Локальные mp3 и радио-стримы из M3U/PLS играются
+напрямую (source=local/stream). Экспорт обратно в M3U/TXT/JSON (ПКМ по
+плейлисту); JSON-экспорт переносится между машинами с подобранными треками.
+Хранение playlists.json (+бэкап) в APP_DIR, атомарная запись, дедуп по имени.
+ИСПРАВЛЕНО ИЗБРАННОЕ: favorites.json/history.json жили рядом с кодом — в
+переносимой сборке (PyInstaller) это каталог _internal/временная папка и
+избранное терялось при перезапуске/обновлении; теперь пишутся в APP_DIR
+(рядом с config.json) с автоматическим переносом старых данных. Битые
+записи (без title/duration_str — старые версии JSON) больше не роняют
+вкладку (нормализация при загрузке), бэкап создаётся и при первой записи,
+дедуп по (id, source) сравнивает ключи как строки (id бывают int и str),
+add() сохраняет artist_id и stream_url.
+yt_worker: новая команда playlist (flat-извлечение плейлиста без скачивания).
+
+v1.3.27: ренейм проекта — LRed (LowRamed Music Player).
 v1.3.24: переносимая сборка Windows (MusicPlayer.exe, PyInstaller через GitHub
 Actions) — скачал-распаковал-запустил: Python и pip не нужны; config/лог/кэш
 живут рядом с exe, yt-dlp-воркер работает внутри того же exe (флаг --yt-worker),
@@ -35,6 +59,8 @@ Low-end: yt-dlp живёт в отдельном процессе, ОЗУ-кэш
 """
 import os
 import sys
+import re
+import json
 import queue
 import time
 import urllib.request
@@ -42,7 +68,7 @@ import threading
 import subprocess   # кнопка «Обновить yt-dlp» в ⚙ (v1.3.22)
 import gc  # размет мусора после тяжёлых пайплайнов (PIL/Tk циклы) — только после крупных событий
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 from PIL import Image, ImageTk
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -61,6 +87,10 @@ from audio_player import AudioPlayer, CANCELLED
 from metadata_api import MetadataFetcher
 from favorites_manager import FavoritesManager
 from history import HistoryManager
+from playlist_manager import PlaylistManager
+from playlist_import import (from_url as pl_from_url, from_file as pl_from_file,
+                             from_text as pl_from_text, match_entry as pl_match_entry,
+                             detect_url as pl_detect_url)
 from artist_profile import ArtistProfiles, REASON_NO_ID
 from recommendations import RecommendationsFeed, MAX_SEEDS
 from lyrics import LyricsFetcher, LyricsPanel
@@ -80,7 +110,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-VERSION = "1.3.27"
+VERSION = "1.3.28"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -98,6 +128,12 @@ SOURCES = (
 SOURCE_KEYS = tuple(k for _, k, _ in SOURCES)
 SOURCE_LABELS = {k: lbl for _, k, lbl in SOURCES}
 SOURCE_DISPLAY = {k: disp for disp, k, _ in SOURCES}   # key -> полное имя (v1.3.22)
+# «local» и «stream» — локальные файлы и интернет-стримы из импортированных
+# M3U/XSPF/PLS (v1.3.28): играются напрямую (play_file / play_url), в поиске
+# не участвуют и в комбобокс не входят.
+SOURCE_KEYS = SOURCE_KEYS + ("local", "stream")
+SOURCE_LABELS["local"] = "📁"
+SOURCE_LABELS["stream"] = "🌐"
 
 # Лента рекомендаций (v1.3.22): сколько пунктов показываем; семена — из
 # избранного И недавней истории прослушиваний (реальный капа — MAX_SEEDS
@@ -299,6 +335,60 @@ I18N = {
         "cache_confirm": "Очистить весь кэш (аудио, обложки, тексты)?",
         "search_cached": "{}: {} треков (из кэша, свежее {} сек назад)",
         "rec_hearthis": "fallback HearThis",
+        # ===== ПЛЕЙЛИСТЫ (v1.3.28): импорт из сервисов/файлов/текста =====
+        "pl_tab": "\u2666 Плейлисты",
+        "pl_import": "Импорт…", "pl_play": "Играть всё",
+        "pl_match": "Подобрать треки", "pl_stop": "Стоп",
+        "pl_delete": "Удалить плейлист",
+        "pl_count": "Плейлистов: {}",
+        "pl_empty": "Плейлистов нет — нажмите «Импорт»",
+        "pl_no_sel": "Плейлист не выбран",
+        "pl_tracks": "Треков: {} | Подобрано: {}",
+        "tooltip_pl_import": "Импорт плейлиста из ссылки/файла/текста",
+        "tooltip_pl_play": "Воспроизвести плейлист (подобранные треки)",
+        "tooltip_pl_match": "Найти треки в источниках плеера",
+        "tooltip_pl_delete": "Удалить выбранный плейлист",
+        "pl_dlg_title": "Импорт плейлиста",
+        "pl_dlg_url_lbl": "Ссылка на плейлист (YouTube / Spotify / Deezer):",
+        "pl_dlg_url_ph": "https://open.spotify.com/playlist/...",
+        "pl_dlg_file_lbl": "Или файл плейлиста (M3U / PLS / XSPF / CSV / TXT / JSON):",
+        "pl_dlg_file_btn": "Выбрать файл…",
+        "pl_dlg_text_lbl": "Или вставьте список «Исполнитель - Трек» (VK / Яндекс / Apple Music):",
+        "pl_dlg_text_ph": "Радио فعал - Облака\nSkillet - Monster",
+        "pl_dlg_hint": ("По ссылке: YouTube / Spotify (публичные) / Deezer.\n"
+                        "Файлы берите экспортом из других плееров и сервисов.\n"
+                        "Для остального — скопируйте треки списком и вставьте текстом."),
+        "pl_dlg_import": "Импорт",
+        "pl_dlg_cancel": "Отмена",
+        "pl_importing": "Импорт плейлиста…",
+        "pl_import_ok": "Импортировано: «{}» — {} треков",
+        "pl_import_fail": "Импорт не удался: {}",
+        "pl_import_empty": "Импорт вернул пустой список",
+        "pl_del_confirm": "Удалить плейлист «{}»?",
+        "pl_match_start": "Подбор треков плейлиста…",
+        "pl_match_progress": "Подбор: {}/{} | {}",
+        "pl_match_done": "Подбор завершён: {} из {} треков найдено",
+        "pl_match_stopped": "Подбор остановлен: {} из {}",
+        "pl_play_ok": "Плейлист «{}»: {} треков ({} не подобраны)",
+        "pl_no_matched": "В плейлисте нет подобранных треков — сначала «Подобрать треки»",
+        "pl_ctx_play": "Воспроизвести",
+        "pl_ctx_fav": "Добавить в избранное",
+        "pl_ctx_remove": "Убрать из плейлиста",
+        "pl_ctx_info": "О треке",
+        "pl_ctx_export": "Экспорт…",
+        "pl_export_m3u": "Плейлист M3U (*.m3u)",
+        "pl_export_txt": "Список TXT (*.txt)",
+        "pl_export_json": "Экспорт LRed JSON (*.json)",
+        "pl_export_ok": "Экспортировано: {}",
+        "pl_export_fail": "Экспорт не удался: {}",
+        "pl_status_found": "найден ({})",
+        "pl_status_none": "не найден",
+        "pl_status_local": "локальный файл",
+        "pl_added_fav": "Добавлено в избранное: {}",
+        "pl_removed": "Убрано из плейлиста: {}",
+        "pl_auto_match": "Подбираем «{}»…",
+        "pl_auto_match_fail": "«{}» не найден в источниках",
+        "pl_stream": "стрим",
     },
     "en": {
         "search_tab": "\U0001F50D Search", "fav_tab": "\u2665 Favorites",
@@ -451,6 +541,60 @@ I18N = {
         "cache_confirm": "Clear the whole cache (audio, covers, lyrics)?",
         "search_cached": "{}: {} tracks (from cache, {} sec ago)",
         "rec_hearthis": "HearThis fallback",
+        # ===== PLAYLISTS (v1.3.28): import from services / files / text =====
+        "pl_tab": "\u2666 Playlists",
+        "pl_import": "Import…", "pl_play": "Play all",
+        "pl_match": "Match tracks", "pl_stop": "Stop",
+        "pl_delete": "Delete playlist",
+        "pl_count": "Playlists: {}",
+        "pl_empty": "No playlists yet — press Import",
+        "pl_no_sel": "No playlist selected",
+        "pl_tracks": "Tracks: {} | Matched: {}",
+        "tooltip_pl_import": "Import a playlist from a link / file / text",
+        "tooltip_pl_play": "Play the playlist (matched tracks)",
+        "tooltip_pl_match": "Find the tracks in player's sources",
+        "tooltip_pl_delete": "Delete the selected playlist",
+        "pl_dlg_title": "Import playlist",
+        "pl_dlg_url_lbl": "Playlist link (YouTube / Spotify / Deezer):",
+        "pl_dlg_url_ph": "https://open.spotify.com/playlist/...",
+        "pl_dlg_file_lbl": "Or a playlist file (M3U / PLS / XSPF / CSV / TXT / JSON):",
+        "pl_dlg_file_btn": "Choose file…",
+        "pl_dlg_text_lbl": "Or paste an 'Artist - Track' list (VK / Yandex / Apple Music):",
+        "pl_dlg_text_ph": "Artist One - Clouds\nSkillet - Monster",
+        "pl_dlg_hint": ("Links: YouTube / Spotify (public) / Deezer.\n"
+                        "Files: use playlists exported from other players/services.\n"
+                        "Otherwise — copy the track list and paste it as text."),
+        "pl_dlg_import": "Import",
+        "pl_dlg_cancel": "Cancel",
+        "pl_importing": "Importing playlist…",
+        "pl_import_ok": "Imported: «{}» — {} tracks",
+        "pl_import_fail": "Import failed: {}",
+        "pl_import_empty": "Import returned an empty list",
+        "pl_del_confirm": "Delete playlist «{}»?",
+        "pl_match_start": "Matching playlist tracks…",
+        "pl_match_progress": "Matching: {}/{} | {}",
+        "pl_match_done": "Matching done: {} of {} tracks found",
+        "pl_match_stopped": "Matching stopped: {} of {}",
+        "pl_play_ok": "Playlist «{}»: {} tracks ({} unmatched)",
+        "pl_no_matched": "No matched tracks in the playlist — use Match tracks first",
+        "pl_ctx_play": "Play",
+        "pl_ctx_fav": "Add to favorites",
+        "pl_ctx_remove": "Remove from playlist",
+        "pl_ctx_info": "Track info",
+        "pl_ctx_export": "Export…",
+        "pl_export_m3u": "M3U playlist (*.m3u)",
+        "pl_export_txt": "TXT list (*.txt)",
+        "pl_export_json": "LRed JSON export (*.json)",
+        "pl_export_ok": "Exported: {}",
+        "pl_export_fail": "Export failed: {}",
+        "pl_status_found": "found ({})",
+        "pl_status_none": "not found",
+        "pl_status_local": "local file",
+        "pl_added_fav": "Added to favorites: {}",
+        "pl_removed": "Removed from playlist: {}",
+        "pl_auto_match": "Matching «{}»…",
+        "pl_auto_match_fail": "«{}» not found in sources",
+        "pl_stream": "stream",
     }
 }
 
@@ -582,6 +726,14 @@ class LRed:
         self.fav_mgr = FavoritesManager()
         # История прослушиваний (v1.3.22): семена ленты + исключение услышанного
         self.hist_mgr = HistoryManager()
+        # Плейлисты (v1.3.28): импорт из сервисов/файлов/текста + подбор треков
+        self.pl_mgr = PlaylistManager()
+        self._pl_selected_id = None    # id выбранного плейлиста на вкладке
+        self._pl_entries = []          # пункты выбранного плейлиста (для тултипов/подсветки)
+        self._pl_matching = False      # идёт ли подбор в фоне
+        self._pl_match_cancel = False  # кнопка «Стоп»
+        self._pl_match_seq = 0         # поколение подбора (импорт нового — отмена старого)
+        self._pl_auto_seq = 0          # поколение автоподбора одного трека (двойной клик)
         # Профиль артиста (v1.3.22): единый диспетчер треков автора по artist_id
         self.artist_profiles = ArtistProfiles(
             yt_api=self.yt_api, sc_api=self.sc_api, au_api=self.au_api,
@@ -675,7 +827,9 @@ class LRed:
         log_info(f"[INFO] Launch v{VERSION} | Lang:{self.lang} | Setup:{'done' if self.config.get('setup_done') else 'skip'}")
         log_info(f"[INFO] {src_status} | Meta:ON | Fav:{len(self.fav_mgr.get_all())}")
         self._ui_set_status(
-            f"{src_status} | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | ✨:{len(self._feed_results)} | Cache:{get_cache_size_mb()}MB"
+            f"{src_status} | Meta:ON | ♥:{len(self.fav_mgr.get_all())} | "
+            f"♫:{len(self.pl_mgr.get_all())} | ✨:{len(self._feed_results)} | "
+            f"Cache:{get_cache_size_mb()}MB"
         )
 
     def t(self, key, *args):
@@ -1248,6 +1402,102 @@ class LRed:
         # Ленивая загрузка ленты: сеть ходит только при первом открытии вкладки
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
+        # ===== ПЛЕЙЛИСТЫ (v1.3.28): импорт из сервисов/файлов/текста =====
+        pl_tab = self._reg(tk.Frame(self.notebook, bg=COLORS["bg"]), bg="bg")
+        self.notebook.add(pl_tab, text=self.t("pl_tab"))
+
+        pl_top = self._reg(tk.Frame(pl_tab, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
+        pl_top.pack(fill=tk.X)
+
+        self.pl_import_btn = self._make_fa_btn(pl_top, FA["pl_import"], self._open_pl_import_dialog,
+                                               font=self.fa_font_big, padx=10)
+        self.pl_import_btn.pack(side=tk.LEFT, padx=(0, 6))
+        self._add_tooltip(self.pl_import_btn, "tooltip_pl_import")
+
+        self.pl_play_btn = self._make_fa_btn(pl_top, FA["fav_play_all"], self.play_selected_playlist,
+                                             font=self.fa_font_big, padx=10)
+        self.pl_play_btn.pack(side=tk.LEFT, padx=6)
+        self._add_tooltip(self.pl_play_btn, "tooltip_pl_play")
+
+        self.pl_match_btn = self._make_fa_btn(pl_top, FA["pl_match"], self._pl_toggle_match,
+                                              font=self.fa_font_big, padx=10)
+        self.pl_match_btn.pack(side=tk.LEFT, padx=6)
+        self._add_tooltip(self.pl_match_btn, "tooltip_pl_match")
+
+        self.pl_del_btn = self._make_fa_btn(pl_top, FA["fav_del"], self._pl_delete_selected,
+                                            font=self.fa_font_big, padx=10)
+        self.pl_del_btn.pack(side=tk.LEFT, padx=6)
+        self._add_tooltip(self.pl_del_btn, "tooltip_pl_delete")
+
+        self.pl_count_label = self._reg(tk.Label(pl_top, text="", bg=COLORS["bg"],
+                                                 fg=COLORS["fg_secondary"],
+                                                 font=(self.ui_family, 9)), bg="bg", fg="fg_secondary")
+        self.pl_count_label.pack(side=tk.RIGHT)
+
+        pl_body = self._reg(tk.Frame(pl_tab, bg=COLORS["bg"]), bg="bg")
+        pl_body.pack(fill=tk.BOTH, expand=True)
+
+        # --- слева: список плейлистов ---
+        pl_left = self._reg(tk.Frame(pl_body, bg=COLORS["bg_secondary"], padx=2, pady=2),
+                            bg="bg_secondary")
+        pl_left.pack(side=tk.LEFT, fill=tk.Y, padx=(12, 6), pady=(0, 6))
+
+        self.pl_tree = ttk.Treeview(pl_left, columns=("name", "count"), show="headings",
+                                    style="Custom.Treeview", selectmode="browse", height=16)
+        self.pl_tree.heading("name", text=self.t("pl_tab"), anchor=tk.W)
+        self.pl_tree.heading("count", text="#", anchor=tk.CENTER)
+        self.pl_tree.column("name", width=180, minwidth=140, anchor=tk.W)
+        self.pl_tree.column("count", width=36, minwidth=36, anchor=tk.CENTER)
+        self.pl_tree.tag_configure("even", background=COLORS["zebra"])
+        self.pl_tree.tag_configure("odd", background=COLORS["bg_secondary"])
+        self.pl_tree.pack(side=tk.LEFT, fill=tk.Y, expand=True)
+        pl_lsb = ttk.Scrollbar(pl_left, orient=tk.VERTICAL, command=self.pl_tree.yview,
+                               style="Custom.Vertical.TScrollbar")
+        self.pl_tree.configure(yscrollcommand=pl_lsb.set)
+        pl_lsb.pack(side=tk.RIGHT, fill=tk.Y)
+        self.pl_tree.bind("<<TreeviewSelect>>", self._on_pl_list_select)
+        self.pl_tree.bind("<Button-3>", self._show_pl_list_context)
+
+        # --- справа: треки выбранного плейлиста ---
+        pl_right = self._reg(tk.Frame(pl_body, bg=COLORS["bg_secondary"]), bg="bg_secondary")
+        pl_right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 12), pady=(0, 6))
+
+        pl_cols = ("#", "artist", "title", "duration", "status")
+        self.pl_track_tree = ttk.Treeview(pl_right, columns=pl_cols, show="headings",
+                                          style="Custom.Treeview", selectmode="browse")
+        self.pl_track_tree.heading("#", text=self.t("col_num"), anchor=tk.W)
+        self.pl_track_tree.heading("artist", text=self.t("col_artist"), anchor=tk.W)
+        self.pl_track_tree.heading("title", text=self.t("col_title"), anchor=tk.W)
+        self.pl_track_tree.heading("duration", text=self.t("col_dur"), anchor=tk.CENTER)
+        self.pl_track_tree.heading("status", text=self.t("col_src"), anchor=tk.CENTER)
+        self.pl_track_tree.column("#", width=35, minwidth=35, anchor=tk.W)
+        self.pl_track_tree.column("artist", width=190, minwidth=110, anchor=tk.W)
+        self.pl_track_tree.column("title", width=330, minwidth=180, anchor=tk.W)
+        self.pl_track_tree.column("duration", width=55, minwidth=55, anchor=tk.CENTER)
+        self.pl_track_tree.column("status", width=90, minwidth=70, anchor=tk.CENTER)
+        self.pl_track_tree.tag_configure("even", background=COLORS["zebra"])
+        self.pl_track_tree.tag_configure("odd", background=COLORS["bg_secondary"])
+        self.pl_track_tree.tag_configure("playing", foreground=COLORS["accent"])
+        self.pl_track_tree.tag_configure("missed", foreground=COLORS["fg_secondary"])
+        self.pl_track_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        pl_tsb = ttk.Scrollbar(pl_right, orient=tk.VERTICAL, command=self.pl_track_tree.yview,
+                               style="Custom.Vertical.TScrollbar")
+        self.pl_track_tree.configure(yscrollcommand=pl_tsb.set)
+        pl_tsb.pack(side=tk.RIGHT, fill=tk.Y)
+        self.pl_track_tree.bind("<Double-1>", self._on_pl_track_double_click)
+        self.pl_track_tree.bind("<Return>", self._on_pl_track_double_click)
+        self.pl_track_tree.bind("<Button-3>", self._show_pl_track_context)
+        self._bind_row_tooltips(self.pl_track_tree, lambda: self._pl_entries)
+
+        self.pl_tracks_count_label = self._reg(tk.Label(pl_tab, text="", bg=COLORS["bg"],
+                                                        fg=COLORS["fg_secondary"],
+                                                        font=(self.ui_family, 9)), bg="bg",
+                                               fg="fg_secondary")
+        self.pl_tracks_count_label.pack(fill=tk.X, padx=12, pady=(0, 6))
+
+        # (refresh_playlists зовётся в конце _build_ui — вместе с refresh_favorites,
+        # когда статус-бар уже создан)
+
         # ===== МЕТАДАННЫЕ: карточка трека (обложка + альбом/год/жанры/био) =====
         meta_panel = self._reg(tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=10),
                                bg="bg_secondary")
@@ -1469,7 +1719,30 @@ class LRed:
         self.feed_context.add_command(label=self.t("context_artist"), command=self._open_artist_from_feed)
         self.feed_context.add_command(label=self.t("info"), command=self._show_info_from_feed)
 
+        # Контекстное меню плейлистов (v1.3.28): трек в плейлисте
+        self.pl_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
+                                   fg=COLORS["fg"], activebackground=COLORS["hover"],
+                                   activeforeground=COLORS["fg"]),
+                                   bg="bg_tertiary", fg="fg", activebackground="hover", activeforeground="fg")
+        self.pl_context.add_command(label=self.t("pl_ctx_play"), command=self._on_pl_track_double_click)
+        self.pl_context.add_command(label=self.t("pl_ctx_fav"), command=self._pl_add_track_to_fav)
+        self.pl_context.add_command(label=self.t("pl_ctx_remove"), command=self._pl_remove_track)
+        self.pl_context.add_command(label=self.t("pl_ctx_info"), command=self._show_info_from_playlist)
+
+        # Контекстное меню списка плейлистов: экспорт в три формата
+        self.pl_list_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
+                                        fg=COLORS["fg"], activebackground=COLORS["hover"],
+                                        activeforeground=COLORS["fg"]),
+                                        bg="bg_tertiary", fg="fg", activebackground="hover", activeforeground="fg")
+        self.pl_list_context.add_command(label=self.t("pl_export_m3u"),
+                                         command=lambda: self._pl_export_dialog("m3u"))
+        self.pl_list_context.add_command(label=self.t("pl_export_txt"),
+                                         command=lambda: self._pl_export_dialog("txt"))
+        self.pl_list_context.add_command(label=self.t("pl_export_json"),
+                                         command=lambda: self._pl_export_dialog("json"))
+
         self.refresh_favorites()
+        self.refresh_playlists()
 
         # Панель текста песни: восстановим, если была открыта при прошлом закрытии
         if self._lyrics_open:
@@ -1793,7 +2066,12 @@ class LRed:
         lbl_map = SOURCE_LABELS
         for i, t in enumerate(tracks, 1):
             lbl = lbl_map.get(t.get("source", ""), "?")
-            self.fav_tree.insert("", tk.END, values=(i, t["artist"], t["title"], t["duration_str"], lbl),
+            # .get() вместо прямых индексаций: запись без какого-то поля
+            # (старый JSON/ручная правка) не должна ронять всю вкладку
+            artist = str(t.get("artist") or "Unknown")
+            title = str(t.get("title") or "Unknown")
+            dur = str(t.get("duration_str") or "0:00")
+            self.fav_tree.insert("", tk.END, values=(i, artist, title, dur, lbl),
                                  tags=(str(i-1), "even" if (i-1) % 2 == 0 else "odd"))
         self.fav_count_label.configure(text=self.t("fav_count", len(tracks)))
         # Не затираем статус «Сейчас играет» / «Добавлено: ...» при воспроизведении
@@ -1912,6 +2190,15 @@ class LRed:
                 except:
                     pass
 
+    def _track_key_of_item(self, obj):
+        """Ключ для подсветки: в дереве плейлиста лежат ПУНКТЫ (artist/title/
+        matched), а не треки — ключ берём из подобранного трека."""
+        if isinstance(obj, dict) and obj.get("matched") and not obj.get("source"):
+            return self._track_key(obj["matched"])
+        if isinstance(obj, dict) and obj.get("local_path") and not obj.get("source"):
+            return self._track_key({"source": "local", "id": "local:" + os.path.basename(obj["local_path"])})
+        return self._track_key(obj)
+
     def _highlight_playing(self):
         """Подсвечивает играющий трек в деревьях поиска и избранного.
         Сохраняет зебру-тег строки (цвет фона чётных строк)."""
@@ -1927,7 +2214,8 @@ class LRed:
             except Exception:
                 pass
         for tree, results in ((self.tree, self.current_results), (self.fav_tree, self._fav_results),
-                              (self.rec_tree, self._feed_results)) + tuple(extra):
+                              (self.rec_tree, self._feed_results),
+                              (self.pl_track_tree, self._pl_entries)) + tuple(extra):
             try:
                 tree.tag_configure("playing", foreground=COLORS["accent"])
                 for item in tree.get_children():
@@ -1937,7 +2225,7 @@ class LRed:
                     data_idx = tags[0]
                     try:
                         tr = results[int(data_idx)]
-                        is_playing = playing_key is not None and self._track_key(tr) == playing_key
+                        is_playing = playing_key is not None and self._track_key_of_item(tr) == playing_key
                     except Exception:
                         is_playing = False
                     zebra = "even" if int(data_idx) % 2 == 0 else "odd"
@@ -1955,6 +2243,516 @@ class LRed:
             self.refresh_favorites()
             self._refresh_search_hearts()
             self.status_label.configure(text=self.t("fav_cleared"))
+
+    # ============================================================
+    # ПЛЕЙЛИСТЫ (v1.3.28): импорт из сервисов (YouTube/Spotify/Deezer),
+    # файлов (M3U/PLS/XSPF/CSV/TXT/JSON) и вставленного текста; подбор
+    # треков в источниках плеера идёт в фоне, matched-треки играются
+    # как обычная очередь. Локальные mp3 из M3U/XSPF играются напрямую.
+    # ============================================================
+    def refresh_playlists(self):
+        """Перестраивает левый список плейлистов + правую таблицу треков."""
+        for item in self.pl_tree.get_children():
+            self.pl_tree.delete(item)
+        lists = self.pl_mgr.get_all()
+        for i, p in enumerate(lists):
+            self.pl_tree.insert("", tk.END, values=(p["name"], len(p["entries"])),
+                                tags=(p["id"], "even" if i % 2 == 0 else "odd"))
+            if p["id"] == self._pl_selected_id:
+                self.pl_tree.selection_set(self.pl_tree.get_children()[-1])
+        if self._pl_selected_id and not any(p["id"] == self._pl_selected_id for p in lists):
+            self._pl_selected_id = None
+        self.pl_count_label.configure(text=self.t("pl_count", len(lists)))
+        self._refresh_pl_tracks()
+        # Статус-бар: счётчик плейлистов рядом с ♥/✨, если не играет музыка
+        # (status_label создаётся позже вкладки — на ранних вызовах пропускаем)
+        sl = getattr(self, "status_label", None)
+        if sl is not None and not (self.player.is_playing or self.player.is_paused):
+            sc_ok = self.t("status_ok") if self.sc_api.client_id else self.t("status_no")
+            sl.configure(
+                text=f"SC:{sc_ok} BC:OK YT:OK DZ:OK iT:OK AU:OK HT:OK CC:OK | Meta:ON | "
+                     f"♥:{len(self.fav_mgr.get_all())} | ♫:{len(lists)} | ✨:{len(self._feed_results)} | "
+                     f"Cache:{get_cache_size_mb()}MB"
+            )
+
+    def _pl_selected_playlist(self):
+        """Плейлист, выбранный в левом списке (копия), или None."""
+        if not self._pl_selected_id:
+            return None
+        return self.pl_mgr.get(self._pl_selected_id)
+
+    def _pl_status_text(self, entry):
+        """Подпись в колонке «статус»: что с пунктом плейлиста."""
+        if entry.get("stream"):
+            return self.t("pl_stream")
+        if entry.get("local_path"):
+            return self.t("pl_status_local")
+        m = entry.get("matched")
+        if m and m.get("source"):
+            return self.t("pl_status_found", SOURCE_LABELS.get(m.get("source"), m.get("source")))
+        return self.t("pl_status_none")
+
+    def _refresh_pl_tracks(self):
+        for item in self.pl_track_tree.get_children():
+            self.pl_track_tree.delete(item)
+        pl = self._pl_selected_playlist()
+        if not pl:
+            self._pl_entries = []
+            self.pl_tracks_count_label.configure(text=self.t("pl_empty"))
+            return
+        self._pl_entries = pl["entries"]
+        matched_n = 0
+        for i, e in enumerate(pl["entries"], 1):
+            m = e.get("matched") or {}
+            artist = str(e.get("artist") or (m.get("artist") if m else "") or "Unknown")
+            title = str(e.get("title") or (m.get("title") if m else "") or "Unknown")
+            dur = str(e.get("duration_str") or (m.get("duration_str") if m else "") or "0:00")
+            if m:
+                matched_n += 1
+            tags = (str(i - 1), "even" if (i - 1) % 2 == 0 else "odd")
+            if not m and not e.get("local_path") and not e.get("stream"):
+                tags += ("missed",)
+            self.pl_track_tree.insert("", tk.END, values=(i, artist, title, dur,
+                                                          self._pl_status_text(e)), tags=tags)
+        self.pl_tracks_count_label.configure(text=self.t("pl_tracks", len(pl["entries"]), matched_n))
+        self._highlight_playing()
+
+    def _on_pl_list_select(self, event=None):
+        sel = self.pl_tree.selection()
+        if not sel:
+            return
+        tags = self.pl_tree.item(sel[0]).get("tags") or []
+        if tags:
+            self._pl_selected_id = tags[0]
+            self._refresh_pl_tracks()
+
+    def _show_pl_list_context(self, event):
+        row = self.pl_tree.identify_row(event.y)
+        if row:
+            self.pl_tree.selection_set(row)
+            self._on_pl_list_select()
+            self.pl_list_context.post(event.x_root, event.y_root)
+
+    def _show_pl_track_context(self, event):
+        row = self.pl_track_tree.identify_row(event.y)
+        if row:
+            self.pl_track_tree.selection_set(row)
+            self.pl_context.post(event.x_root, event.y_root)
+
+    # ---------- импорт ----------
+
+    def _open_pl_import_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title(self.t("pl_dlg_title"))
+        win.configure(bg=COLORS["bg"])
+        win.transient(self.root)
+        win.resizable(False, False)
+        self._dialog_themed = []
+        dlg = lambda w, **spec: self._dialog_themed.append((w, spec)) or w
+        win.bind("<Destroy>", lambda e: setattr(self, "_dialog_themed", []) if e.widget is win else None)
+
+        file_var = tk.StringVar()
+        url_var = tk.StringVar()
+
+        dlg(tk.Label(win, text=self.t("pl_dlg_url_lbl"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                     font=(self.ui_family, 9), anchor="w"),
+            bg="bg", fg="fg_secondary").pack(fill="x", padx=16, pady=(14, 2))
+        url_entry = dlg(tk.Entry(win, textvariable=url_var, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+                          insertbackground=COLORS["fg"], font=(self.ui_family, 10), relief=tk.FLAT,
+                          highlightthickness=1, highlightcolor=COLORS["accent"],
+                          highlightbackground=COLORS["border"]),
+                        bg="bg_tertiary", fg="fg", insertbackground="fg",
+                        highlightbackground="border")
+        url_entry.pack(fill="x", padx=16, ipady=4)
+
+        dlg(tk.Label(win, text=self.t("pl_dlg_file_lbl"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                     font=(self.ui_family, 9), anchor="w"),
+            bg="bg", fg="fg_secondary").pack(fill="x", padx=16, pady=(10, 2))
+        frow = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        frow.pack(fill="x", padx=16)
+        file_lbl = dlg(tk.Label(frow, text="", bg=COLORS["bg"], fg=COLORS["fg"],
+                     font=(self.ui_family, 9), anchor="w"),
+                     bg="bg", fg="fg")
+        file_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        def pick_file():
+            p = filedialog.askopenfilename(
+                title=self.t("pl_dlg_file_btn"),
+                filetypes=[("Playlists", "*.m3u *.m3u8 *.pls *.xspf *.csv *.txt *.json"),
+                           ("All files", "*.*")])
+            if p:
+                file_var.set(p)
+                file_lbl.configure(text=os.path.basename(p))
+        self._make_fa_btn(frow, self.t("pl_dlg_file_btn"), pick_file,
+                          font=(self.ui_family, 9)).pack(side=tk.RIGHT)
+
+        dlg(tk.Label(win, text=self.t("pl_dlg_text_lbl"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                     font=(self.ui_family, 9), anchor="w"),
+            bg="bg", fg="fg_secondary").pack(fill="x", padx=16, pady=(10, 2))
+        text_box = dlg(tk.Text(win, width=64, height=8, bg=COLORS["bg_tertiary"], fg=COLORS["fg"],
+                       insertbackground=COLORS["fg"], font=(self.ui_family, 9), relief=tk.FLAT,
+                       highlightthickness=1, highlightcolor=COLORS["accent"],
+                       highlightbackground=COLORS["border"], wrap="word"),
+                       bg="bg_tertiary", fg="fg", insertbackground="fg", highlightbackground="border")
+        text_box.pack(fill="x", padx=16)
+
+        dlg(tk.Label(win, text=self.t("pl_dlg_hint"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                     font=(self.ui_family, 8), anchor="w", justify=tk.LEFT, wraplength=560),
+            bg="bg", fg="fg_secondary").pack(fill="x", padx=16, pady=(8, 0))
+
+        status_lbl = dlg(tk.Label(win, text="", bg=COLORS["bg"], fg=COLORS["accent"],
+                       font=(self.ui_family, 9), anchor="w", wraplength=560),
+                       bg="bg", fg="accent")
+        status_lbl.pack(fill="x", padx=16, pady=(6, 0))
+
+        brow = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        brow.pack(fill="x", padx=16, pady=(10, 14))
+
+        def do_import():
+            path = file_var.get().strip()
+            url = url_var.get().strip()
+            text = text_box.get("1.0", "end").strip()
+            if not path and not url and not text:
+                return
+            import_btn.configure(state="disabled")
+            status_lbl.configure(text=self.t("pl_importing"))
+            self.status_label.configure(text=self.t("pl_importing"))
+
+            def worker():
+                name, entries, source = (None, [], None)
+                try:
+                    if path:
+                        name, entries, source = pl_from_file(path)
+                    elif url:
+                        name, entries, source = pl_from_url(url, yt_playlist_fn=self.yt_api.get_playlist)
+                    else:
+                        name, entries, source = pl_from_text(text)
+                except Exception as e:
+                    log_error("Playlist import", e)
+                    name, entries, source = None, [], None
+
+                def done():
+                    import_btn.configure(state="normal")
+                    if not entries:
+                        msg = self.t("pl_import_fail", (name or "")[:120] or self.t("pl_import_empty"))
+                        status_lbl.configure(text=msg)
+                        self.status_label.configure(text=msg)
+                        return
+                    pl_id = self.pl_mgr.create(name, entries, source=source or "manual",
+                                               source_url=url if url else "")
+                    if not pl_id:
+                        status_lbl.configure(text=self.t("pl_import_fail", self.t("pl_import_empty")))
+                        return
+                    self._pl_selected_id = pl_id
+                    self.refresh_playlists()
+                    self._highlight_playing()
+                    msg = self.t("pl_import_ok", str(name)[:60], len(entries))
+                    status_lbl.configure(text=msg)
+                    self.status_label.configure(text=msg)
+                    win.after(1200, win.destroy)
+                self._ui(done)
+            threading.Thread(target=worker, daemon=True).start()
+
+        import_btn = self._make_fa_btn(brow, self.t("pl_dlg_import"), do_import,
+                                       font=(self.ui_family, 10), accent=True)
+        import_btn.pack(side=tk.RIGHT)
+        self._make_fa_btn(brow, self.t("pl_dlg_cancel"), win.destroy,
+                          font=(self.ui_family, 10)).pack(side=tk.RIGHT, padx=(0, 8))
+
+        # живая тема/локализация у диалога уже подключены через _dialog_themed
+        win.update_idletasks()
+        try:
+            x = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_width()) // 2
+            y = self.root.winfo_rooty() + (self.root.winfo_height() - win.winfo_height()) // 2
+            win.geometry(f"+{max(0, x)}+{max(0, y)}")
+        except Exception:
+            pass
+        url_entry.focus_set()
+
+    # ---------- подбор треков (матчинг) ----------
+
+    def _pl_toggle_match(self):
+        if self._pl_matching:
+            # Финальное сообщение покажет _pl_match_finished — «Подбор остановлен»
+            self._pl_match_cancel = True
+            return
+        pl = self._pl_selected_playlist()
+        if not pl:
+            self.status_label.configure(text=self.t("pl_no_sel"))
+            return
+        self._pl_match_seq += 1
+        seq = self._pl_match_seq
+        self._pl_matching = True
+        self._pl_match_cancel = False
+        self.pl_match_btn.configure(text=self.t("pl_stop"))
+        self.status_label.configure(text=self.t("pl_match_start"))
+        threading.Thread(target=self._pl_match_worker, args=(pl["id"], seq), daemon=True).start()
+
+    def _pl_match_worker(self, pl_id, seq):
+        """Фоновый подбор: по одному пункту, ход прогресса — через _ui().
+        Отмена (кнопка «Стоп»/импорт нового плейлиста) — между треками.
+        Не найденные пункты запоминаются в failed — без этого ненайденный
+        трек выбирался бы бесконечно (зацикливание воркера на одном пункте)."""
+        total, done, found = 0, 0, 0
+        failed = set()
+        try:
+            while True:
+                if self._pl_match_cancel or seq != self._pl_match_seq:
+                    break
+                p = self.pl_mgr.get(pl_id)
+                if not p:
+                    break
+                target = next((i for i, e in enumerate(p["entries"])
+                               if not e.get("matched") and not e.get("local_path")
+                               and not e.get("stream") and i not in failed), None)
+                if target is None:
+                    break
+                e = p["entries"][target]
+                total = len(p["entries"])
+                matched = pl_match_entry(e, yt_api=self.yt_api, dz_api=self.dz_api,
+                                         au_api=self.au_api, hh_api=self.hh_api)
+                if self._pl_match_cancel or seq != self._pl_match_seq:
+                    break
+                if matched:
+                    self.pl_mgr.set_matched(pl_id, target, matched)
+                    found += 1
+                else:
+                    failed.add(target)
+                done += 1
+                cur = matched or e
+                self._ui(lambda d=done, t=total, c=cur: (
+                    self.status_label.configure(
+                        text=self.t("pl_match_progress", d, t, str(c.get("title", ""))[:40])),
+                    self._refresh_pl_tracks() if self._pl_selected_id == pl_id else None))
+        finally:
+            self._ui(lambda f=found, d=done: self._pl_match_finished(f, d, seq))
+
+    def _pl_match_finished(self, found, done, seq):
+        if seq != self._pl_match_seq:
+            return
+        stopped = self._pl_match_cancel
+        self._pl_matching = False
+        self._pl_match_cancel = False
+        self.pl_match_btn.configure(text=self.t("pl_match"))
+        self._refresh_pl_tracks()
+        if stopped:
+            self.status_label.configure(text=self.t("pl_match_stopped", found, done))
+        else:
+            self.status_label.configure(text=self.t("pl_match_done", found, done))
+        self._highlight_playing()
+
+    # ---------- воспроизведение ----------
+
+    def _pl_playable_track(self, entry):
+        """Пункт плейлиста -> трек, который умеет играть _play_track_worker:
+        matched-трек / локальный файл / интернет-стрим. None = играть нельзя."""
+        if entry.get("matched"):
+            m = entry["matched"]
+            if m.get("source") in SOURCE_KEYS and m.get("id"):
+                return m
+        if entry.get("local_path"):
+            p = entry["local_path"]
+            if os.path.exists(p):
+                return {"id": "local:" + os.path.basename(p), "source": "local",
+                        "url": p, "title": entry.get("title") or os.path.basename(p),
+                        "artist": entry.get("artist") or "Unknown",
+                        "duration": entry.get("duration", 0),
+                        "duration_str": entry.get("duration_str") or "0:00",
+                        "artwork_url": ""}
+        if entry.get("stream") and entry.get("origin_url"):
+            return {"id": "stream:" + entry["origin_url"][:80], "source": "stream",
+                    "url": entry["origin_url"], "title": entry.get("title") or "Stream",
+                    "artist": entry.get("artist") or "Unknown",
+                    "duration": 0, "duration_str": "0:00", "artwork_url": ""}
+        return None
+
+    def play_selected_playlist(self):
+        pl = self._pl_selected_playlist()
+        if not pl:
+            self.status_label.configure(text=self.t("pl_no_sel"))
+            return
+        tracks = [t for e in pl["entries"] if (t := self._pl_playable_track(e))]
+        if not tracks:
+            self.status_label.configure(text=self.t("pl_no_matched"))
+            return
+        unmatched = len(pl["entries"]) - len(tracks)
+        self.current_results = tracks
+        self.playlist_context = "search"
+        self.current_track_idx = -1
+        self._failed_keys.clear()
+        self.play_track(0)
+        self.status_label.configure(text=self.t("pl_play_ok", pl["name"][:40], len(tracks), unmatched))
+
+    def _on_pl_track_double_click(self, event=None):
+        sel = self.pl_track_tree.selection()
+        if not sel:
+            return
+        tags = self.pl_track_tree.item(sel[0]).get("tags") or ["0"]
+        idx = int(tags[0])
+        pl = self._pl_selected_playlist()
+        if not pl or not (0 <= idx < len(pl["entries"])):
+            return
+        entry = pl["entries"][idx]
+        track = self._pl_playable_track(entry)
+        if track:
+            # Очередь = весь плейлист, старт с выбранного пункта
+            tracks = [t for e in pl["entries"] if (t := self._pl_playable_track(e))]
+            start = next((i for i, t in enumerate(tracks)
+                          if self._track_key(t) == self._track_key(track)), 0)
+            self.current_results = tracks
+            self.playlist_context = "search"
+            self._failed_keys.clear()
+            self.play_track(start)
+            return
+        # Не подобран — подбираем этот трек прямо сейчас и играем.
+        # Свой счётчик поколений: не трогаем _pl_match_seq, чтобы не отменить
+        #/не подвесить фоновый пакетный подбор (кнопка «Стоп» остаётся честной).
+        self.status_label.configure(text=self.t("pl_auto_match", entry.get("title", "")[:40]))
+        self._pl_auto_seq += 1
+        seq = self._pl_auto_seq
+
+        def worker():
+            matched = pl_match_entry(entry, yt_api=self.yt_api, dz_api=self.dz_api,
+                                     au_api=self.au_api, hh_api=self.hh_api)
+            def done():
+                if seq != self._pl_match_seq:
+                    return
+                if matched:
+                    self.pl_mgr.set_matched(pl["id"], idx, matched)
+                    self._refresh_pl_tracks()
+                    fresh = self._pl_playable_track({"**": None, **entry, "matched": matched})
+                    if fresh:
+                        self.current_results = [fresh]
+                        self.playlist_context = "search"
+                        self._failed_keys.clear()
+                        self.play_track(0)
+                        return
+                self.status_label.configure(
+                    text=self.t("pl_auto_match_fail", entry.get("title", "")[:40]))
+            self._ui(done)
+        threading.Thread(target=worker, daemon=True).start()
+
+    # ---------- действия с треком плейлиста ----------
+
+    def _pl_add_track_to_fav(self):
+        sel = self.pl_track_tree.selection()
+        if not sel:
+            return
+        tags = self.pl_track_tree.item(sel[0]).get("tags") or ["0"]
+        idx = int(tags[0])
+        pl = self._pl_selected_playlist()
+        if not pl or not (0 <= idx < len(pl["entries"])):
+            return
+        entry = pl["entries"][idx]
+        track = self._pl_playable_track(entry)
+        if not track or track.get("source") in ("local", "stream"):
+            self.status_label.configure(text=self.t("pl_no_matched"))
+            return
+        if self.fav_mgr.add(track):
+            self.status_label.configure(text=self.t("pl_added_fav", track.get("title", "")[:30] + "..."))
+            self.refresh_favorites()
+            self._refresh_search_hearts()
+
+    def _pl_remove_track(self):
+        sel = self.pl_track_tree.selection()
+        if not sel:
+            return
+        tags = self.pl_track_tree.item(sel[0]).get("tags") or ["0"]
+        idx = int(tags[0])
+        pl = self._pl_selected_playlist()
+        if not pl or not (0 <= idx < len(pl["entries"])):
+            return
+        title = pl["entries"][idx].get("title", "")
+        if self.pl_mgr.remove_entry(pl["id"], idx):
+            self._refresh_pl_tracks()
+            for item in self.pl_tree.get_children():
+                tg = self.pl_tree.item(item, "tags")
+                if tg and tg[0] == pl["id"]:
+                    vals = list(self.pl_tree.item(item, "values"))
+                    vals[1] = len(pl["entries"])
+                    self.pl_tree.item(item, values=vals)
+            self.status_label.configure(text=self.t("pl_removed", title[:30] + "..."))
+
+    def _show_info_from_playlist(self):
+        """«О треке» для подобранного пункта плейлиста (как ПКМ в поиске)."""
+        sel = self.pl_track_tree.selection()
+        if not sel:
+            return
+        tags = self.pl_track_tree.item(sel[0]).get("tags") or ["0"]
+        idx = int(tags[0])
+        pl = self._pl_selected_playlist()
+        if not pl or not (0 <= idx < len(pl["entries"])):
+            return
+        track = self._pl_playable_track(pl["entries"][idx])
+        if track:
+            self._show_track_info(track)
+
+    # ---------- удаление и экспорт ----------
+
+    def _pl_delete_selected(self):
+        pl = self._pl_selected_playlist()
+        if not pl:
+            self.status_label.configure(text=self.t("pl_no_sel"))
+            return
+        if messagebox.askyesno(self.t("confirm_title"), self.t("pl_del_confirm", pl["name"][:40])):
+            self.pl_mgr.delete(pl["id"])
+            self._pl_selected_id = None
+            self.refresh_playlists()
+
+    def _pl_export_dialog(self, fmt="m3u"):
+        pl = self._pl_selected_playlist()
+        if not pl:
+            self.status_label.configure(text=self.t("pl_no_sel"))
+            return
+        exts = {"m3u": [("M3U", "*.m3u"), ("All files", "*.*")],
+                "txt": [("TXT", "*.txt"), ("All files", "*.*")],
+                "json": [("JSON", "*.json"), ("All files", "*.*")]}
+        safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", pl["name"])[:60] or "playlist"
+        path = filedialog.asksaveasfilename(
+            defaultextension=f".{fmt}", initialfile=safe, filetypes=exts[fmt])
+        if not path:
+            return
+        try:
+            self._pl_export_file(pl, fmt, path)
+            self.status_label.configure(text=self.t("pl_export_ok", os.path.basename(path)))
+        except Exception as e:
+            log_error("Playlist export", e)
+            self.status_label.configure(text=self.t("pl_export_fail", str(e)[:80]))
+
+    def _pl_export_file(self, pl, fmt, path):
+        """Плейлист -> файл. m3u: #EXTINF + playable url; txt: 'Artist - Title';
+        json: полный экспорт LRed (переносится в другой плейлист/плеер)."""
+        if fmt == "m3u":
+            lines = ["#EXTM3U"]
+            for e in pl["entries"]:
+                meta = f"{e.get('artist', '')} - {e.get('title', '')}".strip(" -")
+                dur_s = max(0, int(e.get("duration", 0) / 1000)) if e.get("duration") else -1
+                lines.append(f"#EXTINF:{dur_s},{meta}")
+                if e.get("local_path"):
+                    lines.append(e["local_path"])
+                elif e.get("stream") and e.get("origin_url"):
+                    lines.append(e["origin_url"])
+                elif e.get("matched"):
+                    m = e["matched"]
+                    url = m.get("url") or m.get("preview_url") or \
+                        (f"https://www.youtube.com/watch?v={m['id']}" if m.get("source") == "youtube"
+                         else f"https://open.spotify.com/track/{m.get('id')}" if m.get("source") == "spotify"
+                         else "")
+                    lines.append(url or f"# NOT FOUND: {meta}")
+                else:
+                    lines.append(f"# NOT FOUND: {meta}")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        elif fmt == "txt":
+            lines = [f"{e.get('artist', '')} - {e.get('title', '')}".strip(" -")
+                     for e in pl["entries"]]
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        else:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"name": pl["name"], "source": pl.get("source", ""),
+                           "entries": pl["entries"]}, f, indent=1, ensure_ascii=False)
+
 
     # ============================================================
     # ЛЕНТА РЕКОМЕНДАЦИЙ (v1.3.21): персональное по избранному +
@@ -2402,7 +3200,29 @@ class LRed:
         file_path = None
         success = False
         try:
-            if source == "youtube":
+            if source == "local":
+                # v1.3.28: локальные mp3 из импортированных M3U/XSPF/PLS —
+                # играются напрямую с диска, без сети и подбора
+                file_path = track.get("url") or ""
+                if not file_path or not os.path.exists(file_path):
+                    self._request_fallback(track, depth, self.t("error_playback", "local"))
+                    return
+                success = self.player.play_file(file_path, track)
+
+            elif source == "stream":
+                # v1.3.28: интернет-стримы (радио) из M3U/PLS — прямой URL
+                stream_url = track.get("url") or ""
+                if not stream_url:
+                    self._request_fallback(track, depth, self.t("error_link", "stream"))
+                    return
+                res = self.player.play_url(stream_url, track,
+                                           progress_callback=self._download_progress_safe,
+                                           cancel_check=lambda s=seq: s != self._play_seq)
+                if res == CANCELLED:
+                    return
+                success = bool(res)
+
+            elif source == "youtube":
                 tid = str(track.get("id", "no_id"))
                 file_path = os.path.join(self.player.cache_dir, f"youtube_{tid}")
                 cached_file = None
@@ -3377,6 +4197,10 @@ class LRed:
                     self.playlist_context = "search"
                     self._failed_keys.clear()
                     self.play_track(0)
+                return
+            if tab == 3:
+                # Play из плейлистов: играем выбранный плейлист (v1.3.28)
+                self.play_selected_playlist()
                 return
             sel = self.tree.selection()
             if sel:

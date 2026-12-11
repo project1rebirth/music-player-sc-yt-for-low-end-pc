@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec: переносимая сборка LRed (LowRamed Music Player) для Windows (v1.3.27).
+"""PyInstaller spec: переносимая сборка LRed (LowRamed Music Player) для Windows (v1.3.28).
 
 Запуск: pyinstaller --noconfirm --clean packaging/music_player.spec
 Результат: dist/LRed/ — портативная папка (exe + _internal);

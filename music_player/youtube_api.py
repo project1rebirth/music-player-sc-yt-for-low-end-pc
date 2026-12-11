@@ -333,6 +333,25 @@ class YouTubeAPI:
         log_info(f"YT: канал отдал {len(tracks)} видео")
         return tracks
 
+    def get_playlist(self, url, limit=500):
+        """Плейлист YouTube целиком (импорт плейлистов, v1.3.28): flat-извлечение
+        без скачивания. Возвращает (name, tracks) | ("", []).
+        Большой плейлист может читаться до пары минут — зовётся из фонового потока."""
+        log_info(f"YT: плейлист {url} (limit={limit})...")
+        params = {"cmd": "playlist", "url": url, "limit": limit}
+        # большой плейлист читается дольше поиска — таймаут 5 минут
+        result, _ = self._run_worker(params, timeout=300)
+        if result is None:
+            result = self._run_inprocess(params)
+        if not result or result.get("status") != "ok":
+            err = (result or {}).get("err", "нет ответа воркера")
+            log_error(f"YT: ошибка получения плейлиста: {err[:120]}")
+            return "", []
+        tracks = result.get("tracks", [])
+        name = result.get("name", "")
+        log_info(f"YT: плейлист «{name}» -> {len(tracks)} треков")
+        return name, tracks
+
     # ============================================================
     # Скачивание
     # ============================================================

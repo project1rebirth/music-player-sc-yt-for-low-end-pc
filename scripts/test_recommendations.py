@@ -7,7 +7,7 @@
 в сеть), refresh() мимо кэша, частичные падения источников, капа лимита,
 парсинг ответа Audius trending (жанр/период/поля трека).
 
-Часть B (под Xvfb, полный LRed): третья вкладка «✨ Рекомендации»,
+Часть B (под Xvfb, полный LRed): четвёртая вкладка «✨ Рекомендации» (индекс 2,
 ленивая загрузка при первом открытии, строки со столбцом «Почему»,
 двойной клик = очередь из ленты, ПКМ-меню -> в избранное, смена темы
 перекрашивает rec_tree, смена языка переписывает строки/фильтры,
@@ -284,9 +284,12 @@ mp._feed_seq = 0
 mp._feed_refreshing = False
 pump()
 
-check("вкладка 3 существует", mp.notebook.index("end") == 3)
+check("вкладок 4 (v1.3.28 добавил Плейлисты)", mp.notebook.index("end") == 4,
+      mp.notebook.index("end"))
 check("вкладка 3 подписана Рекомендации",
       mp.notebook.tab(2, "text") == mp.t("rec_tab"), mp.notebook.tab(2, "text"))
+check("вкладка 4 подписана Плейлисты",
+      mp.notebook.tab(3, "text") == mp.t("pl_tab"), mp.notebook.tab(3, "text"))
 check("кнопка обновить есть", getattr(mp, "rec_refresh_btn", None) is not None)
 check("комбобокс жанра: все жанры + 21",
       len(mp.rec_genre_box.cget("values")) == 22,

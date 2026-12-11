@@ -17,10 +17,15 @@ import os
 import json
 import threading
 
-from utils import log_info, log_error
+from utils import APP_DIR, log_info, log_error
 
-HISTORY_FILE = os.path.join(os.path.dirname(__file__), "history.json")
+# v1.3.28: файл в APP_DIR (рядом с config.json), а не от __file__ — в
+# переносимой сборке __file__ указывает внутрь _internal/_MEIxxxx и история
+# терялась при перезапуске/обновлении. Старые файлы переносятся автоматически.
+HISTORY_FILE = os.path.join(str(APP_DIR), "history.json")
 HISTORY_CAP = 100
+# Прежнее место (рядом с кодом) — для миграции данных версий < 1.3.28.
+_LEGACY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "history.json")
 
 
 class HistoryManager:
@@ -29,7 +34,24 @@ class HistoryManager:
         self._cap = max(1, int(cap))
         self._tracks = []
         self._lock = threading.Lock()
+        self._migrate_legacy(path)
         self._load()
+
+    def _migrate_legacy(self, path):
+        """Перенос history.json из старого места (рядом с кодом) в APP_DIR.
+        Только для ХРАНИЛИЩА ПРИЛОЖЕНИЯ (дефолтный путь): кастомные пути
+        (тесты) миграцию не получают, чтобы чужие данные не подмешивались."""
+        try:
+            if os.path.abspath(str(path)) != os.path.abspath(HISTORY_FILE):
+                return
+            legacy = os.path.abspath(_LEGACY_FILE)
+            new = os.path.abspath(str(path))
+            if legacy != new and os.path.exists(legacy) and not os.path.exists(new):
+                import shutil
+                shutil.copy2(legacy, new)
+                log_info("История перенесена в новое место: " + new)
+        except Exception as e:
+            log_error("Миграция истории", e)
 
     # ---------- данные ----------
 

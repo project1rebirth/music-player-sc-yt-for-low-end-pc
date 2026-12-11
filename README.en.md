@@ -2,7 +2,7 @@
 
 [Русский](README.md)
 
-![Version](https://img.shields.io/badge/version-1.3.27-orange)
+![Version](https://img.shields.io/badge/version-1.3.28-orange)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-800%2B%20checks-brightgreen)
@@ -36,6 +36,7 @@ Main window in the Cyberpunk theme: ![Cyberpunk](docs/screenshots/main_cyber.png
 
 - **8 audio sources, zero API keys** — SoundCloud, Bandcamp, YouTube, Deezer (30-sec previews), iTunes (30-sec previews), Audius, HearThis.at (remixes/bootlegs), ccMixter (Creative Commons remixes).
 - **Artist profile** — right-click "Artist profile" (or double-click the artist column) opens the author's tracks from 6 sources; double-click starts a track and queues the whole artist list.
+- **Playlist import (v1.3.28)** — the "♦ Playlists" tab: by link (YouTube / Spotify / Deezer — no keys or login), by file (M3U/M3U8, PLS, XSPF, Exportify CSV, TXT, JSON) or by pasting an "Artist - Track" list (VK Music, Yandex Music, Apple Music and any other service). Tracks are matched automatically in the player's sources (YouTube full tracks first, then Deezer/Audius/HearThis); unmatched rows stay marked. Local mp3 files and radio streams from M3U/PLS play directly. Export back to M3U/TXT/JSON.
 - **Recommendations feed** — the "✨ Recommendations" tab: personal picks from favorites and listening history ("Similar to: …"), global Audius trends with genre and period filters; already-heard tracks are excluded.
 - **Spotify-style synced lyrics** — current line highlighted in time with the vocals (LRCLIB.net, local .lrc/.txt files), click a line to seek, ±0.5 s calibration, auto-scroll with manual mode.
 - **Equalizer** — 3 bands + 6 presets; changing a preset does not restart the track (position and pause survive), limiter anti-clipping.
@@ -84,7 +85,8 @@ On Windows, Python 3.9+ with "tcl/tk" enabled (on by default in official install
 - **Ctrl+F** — jump to the search box
 - **Ctrl+L** — lyrics panel
 - **Right-click a track** — Play / Favorite / About track / Artist profile
-- **Double-click** — the track becomes a queue (search, favorites, feed, artist profile)
+- **Double-click** — the track becomes a queue (search, favorites, feed, playlists, artist profile)
+- **♦ Playlists** — "Import…" (link / file / pasted list), "Match tracks" (in background, button turns into "Stop"), double-click an unmatched row = match & play; right-click a playlist — export to M3U/TXT/JSON
 - **🔁 (next to ⏭)** — repeat the current track; the active button is highlighted with the theme accent
 - **Click the progress bar** — seek
 - ⚙ — settings: sources, EQ, cache, yt-dlp (version + one-click update), loop, fallback
@@ -95,13 +97,15 @@ The bench is 800+ checks in `scripts/` (unit + UI checks under Xvfb + live e2e).
 
 ```bash
 pip install -r requirements.txt
-python scripts/test_player_logic.py    # 79 logic checks
+python scripts/test_player_logic.py    # 88 logic checks
 python scripts/test_themes_units.py    # 69 palette checks
 python scripts/test_lyrics_units.py    # 50 lyrics checks
 python scripts/test_sc_hls.py          # 27 SoundCloud HLS checks
-python scripts/test_recommendations.py # 61 feed checks
+python scripts/test_recommendations.py # 66 feed checks
 python scripts/test_artist_profile.py  # 52 artist profile checks
 python scripts/test_history.py         # 26 history checks
+python scripts/test_favorites.py       # 31 favorites checks
+python scripts/test_playlist_import.py # 87 playlist import checks
 ```
 
 UI tests need a display or Xvfb (`xvfb-run -a python scripts/test_lyrics_ui.py`, audio — `SDL_AUDIODRIVER=dummy`). Live tests (`test_sources_live.py` etc.) hit real APIs and mark datacenter blocks as SKIP, not FAIL.
@@ -119,6 +123,8 @@ music_player/          # the app (run: python music_player/main.py)
   artist_profile.py    # artist profile dispatcher (6 sources)
   recommendations.py   # feed builder (Audius trends + personalization)
   history.py           # listening history (feed seeds)
+  playlist_manager.py  # playlists storage (playlists.json, atomic + backup)
+  playlist_import.py   # import: YouTube/Spotify/Deezer links, M3U/PLS/XSPF/CSV/TXT/JSON, matcher
   lyrics.py            # LRC parser, LRCLIB, lyrics panel
   themes.py            # 9 palettes + contrast validator
   wizard.py            # first-run wizard
