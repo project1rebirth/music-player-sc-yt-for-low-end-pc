@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Публикация v1.3.28..v1.3.31 на GitHub: пуш main + теги
-v1.3.28/v1.3.29/v1.3.30/v1.3.31.
+"""Публикация на GitHub: main + теги v1.3.28/v1.3.29/v1.3.30/v1.3.31
++ экспериментальная ветка experiment/c-port (C-прототип плеера).
 Тег-пуш запускает Portable EXE (release_exe.yml) → релизы с LRed_v*_win64_portable.zip.
 Токен читается из /tmp/.ghtoken (в репо и в логи не попадает); хелпер /tmp/.ghcred.sh
 пересоздаётся на лету, если его нет.
@@ -47,7 +47,10 @@ def main() -> int:
     rc = run(["push", "origin", "main"])
     if rc != 0:
         return rc
-    return run(["push", "origin"] + TAGS)
+    rc = run(["push", "origin"] + TAGS)
+    if rc != 0:
+        return rc
+    return run(["push", "origin", "experiment/c-port"])
 
 
 if __name__ == "__main__":
