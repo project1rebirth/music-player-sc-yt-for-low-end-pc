@@ -157,28 +157,28 @@ mgr.clear()
 # ============================================================
 import main as m
 
-dummy = object.__new__(m.MusicPlayer)
+dummy = object.__new__(m.LRed)
 dummy.t = lambda key, *a: {"dash": "—"}.get(key, key)
 
 meta = {"tags": [], "album": "", "year": "", "bio": "", "source_used": []}
 track2 = {"album": "Discovery", "year": "2001", "genre": "House"}
-m.MusicPlayer._merge_track_meta(dummy, meta, track2)
+m.LRed._merge_track_meta(dummy, meta, track2)
 check("merge: album подставлен", meta["album"] == "Discovery")
 check("merge: year подставлен", meta["year"] == "2001")
 check("merge: genre -> tags", meta["tags"] == ["House"])
 
 meta2 = {"tags": ["Pop"], "album": "X", "year": "", "bio": "", "source_used": []}
-m.MusicPlayer._merge_track_meta(dummy, meta2, {"album": "Y", "year": "1999", "genre": "Rock"})
+m.LRed._merge_track_meta(dummy, meta2, {"album": "Y", "year": "1999", "genre": "Rock"})
 check("merge: не перетирает заполненное", meta2["album"] == "X" and meta2["tags"] == ["Pop"])
 check("merge: добирает только пустое", meta2["year"] == "1999")
 
-line = m.MusicPlayer._track_meta_line(dummy, {"album": "Discovery", "year": "2001", "genre": "House"})
+line = m.LRed._track_meta_line(dummy, {"album": "Discovery", "year": "2001", "genre": "House"})
 check("tooltip line: все три части", "Discovery" in line and "2001" in line and "House" in line, line)
-check("tooltip line: пусто для пустого", m.MusicPlayer._track_meta_line(dummy, {}) == "")
+check("tooltip line: пусто для пустого", m.LRed._track_meta_line(dummy, {}) == "")
 
-aline = m.MusicPlayer._artist_line(dummy, {"artist": "Daft Punk", "genre": "House"})
+aline = m.LRed._artist_line(dummy, {"artist": "Daft Punk", "genre": "House"})
 check("artist line: с жанром", aline == "Daft Punk  •  House", aline)
-aline2 = m.MusicPlayer._artist_line(dummy, {"artist": "Daft Punk"})
+aline2 = m.LRed._artist_line(dummy, {"artist": "Daft Punk"})
 check("artist line: без жанра — без хвоста", aline2 == "Daft Punk", aline2)
 
 check("src_badges(): 8 источников", len(m.src_badges()) == 8)
@@ -186,11 +186,11 @@ check("src_badges(): цвета из ТЕКУЩЕЙ палитры",
       m.src_badges()["bandcamp"][1] == m.COLORS["accent_bc"])
 check("VERSION актуальна", m.VERSION.startswith("1.3."), m.VERSION)
 
-ds = m.MusicPlayer._track_duration_str(dummy, {"duration": 300000, "duration_str": ""})
+ds = m.LRed._track_duration_str(dummy, {"duration": 300000, "duration_str": ""})
 check("duration: ms -> 5:00", ds == "5:00", ds)
-ds2 = m.MusicPlayer._track_duration_str(dummy, {"duration": 90, "duration_str": ""})
+ds2 = m.LRed._track_duration_str(dummy, {"duration": 90, "duration_str": ""})
 check("duration: sec -> 1:30", ds2 == "1:30", ds2)
-ds3 = m.MusicPlayer._track_duration_str(dummy, {"duration_str": "2:22"})
+ds3 = m.LRed._track_duration_str(dummy, {"duration_str": "2:22"})
 check("duration: duration_str приоритет", ds3 == "2:22", ds3)
 
 # ============================================================

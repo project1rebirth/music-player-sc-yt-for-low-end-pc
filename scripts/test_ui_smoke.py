@@ -102,7 +102,7 @@ def check(name, cond, extra=""):
 
 root = tk.Tk()
 root.geometry("960x780+0+0")
-mp = m.MusicPlayer(root)
+mp = m.LRed(root)
 root.update()
 
 # --- Карточка метаданных существует и на своём месте ---

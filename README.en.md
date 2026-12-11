@@ -1,20 +1,20 @@
-# Music Player
+# LRed (LowRamed Music Player)
 
 [Русский](README.md)
 
-![Version](https://img.shields.io/badge/version-1.3.26-orange)
+![Version](https://img.shields.io/badge/version-1.3.27-orange)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-800%2B%20checks-brightgreen)
-![CI](https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc/actions/workflows/ci.yml/badge.png)
+![CI](https://github.com/project1rebirth/LRed-Music-Player/actions/workflows/ci.yml/badge.png)
 
-A lightweight music player for low-end PCs (Windows 10 1607+ and Linux). The point: on a weak machine with 2–4 GB of RAM the player barely touches memory or CPU — so you can play games while listening to music.
+**LRed** (LowRamed) — a lightweight music player for low-end PCs (Windows 10 1607+ and Linux). The point: on a weak machine with 2–4 GB of RAM the player barely touches memory or CPU — so you can play games while listening to music.
 
 ## Download (no installation)
 
-- **Single EXE**: [MusicPlayer portable for Windows](https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc/releases/latest) — download the zip, unzip, run. No Python, no ffmpeg needed.
-- **Via winget** (once the PR lands): `winget install Project1Rebirth.MusicPlayer`
-- **Via scoop**: `scoop bucket add extras && scoop install musicplayer` (once the PR lands)
+- **Single EXE**: [LRed portable for Windows](https://github.com/project1rebirth/LRed-Music-Player/releases/latest) — download the zip, unzip, run. No Python, no ffmpeg needed.
+- **Via winget** (once the PR lands): `winget install Project1Rebirth.LRed`
+- **Via scoop**: `scoop bucket add extras && scoop install lred` (once the PR lands)
 
 ## Screenshots
 
@@ -68,8 +68,8 @@ Main window in the Cyberpunk theme: ![Cyberpunk](docs/screenshots/main_cyber.png
 ## Install and run
 
 ```bash
-git clone https://github.com/<your-account>/music-player.git
-cd music-player
+git clone https://github.com/project1rebirth/LRed-Music-Player.git
+cd LRed-Music-Player
 pip install -r requirements.txt
 python music_player/main.py
 ```

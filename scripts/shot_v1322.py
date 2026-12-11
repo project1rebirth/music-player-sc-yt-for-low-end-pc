@@ -50,7 +50,7 @@ def shot(widget, name):
 
 root = tk.Tk()
 root.geometry("960x820+20+20")
-mp = M.MusicPlayer(root)
+mp = M.LRed(root)
 
 
 def pump(sec=0.4):

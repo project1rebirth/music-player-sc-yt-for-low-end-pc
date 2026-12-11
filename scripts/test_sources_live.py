@@ -1,5 +1,5 @@
 """
-Живой e2e-тест всех 6 источников Music Player:
+Живой e2e-тест всех 8 источников LRed:
   поиск -> stream URL -> скачивание -> валидация аудио (магические байты + размер).
 
 Проверяет именно то, о чём просил пользователь:
@@ -67,7 +67,7 @@ ENV_PROBE_URL = {
     "BC": "https://bandcamp.com",
     "YT": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     "DZ": "https://api.deezer.com/search?q=test&limit=1",
-    "AU": "https://discoveryprovider.audius.co/v1/tracks/search?query=test&limit=1&app_name=MusicPlayer",
+    "AU": "https://discoveryprovider.audius.co/v1/tracks/search?query=test&limit=1&app_name=LRed",
 }
 
 
@@ -397,7 +397,7 @@ try:
         if not su:
             # 503 только на стриме? проба редиректа до контент-ноды
             try:
-                rr = requests.get(f"{au._active_endpoint}/v1/tracks/{res[0]['id']}/stream?app_name=MusicPlayer",
+                rr = requests.get(f"{au._active_endpoint}/v1/tracks/{res[0]['id']}/stream?app_name=LRed",
                                   headers={"User-Agent": UA}, timeout=25, allow_redirects=True)
                 body = rr.text[:120].lower()
                 if rr.status_code in (403, 503) or "database not healthy" in body:

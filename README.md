@@ -1,20 +1,20 @@
-# Music Player
+# LRed (LowRamed Music Player)
 
 [English](README.en.md)
 
-![Версия](https://img.shields.io/badge/версия-1.3.26-orange)
+![Версия](https://img.shields.io/badge/версия-1.3.27-orange)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
 ![Лицензия](https://img.shields.io/badge/лицензия-MIT-green)
 ![Тесты](https://img.shields.io/badge/тесты-800%2B%20проверок-brightgreen)
-![CI](https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc/actions/workflows/ci.yml/badge.png)
+![CI](https://github.com/project1rebirth/LRed-Music-Player/actions/workflows/ci.yml/badge.png)
 
-Легковесный музыкальный плеер для low-end ПК (Windows 10 1607+ и Linux). Смысл проекта: на слабой машине с 2–4 ГБ ОЗУ плеер почти не потребляет память и CPU — чтобы можно было играть в игры под музыку.
+**LRed** (LowRamed) — легковесный музыкальный плеер для low-end ПК (Windows 10 1607+ и Linux). Смысл проекта: на слабой машине с 2–4 ГБ ОЗУ плеер почти не потребляет память и CPU — чтобы можно было играть в игры под музыку.
 
 ## Скачать (без установки)
 
-- **EXE одним файлом**: [MusicPlayer portable для Windows](https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc/releases/latest) — скачал zip, распаковал, запустил. Python и ffmpeg не нужны.
-- **Через winget** (когда PR примут): `winget install Project1Rebirth.MusicPlayer`
-- **Через scoop**: `scoop bucket add extras && scoop install musicplayer` (когда PR примут)
+- **EXE одним файлом**: [LRed portable для Windows](https://github.com/project1rebirth/LRed-Music-Player/releases/latest) — скачал zip, распаковал, запустил. Python и ffmpeg не нужны.
+- **Через winget** (когда PR примут): `winget install Project1Rebirth.LRed`
+- **Через scoop**: `scoop bucket add extras && scoop install lred` (когда PR примут)
 
 ## Скриншоты
 
@@ -68,8 +68,8 @@
 ## Установка и запуск
 
 ```bash
-git clone https://github.com/<ваш-аккаунт>/music-player.git
-cd music-player
+git clone https://github.com/project1rebirth/LRed-Music-Player.git
+cd LRed-Music-Player
 pip install -r requirements.txt
 python music_player/main.py
 ```

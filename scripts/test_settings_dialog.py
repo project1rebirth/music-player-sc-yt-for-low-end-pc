@@ -11,7 +11,7 @@ import main as M
 
 root = tk.Tk()
 root.withdraw()
-mp = M.MusicPlayer(root)
+mp = M.LRed(root)
 
 mp._open_settings()
 root.update()

@@ -68,7 +68,7 @@ M.get_cache_size_mb = lambda: 0.0
 
 root = tk.Tk()
 root.geometry("1280x820+0+0")
-mp = M.MusicPlayer(root)
+mp = M.LRed(root)
 
 # демо-выдача с зеброй и играющим треком
 tracks = []

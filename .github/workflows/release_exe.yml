@@ -1,6 +1,6 @@
 name: Portable EXE (Windows)
 
-# Сборка переносимого MusicPlayer.exe для Windows через PyInstaller.
+# Сборка переносимого LRed.exe для Windows через PyInstaller.
 # Триггеры: пуш тега v* и ручной запуск (workflow_dispatch).
 # ffmpeg приходит из imageio-ffmpeg (pip) — ручного скачивания бинарников нет.
 
@@ -40,7 +40,7 @@ jobs:
 
       - name: Zip portable folder
         shell: pwsh
-        run: Compress-Archive -Path dist/MusicPlayer/* -DestinationPath "dist/MusicPlayer_v${{ steps.ver.outputs.version }}_win64_portable.zip" -Force
+        run: Compress-Archive -Path dist/LRed/* -DestinationPath "dist/MusicPlayer_v${{ steps.ver.outputs.version }}_win64_portable.zip" -Force
 
       - name: Attach to release
         uses: softprops/action-gh-release@v2

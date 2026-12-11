@@ -48,7 +48,7 @@ def wait_flag(root, box, key, timeout):
 
 root = tk.Tk(); root.geometry("980x860+30+30")
 m.AudioPlayer = FakeAudioPlayer
-mp = m.MusicPlayer(root)
+mp = m.LRed(root)
 pump(root, 3)
 
 print("\n=== YT-поиск ===", flush=True)

@@ -72,7 +72,7 @@ class AudiusAPI:
         """Проверка хоста живым поисковым запросом (health_check стал 404 на шлюзе)."""
         try:
             data = self._raw_request(ep, "/v1/tracks/search",
-                                     {"query": "test", "limit": 1, "app_name": "MusicPlayer"},
+                                     {"query": "test", "limit": 1, "app_name": "LRed"},
                                      timeout=8)
             return isinstance(data, dict) and bool(data.get("data"))
         except Exception:
@@ -106,7 +106,7 @@ class AudiusAPI:
 
     def search(self, query, limit=20):
         try:
-            data = self._request("/v1/tracks/search", {"query": query, "limit": limit, "app_name": "MusicPlayer"})
+            data = self._request("/v1/tracks/search", {"query": query, "limit": limit, "app_name": "LRed"})
             if not data or not data.get("data"):
                 return []
             tracks = []
@@ -163,7 +163,7 @@ class AudiusAPI:
             return []
         try:
             data = self._request(f"/v1/users/{user_id}/tracks",
-                                 {"limit": limit, "app_name": "MusicPlayer"})
+                                 {"limit": limit, "app_name": "LRed"})
             if not data or not data.get("data"):
                 return []
             return [self._track_from_audius(t) for t in data["data"][:limit] if t]
@@ -177,7 +177,7 @@ class AudiusAPI:
         genre: фильтр жанра (None = все жанры), time_range: week|month|allTime.
         Возвращает пустой список при любой ошибке (лента деградирует тихо).
         """
-        params = {"time": time_range, "app_name": "MusicPlayer"}
+        params = {"time": time_range, "app_name": "LRed"}
         if genre:
             params["genre"] = genre
         try:
@@ -201,12 +201,12 @@ class AudiusAPI:
         """Андиграунд-тренды /v1/tracks/trending/underground (без ключа)."""
         try:
             data = self._request("/v1/tracks/trending/underground",
-                                 {"app_name": "MusicPlayer"})
+                                 {"app_name": "LRed"})
             if not data or not data.get("data"):
                 self._select_endpoint()   # v1.3.25: пусто -> другой хост
                 data = self._raw_request(self._active_endpoint,
                                          "/v1/tracks/trending/underground",
-                                         {"app_name": "MusicPlayer"})
+                                         {"app_name": "LRed"})
                 if not data or not data.get("data"):
                     return []
             tracks = [self._track_from_audius(t) for t in data["data"][:limit]]
@@ -230,7 +230,7 @@ class AudiusAPI:
 
         for ep in hosts[:4]:
             try:
-                url = f"{ep}/v1/tracks/{track_id}/stream?app_name=MusicPlayer"
+                url = f"{ep}/v1/tracks/{track_id}/stream?app_name=LRed"
                 req = urllib.request.Request(url, headers={"User-Agent": _UA})
                 # urlopen сам следует редиректам; нам важен финальный URL
                 with urllib.request.urlopen(req, timeout=20) as resp:

@@ -90,7 +90,7 @@ M.MetadataFetcher = FakeMeta
 M.get_cache_size_mb = lambda: 0.0
 
 root = tk.Tk(); root.withdraw()
-mp = M.MusicPlayer(root)
+mp = M.LRed(root)
 
 def pump(sec=0.3):
     end = time.time() + sec

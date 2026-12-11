@@ -55,7 +55,7 @@ write_cfg()
 
 root = tk.Tk()
 root.geometry("960x820+20+20")
-mp = M.MusicPlayer(root)
+mp = M.LRed(root)
 
 
 def pump(sec=0.4):
@@ -231,7 +231,7 @@ pump(0.3)
 try:
     wroot = tk.Tk()
     wroot.geometry("720x540+80+80")
-    W.SetupWizard(wroot, app_version="1.3.22")
+    W.SetupWizard(wroot, app_version="1.3.27")
     pump(0.8)
     shot(wroot, "wizard_theme.png")
     wroot.destroy()

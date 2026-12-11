@@ -90,7 +90,7 @@ os.makedirs(OUT, exist_ok=True)
 
 root = tk.Tk()
 root.geometry("960x780+0+0")
-mp = m.MusicPlayer(root)
+mp = m.LRed(root)
 
 # Заполняем поиск «реалистичной» выдачей с метаданными
 results = [

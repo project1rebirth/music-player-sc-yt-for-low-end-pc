@@ -85,11 +85,11 @@ def main():
                  fill=CYAN)
 
     f_title = font(F_BOLD, 104)
-    draw.text((tx + int(s * 1.7) + 34, 88), "MUSIC PLAYER", font=f_title,
+    draw.text((tx + int(s * 1.7) + 34, 88), "LRED", font=f_title,
               fill=WHITE)
 
     f_sub = font(F_REG, 36)
-    draw.text((64, 236), "Лёгкий музыкальный плеер для слабых ПК — 2–4 ГБ ОЗУ",
+    draw.text((64, 236), "LowRamed — лёгкий музыкальный плеер для слабых ПК — 2–4 ГБ ОЗУ",
               font=f_sub, fill=GREY)
 
     f_chip = font(F_REG, 25)
@@ -111,13 +111,13 @@ def main():
     draw.line([(64, 500), (W - 64, 500)], fill=(48, 54, 61), width=2)
 
     f_url = font(F_BOLD, 23)
-    draw.text((64, 542), "github.com/project1rebirth/music-player-sc-yt-for-low-end-pc",
+    draw.text((64, 542), "github.com/project1rebirth/LRed-Music-Player",
               font=f_url, fill=WHITE)
     f_note = font(F_REG, 21)
     note = "8 источников • 0 API-ключей"
     nw = draw.textbbox((0, 0), note, font=f_note)[2]
     # не даём заметке наехать на ссылку: если тесно — прячем заметку
-    url_w = draw.textbbox((0, 0), "github.com/project1rebirth/music-player-sc-yt-for-low-end-pc",
+    url_w = draw.textbbox((0, 0), "github.com/project1rebirth/LRed-Music-Player",
                           font=f_url)[2]
     if 64 + url_w + 24 + nw <= W - 64:
         draw.text((W - 64 - nw, 546), note, font=f_note, fill=GREY)

@@ -75,7 +75,7 @@ M.messagebox.showerror = lambda *a, **k: None
 M.messagebox.showwarning = lambda *a, **k: None
 root2 = tk.Tk()
 root2.withdraw()
-mp = M.MusicPlayer(root2)
+mp = M.LRed(root2)
 root2.geometry("960x820+100+50")
 root2.deiconify()
 for _ in range(12):

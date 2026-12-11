@@ -1,5 +1,5 @@
 """
-Тесты Music Player v1.3.9:
+Тесты LRed (с v1.3.9):
 1) sniff_audio_format + транскод через ffmpeg
 2) отмена загрузки (cancel_check) через реальный локальный HTTP-сервер
 3) логика очереди/fallback на GUI под xvfb (моки вместо сетевых API)
@@ -362,7 +362,7 @@ M.get_cache_size_mb = lambda: 0.0
 
 root = tk.Tk()
 root.withdraw()  # не показываем окно — тестируем логику
-mp = M.MusicPlayer(root)
+mp = M.LRed(root)
 
 def pump(sec=0.35):  # >= 2 такта адаптивного UI-таймера (50/150 мс), иначе after-очередь не успевает
     end = time.time() + sec
@@ -508,7 +508,7 @@ check("cancel: играет Track 1", mp.current_track_idx == 1)
 mp.stop()
 pump()
 check("stop: кнопка play", mp.play_btn.cget("text") == M.FA["play"])
-check("stop: заголовок окна сброшен", root.title() == f"Music Player v{M.VERSION}")
+check("stop: заголовок окна сброшен", root.title() == f"LRed v{M.VERSION}")
 
 # 6o. toggle_play после stop возобновляет очередь с того же места
 mp.toggle_play()

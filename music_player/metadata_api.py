@@ -54,7 +54,7 @@ class MusicBrainzAPI:
             return cached
         try:
             req = urllib.request.Request(url, headers={
-                "User-Agent": "MusicPlayer/1.3 (private use)"
+                "User-Agent": "LRed/1.3 (private use)"
             })
             with urllib.request.urlopen(req, timeout=12) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
@@ -86,7 +86,7 @@ class MusicBrainzAPI:
         url = f"{self.COVER}{release_id}/front-250"
         try:
             req = urllib.request.Request(url, method="HEAD", headers={
-                "User-Agent": "MusicPlayer/1.3 (private use)"
+                "User-Agent": "LRed/1.3 (private use)"
             })
             with urllib.request.urlopen(req, timeout=10) as resp:
                 final = resp.geturl()
@@ -115,7 +115,7 @@ class WikipediaAPI:
                 try:
                     endpoint = f"https://{lng}.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(title)}"
                     req = urllib.request.Request(endpoint, headers={
-                        "User-Agent": "MusicPlayer/1.3 (private use)"
+                        "User-Agent": "LRed/1.3 (private use)"
                     })
                     with urllib.request.urlopen(req, timeout=10) as resp:
                         data = json.loads(resp.read().decode("utf-8"))

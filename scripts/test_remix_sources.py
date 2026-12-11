@@ -304,9 +304,9 @@ check("Варианты: найдено 3 брата (c, eq, c_eq)", len(vars_) 
 # 4. TTL-кэш результатов поиска
 # ============================================================
 print("--- TTL-кэш поиска ---")
-mp = MAIN.MusicPlayer.__new__(MAIN.MusicPlayer)
+mp = MAIN.LRed.__new__(MAIN.LRed)
 mp._search_cache = {}
-key = MAIN.MusicPlayer._search_cache_key("HearThis", "  Test REMIX  ", 15)
+key = MAIN.LRed._search_cache_key("HearThis", "  Test REMIX  ", 15)
 check("ключ поиска нормализован", key == ("HearThis", "test remix", 15), str(key))
 mp._search_cache_put(key, [{"id": 1}])
 hit = mp._search_cache_get(key)

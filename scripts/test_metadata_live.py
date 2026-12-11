@@ -106,7 +106,7 @@ try:
     else:
         import requests as _rq
         pr = _rq.get("https://ru.wikipedia.org/api/rest_v1/page/summary/Daft_Punk",
-                     headers={"User-Agent": "MusicPlayer/1.0 (test)"}, timeout=10)
+                     headers={"User-Agent": "LRed/1.0 (test)"}, timeout=10)
         check("Wikipedia: био получено", bool(bio), f"HTTP {pr.status_code} от Wikipedia")
 except Exception as e:
     check("Wikipedia live", False, repr(e))
@@ -126,7 +126,7 @@ try:
     else:
         import requests as _rq
         pr = _rq.get("https://ru.wikipedia.org/api/rest_v1/page/summary/Daft_Punk",
-                     headers={"User-Agent": "MusicPlayer/1.0 (test)"}, timeout=10)
+                     headers={"User-Agent": "LRed/1.0 (test)"}, timeout=10)
         check("fetch: био собрано", False, f"HTTP {pr.status_code} от Wikipedia")
     print(f"       fetch: tags={meta.get('tags')} year={meta.get('year')} album={meta.get('album')} src={meta.get('source_used')}")
 except Exception as e:

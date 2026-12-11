@@ -31,7 +31,7 @@ from icons import load_font, ui_family
 # Версия в подвале мастера: подставляется вызывающей стороной (main.py знает
 # свой VERSION). Константа-дефолт осталась для прямого запуска wizard.py —
 # раньше она жёстко держала версию на момент релиза мастера и протухала.
-WIZ_VERSION = "1.3.26"
+WIZ_VERSION = "1.3.27"
 
 # Шаги мастера: (ключ, RU, EN) — боковая панель
 STEPS = (
@@ -42,8 +42,8 @@ STEPS = (
 
 WIZ = {
     "ru": {
-        "title": "Music Player — Первая настройка",
-        "app": "Music Player",
+        "title": "LRed — Первая настройка",
+        "app": "LRed",
         "subtitle": "Настройка за три шага",
         "step_of": "Шаг {} из {}",
         "back": "← Назад",
@@ -63,8 +63,8 @@ WIZ = {
         "t3_note": "Все 8 источников музыки (SoundCloud, Bandcamp, YouTube,\nDeezer, iTunes, Audius, HearThis, ccMixter) работают без\nключей. Если SoundCloud когда-нибудь попросит client_id —\nон вставляется в ⚙ настройках. Приятного прослушивания!",
     },
     "en": {
-        "title": "Music Player — First-time Setup",
-        "app": "Music Player",
+        "title": "LRed — First-time Setup",
+        "app": "LRed",
         "subtitle": "Set up in three steps",
         "step_of": "Step {} of {}",
         "back": "← Back",

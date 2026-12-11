@@ -5,9 +5,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-UA_PLAYER = "MusicPlayer/1.3.19 (desktop player; low-end friendly)"
-UA_CONTACT = ("MusicPlayer/1.3.25 (github.com/project1rebirth/"
-              "music-player-sc-yt-for-low-end-pc)")
+UA_PLAYER = "LRed/1.3.19 (desktop player; low-end friendly)"
+UA_CONTACT = ("LRed/1.3.25 (github.com/project1rebirth/"
+              "LRed-Music-Player)")
 UA_BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
@@ -59,9 +59,9 @@ except Exception:
     hosts = []
 ep = hosts[0] if hosts else "https://api.audius.co"
 print("      hosts:", hosts[:3])
-probe("audius trending/week", f"{ep}/v1/tracks/trending?time=week&limit=3&app_name=MusicPlayer", ua=UA_BROWSER)
-probe("audius underground", f"{ep}/v1/tracks/trending/underground?limit=3&app_name=MusicPlayer", ua=UA_BROWSER)
-probe("audius search", f"{ep}/v1/tracks/search?query=test&limit=2&app_name=MusicPlayer", ua=UA_BROWSER)
+probe("audius trending/week", f"{ep}/v1/tracks/trending?time=week&limit=3&app_name=LRed", ua=UA_BROWSER)
+probe("audius underground", f"{ep}/v1/tracks/trending/underground?limit=3&app_name=LRed", ua=UA_BROWSER)
+probe("audius search", f"{ep}/v1/tracks/search?query=test&limit=2&app_name=LRed", ua=UA_BROWSER)
 
 print("========== SOUNDCLOUD (профиль SC + related для ленты) ==========")
 probe("sc главная (парсинг cid)", "https://soundcloud.com", ua=UA_BROWSER)

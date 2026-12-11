@@ -308,7 +308,7 @@ check("v1325: 503 затем успех -> ретрай спасает",
 check("v1325: ретрай сделал ровно 2 GET", flap["get_hits"] == 2, str(flap["get_hits"]))
 check("v1325: UA несёт контакт проекта", "github.com/project1rebirth" in LY.USER_AGENT,
       LY.USER_AGENT[:90])
-check("v1325: версия UA синхронизирована", LY.VERSION_TXT == "1.3.26", LY.VERSION_TXT)
+check("v1325: версия UA синхронизирована", LY.VERSION_TXT == "1.3.27", LY.VERSION_TXT)
 srv4.shutdown()
 
 # пустой тайтл — сразу none, без сети

@@ -289,7 +289,7 @@ app = None
 try:
     root = tk.Tk()
     root.geometry("960x820+20+20")
-    app = M.MusicPlayer(root)
+    app = M.LRed(root)
 except Exception as e:
     skip("Часть B: приложение не поднялось", str(e)[:120])
 

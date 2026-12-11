@@ -34,11 +34,11 @@ from tkinter import ttk
 from themes import COLORS  # живой словарь темы, мутируется apply_theme()
 from utils import log_error, CACHE_DIR
 
-VERSION_TXT = "1.3.26"
+VERSION_TXT = "1.3.27"
 # LRCLIB просит честный User-Agent с контактом (их etiquette для клиентов):
 # заодно это страховка от будущих анти-бот фильтров по «анонимным» UA.
-USER_AGENT = (f"MusicPlayer/{VERSION_TXT} (desktop player; low-end friendly; "
-              "+https://github.com/project1rebirth/music-player-sc-yt-for-low-end-pc)")
+USER_AGENT = (f"LRed/{VERSION_TXT} (desktop player; low-end friendly; "
+              "+https://github.com/project1rebirth/LRed-Music-Player)")
 LRCLIB_GET = "https://lrclib.net/api/get"
 LRCLIB_SEARCH = "https://lrclib.net/api/search"
 HTTP_TIMEOUT = 10

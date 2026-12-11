@@ -245,12 +245,12 @@ AP.subprocess = real_subprocess
 print("--- D. EQ пресеты/персист ---")
 import main as M
 
-check("D1 пресетов 7 (включая custom)", len(M.MusicPlayer.EQ_PRESET_KEYS) == 7)
-for k in M.MusicPlayer.EQ_PRESET_KEYS:
+check("D1 пресетов 7 (включая custom)", len(M.LRed.EQ_PRESET_KEYS) == 7)
+for k in M.LRed.EQ_PRESET_KEYS:
     ru = M.I18N["ru"].get("eq_" + k)
     en = M.I18N["en"].get("eq_" + k)
     check(f"D2 i18n eq_{k}", bool(ru) and bool(en), f"ru={ru!r} en={en!r}")
-for k, p in M.MusicPlayer.EQ_PRESETS.items():
+for k, p in M.LRed.EQ_PRESETS.items():
     check(f"D3 пресет {k} полон", all(f in p for f in ("enabled", "bass", "freq", "width", "mid", "treble")))
 
 
@@ -262,8 +262,8 @@ class FakeVar:
 
 def fake_app(config):
     app = types.SimpleNamespace(
-        EQ_PRESET_KEYS=M.MusicPlayer.EQ_PRESET_KEYS,
-        EQ_PRESETS=M.MusicPlayer.EQ_PRESETS,
+        EQ_PRESET_KEYS=M.LRed.EQ_PRESET_KEYS,
+        EQ_PRESETS=M.LRed.EQ_PRESETS,
         t=lambda k, *a: M.I18N["ru"].get(k, k),
         eq_preset_var=FakeVar(M.I18N["ru"]["eq_off"]),
         eq_bass_var=FakeVar(5.0), eq_bass_freq_var=FakeVar(80.0),
@@ -281,7 +281,7 @@ def fake_app(config):
     )
     for name in ("_eq_values", "_eq_key", "refresh_eq_combo", "_save_eq_config",
                  "_restore_eq_config", "_on_eq_preset", "_on_eq_param", "_eq_apply_now"):
-        setattr(app, name, types.MethodType(getattr(M.MusicPlayer, name), app))
+        setattr(app, name, types.MethodType(getattr(M.LRed, name), app))
     app.eq_preset_combo = types.SimpleNamespace(configure=lambda **kw: None)
     return app
 

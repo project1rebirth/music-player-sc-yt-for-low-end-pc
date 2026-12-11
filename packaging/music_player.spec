@@ -1,8 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec: переносимая сборка Music Player для Windows (v1.3.24).
+"""PyInstaller spec: переносимая сборка LRed (LowRamed Music Player) для Windows (v1.3.27).
 
 Запуск: pyinstaller --noconfirm --clean packaging/music_player.spec
-Результат: dist/MusicPlayer/ — портативная папка (exe + _internal);
+Результат: dist/LRed/ — портативная папка (exe + _internal);
 config.json / player.log / cache/ создаются рядом с exe (см. utils.APP_DIR).
 ffmpeg берётся из imageio-ffmpeg (уже в requirements.txt) — отдельные
 бинарники скачивать не нужно. yt-dlp собирается целиком (collect_all),
@@ -44,7 +44,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="MusicPlayer",
+    name="LRed",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -59,5 +59,5 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    name="MusicPlayer",
+    name="LRed",
 )

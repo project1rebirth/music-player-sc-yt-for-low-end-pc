@@ -1,5 +1,5 @@
 """
-Music Player v1.3.24 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
+LRed (LowRamed Music Player) v1.3.27 (8 Engines + Metadata + Favorites + i18n + Icons + Threaded Playback)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius + HearThis + ccMixter
 v1.3.24: переносимая сборка Windows (MusicPlayer.exe, PyInstaller через GitHub
 Actions) — скачал-распаковал-запустил: Python и pip не нужны; config/лог/кэш
@@ -80,7 +80,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-VERSION = "1.3.26"
+VERSION = "1.3.27"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -288,7 +288,7 @@ I18N = {
         "diag_btn": "Диагностика сети",
         "diag_hint": ("Любой HTTP-ответ = источник жив (даже 403 — это ответ сервера).\n"
                       "«Недоступен» = сеть/блокировка провайдера или перехват HTTPS "
-                      "(антивирус/прокси) — проверьте исключения для MusicPlayer."),
+                      "(антивирус/прокси) — проверьте исключения для LRed."),
         "diag_ok": "жив ({} мс)",
         "diag_alive": "отвечает, но не выдаёт треки (HTTP {})",
         "diag_dead": "НЕДОСТУПЕН ({})",
@@ -440,7 +440,7 @@ I18N = {
         "diag_btn": "Network diagnostics",
         "diag_hint": ("Any HTTP response means the source is alive (even 403 is an answer).\n"
                       "'Unreachable' = ISP network/block or HTTPS interception "
-                      "(antivirus/proxy) — check firewall exceptions for MusicPlayer."),
+                      "(antivirus/proxy) — check firewall exceptions for LRed."),
         "diag_ok": "alive ({} ms)",
         "diag_alive": "answers, but no tracks (HTTP {})",
         "diag_dead": "UNREACHABLE ({})",
@@ -500,10 +500,10 @@ class ClickableProgressbar(tk.Canvas):
         self._draw()
 
 
-class MusicPlayer:
+class LRed:
     def __init__(self, root):
         self.root = root
-        self.root.title(f"Music Player v{VERSION}")
+        self.root.title(f"LRed v{VERSION}")
         self.root.geometry("960x820")
         self.root.configure(bg=COLORS["bg"])
         self.root.minsize(820, 660)
@@ -842,7 +842,7 @@ class MusicPlayer:
         except tk.TclError:
             return
         for ch in widget.winfo_children():
-            MusicPlayer._bind_tree(ch, seq, handler)
+            LRed._bind_tree(ch, seq, handler)
 
     def _theme_preview(self, key):
         """Живой предпросмотр из галереи/чипов: применяется на лету, конфиг не трогает."""
@@ -918,8 +918,8 @@ class MusicPlayer:
             return handler
 
         for key, card in cards.items():
-            MusicPlayer._bind_tree(card, "<Button-1>", _on_card(key))
-            MusicPlayer._bind_tree(card, "<Double-Button-1>", _on_card(key, dbl=True))
+            LRed._bind_tree(card, "<Button-1>", _on_card(key))
+            LRed._bind_tree(card, "<Double-Button-1>", _on_card(key, dbl=True))
 
         def _rings():
             for k, card in cards.items():
@@ -3413,7 +3413,7 @@ class MusicPlayer:
             text=f"{self.t('stopped')} | ♥:{len(self.fav_mgr.get_all())} | Cache: {get_cache_size_mb()} MB"
         )
         self._highlight_playing()
-        self.root.title(f"Music Player v{VERSION}")
+        self.root.title(f"LRed v{VERSION}")
 
     def play_next(self):
         nxt = self.current_track_idx + 1
@@ -3644,7 +3644,7 @@ class MusicPlayer:
                 pystray.MenuItem("Stop", self.stop),
                 pystray.MenuItem(self.t("tray_exit"), self._exit_from_tray),
             )
-            self.tray_icon = pystray.Icon("music_player", icon_img, "Music Player", menu)
+            self.tray_icon = pystray.Icon("lred", icon_img, "LRed", menu)
         except ImportError:
             self.tray_icon = None
 
@@ -3911,7 +3911,7 @@ class MusicPlayer:
                 url += f"&client_id={self.sc_api.client_id}"
             try:
                 r = _rq.get(url, timeout=6, headers={
-                    "User-Agent": f"MusicPlayer/{VERSION}"})
+                    "User-Agent": f"LRed/{VERSION}"})
                 return True, r.status_code, ""
             except Exception as e:
                 reason = str(getattr(e, "reason", e) or e)[:60]
@@ -4206,7 +4206,7 @@ class MusicPlayer:
             return handler
 
         for key, chip in chips.items():
-            MusicPlayer._bind_tree(chip, "<Button-1>", _chip_handler(key))
+            LRed._bind_tree(chip, "<Button-1>", _chip_handler(key))
 
         theme_name_lbl = dlg(tk.Label(win, text=self._theme_name(self.theme_key),
                                       bg=COLORS["bg"], fg=COLORS["fg"],
@@ -4416,7 +4416,7 @@ def main():
                     pass
     root = tk.Tk()
     try:
-        MusicPlayer(root)
+        LRed(root)
     except Exception as e:
         # Краш при построении интерфейса больше не «молчит»: причина попадает
         # в player.log с полным трейсом, и если окно уже можно показать —
@@ -4424,7 +4424,7 @@ def main():
         log_error("КРАШ ПРИ ЗАПУСКЕ ИНТЕРФЕЙСА", e)
         try:
             messagebox.showerror(
-                "Music Player — ошибка запуска",
+                "LRed — ошибка запуска",
                 f"Не удалось запустить плеер:\n{e}\n\nПодробности в player.log рядом с программой.")
         except Exception:
             pass

@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 
 # v1.3.24: в переносимой сборке (PyInstaller) config.json / player.log / cache/
-# создаются рядом с MusicPlayer.exe (sys.executable) — портативную папку можно
+# создаются рядом с LRed.exe (sys.executable) — портативную папку можно
 # целиком носить на флешке. При обычном запуске из исходников всё по-прежнему
 # рядом с кодом.
 if getattr(sys, "frozen", False):

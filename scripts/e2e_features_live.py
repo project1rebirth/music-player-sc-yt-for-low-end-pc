@@ -141,7 +141,7 @@ def main():
     root = tk.Tk()
     root.geometry("980x860+30+30")
     m.AudioPlayer = FakeAudioPlayer
-    mp = m.MusicPlayer(root)
+    mp = m.LRed(root)
     pump(root, 3.0)
     check("приложение стартовало", bool(mp.root.winfo_exists()))
 

@@ -72,7 +72,7 @@ M.DeezerAPI = FakeDZ; M.iTunesAPI = FakeIT; M.AudiusAPI = FakeAU
 M.AudioPlayer = FakePlayer; M.FavoritesManager = FakeFav; M.MetadataFetcher = FakeMeta
 
 root = tk.Tk()
-mp = M.MusicPlayer(root)
+mp = M.LRed(root)
 
 def pump(sec=0.3):
     end = time.time() + sec
