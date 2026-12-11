@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Публикация v1.3.28/29/30 на GitHub: пуш main + теги v1.3.28/v1.3.29/v1.3.30.
+"""Публикация v1.3.28..v1.3.31 на GitHub: пуш main + теги
+v1.3.28/v1.3.29/v1.3.30/v1.3.31.
 Тег-пуш запускает Portable EXE (release_exe.yml) → релизы с LRed_v*_win64_portable.zip.
 Токен читается из /tmp/.ghtoken (в репо и в логи не попадает); хелпер /tmp/.ghcred.sh
 пересоздаётся на лету, если его нет.
@@ -13,7 +14,7 @@ from pathlib import Path
 REPO_DIR = "/home/z/my-project"
 TOKEN = Path("/tmp/.ghtoken")
 CRED = Path("/tmp/.ghcred.sh")
-TAGS = ["v1.3.28", "v1.3.29", "v1.3.30"]
+TAGS = ["v1.3.28", "v1.3.29", "v1.3.30", "v1.3.31"]
 
 
 def ensure_cred_helper() -> bool:

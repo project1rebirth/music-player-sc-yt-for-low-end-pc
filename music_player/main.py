@@ -1,6 +1,20 @@
 """
-LRed (LowRamed Music Player) v1.3.29 (8 Engines + QoL: Shuffle / Sleep Timer / Hotkeys / Resume)
+LRed (LowRamed Music Player) v1.3.31 (8 Engines + Layout Modes: Classic / Compact / Mini)
 SoundCloud + Bandcamp + YouTube + Deezer + iTunes + Audius + HearThis + ccMixter
+v1.3.31: «режимы интерфейса» — три плотности одного UI, выбор кнопкой 🖼 или в ⚙:
+Классический (960x820, всё на месте), Компактный (800x640, без био и ползунков
+эквалайзера — для игры под музыку в углу экрана), Мини-плеер (480x560, карточка
+= строка «Артист — Трек»). Выбор переживает перезапуск (config.ui.layout),
+цвета не трогаются — за них отвечает система тем; порядок панелей карточки
+восстанавливается канонический (forget->pack, pack() на уже упакованном виджете
+переносит его в конец очереди упаковщика).
+v1.3.30: проверка на баги — надёжное хранение: атомарная запись config.json/
+history.json/плейлистов/текста песен (tmp + os.replace) + восстановление из
+.bak (сбой питания больше не затирает настройки дефолтами); None-длительности
+API (SoundCloud/Deezer/iTunes) не роняют поиск; негативный кэш обложек 404
+работает (1 HEAD вместо запроса на каждом треке); Ctrl+T в поле ввода больше
+не меняет тему; двойной клик по неподобранному пункту плейлиста играет найденное;
+🔀-проход сбрасывается при смене очереди (id() -> ссылка на список).
 v1.3.29: «удобные функции» — то, чего в ежедневном использовании не хватало:
 🔀 перемешивание очереди (кнопка в панели управления, честный полный обход
 списка без повторов до конца прохода, состояние переживает перезапуск);
@@ -122,7 +136,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-VERSION = "1.3.29"
+VERSION = "1.3.31"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -395,6 +409,13 @@ I18N = {
         "theme_hint": "Клик — предпросмотр • Двойной клик — применить • Ctrl+T — следующая",
         "tooltip_theme": "Выбрать тему (Ctrl+T — следующая)",
         "set_theme": "Тема интерфейса:",
+        # v1.3.31: режимы интерфейса
+        "tooltip_layout": "Режим интерфейса: классический / компактный / мини-плеер",
+        "layout_classic": "Классический",
+        "layout_compact": "Компактный",
+        "layout_mini": "Мини-плеер",
+        "status_layout": "Интерфейс: {}",
+        "set_layout": "Режим интерфейса:",
         "tooltip_lyrics": "Текст песни (Ctrl+L)",
         "lyrics_title": "Текст песни",
         "lyrics_shift_hint": "Синхронизация текста (±0.5 с)",
@@ -620,6 +641,13 @@ I18N = {
         "theme_hint": "Click — preview • Double-click — apply • Ctrl+T — next",
         "tooltip_theme": "Pick a theme (Ctrl+T — next)",
         "set_theme": "Interface theme:",
+        # v1.3.31: layout modes
+        "tooltip_layout": "Layout mode: classic / compact / mini player",
+        "layout_classic": "Classic",
+        "layout_compact": "Compact",
+        "layout_mini": "Mini player",
+        "status_layout": "Layout: {}",
+        "set_layout": "Layout mode:",
         "tooltip_lyrics": "Lyrics (Ctrl+L)",
         "lyrics_title": "Lyrics",
         "lyrics_shift_hint": "Lyrics sync (±0.5 s)",
@@ -736,6 +764,40 @@ I18N = {
     }
 }
 
+# ===== РЕЖИМЫ ИНТЕРФЕЙСА (v1.3.31) =====
+# Три плотности одного UI: что показано и сколько места ест. Цвета не трогаются —
+# за них отвечает система тем; режим — это геометрия окна + видимость панелей.
+# Ключи — значения config.ui.layout; name_key — строки I18N для меню/⚙.
+LAYOUTS = {
+    "classic": {
+        "name_key": "layout_classic",
+        "geometry": "960x820", "minsize": (820, 660),
+        "card_cover": True,    # обложка в карточке трека
+        "card_details": True,  # альбом + жанр
+        "card_bio": True,      # биография артиста (wraplength, 2-3 строки)
+        "eq": True,            # 3-полосный эквалайзер (пресет + ползунки)
+        "padx": 12, "pady": 10,
+    },
+    "compact": {
+        "name_key": "layout_compact",
+        "geometry": "800x640", "minsize": (680, 520),
+        "card_cover": True,
+        "card_details": True,
+        "card_bio": False,     # био — самая дорогая по высоте часть карточки
+        "eq": False,           # ползунки EQ прячутся целиком (сместить пресет некуда)
+        "padx": 8, "pady": 6,
+    },
+    "mini": {
+        "name_key": "layout_mini",
+        "geometry": "480x560", "minsize": (420, 460),
+        "card_cover": False,   # в мини-режиме карточка = строка «Артист — Трек»
+        "card_details": False,
+        "card_bio": False,
+        "eq": False,
+        "padx": 6, "pady": 4,
+    },
+}
+
 
 class ClickableProgressbar(tk.Canvas):
     """Кликабельный прогресс-бар."""
@@ -847,6 +909,14 @@ class LRed:
             self.icon_mode = "emoji"
         FA.update(build_icons(self.icon_mode))
         emoji_font = self.icon_mode == "emoji"
+
+        # Режим интерфейса (v1.3.31): classic | compact | mini — переживает
+        # перезапуск через config.ui.layout; применится в конце _build_ui,
+        # когда все панели уже созданы и упакованы.
+        self.layout_key = self.config.get("ui", {}).get("layout") or "classic"
+        if self.layout_key not in LAYOUTS:
+            self.layout_key = "classic"
+        self._layout_var = tk.StringVar(value=self.layout_key)
 
         apply_theme(self.theme_key)  # палитра готова до создания любых виджетов
         self.root.configure(bg=COLORS["bg"])  # окно в цвете СТАРТОВОЙ темы (не только dark)
@@ -1341,6 +1411,12 @@ class LRed:
         self.lyrics_btn.pack(side=tk.LEFT, padx=(6, 0))
         self._add_tooltip(self.lyrics_btn, "tooltip_lyrics")
 
+        # Режим интерфейса — 🖼 меню выбора (классический/компактный/мини-плеер, v1.3.31)
+        self.layout_btn = self._make_fa_btn(lang_bar, FA["layout"], self._open_layout_menu,
+                                            font=self.fa_font_small, padx=6)
+        self.layout_btn.pack(side=tk.LEFT, padx=(6, 0))
+        self._add_tooltip(self.layout_btn, "tooltip_layout")
+
         self.lang_ru_btn = tk.Button(lang_bar, text=FA["flag_ru"], bg=COLORS["bg_tertiary"],
                                      fg=COLORS["fg"], relief=tk.FLAT, font=(self.ui_family, 14),
                                      cursor="hand2", width=3, command=lambda: self._set_lang("ru"))
@@ -1684,15 +1760,18 @@ class LRed:
         # когда статус-бар уже создан)
 
         # ===== МЕТАДАННЫЕ: карточка трека (обложка + альбом/год/жанры/био) =====
-        meta_panel = self._reg(tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=10),
-                               bg="bg_secondary")
+        # self.* — нужен _apply_layout (v1.3.31): режим прячет части карточки
+        self.meta_panel = self._reg(tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=10),
+                                    bg="bg_secondary")
+        meta_panel = self.meta_panel
 
         self.cover_label = self._reg(tk.Label(meta_panel, bg=COLORS["bg_tertiary"], relief=tk.FLAT),
                                      bg="bg_tertiary")
         self.cover_label.pack(side=tk.LEFT, padx=(0, 12))
         self._set_default_cover()
 
-        info = self._reg(tk.Frame(meta_panel, bg=COLORS["bg_secondary"]), bg="bg_secondary")
+        self.info_frame = self._reg(tk.Frame(meta_panel, bg=COLORS["bg_secondary"]), bg="bg_secondary")
+        info = self.info_frame
         info.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         head = self._reg(tk.Frame(info, bg=COLORS["bg_secondary"]), bg="bg_secondary")
@@ -1729,7 +1808,8 @@ class LRed:
         # ===== PLAYER =====
         # Обложка и название теперь живут в карточке метаданных выше —
         # здесь только прогресс, кнопки, эквалайзер и громкость.
-        ctrl = self._reg(tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
+        self.ctrl = self._reg(tk.Frame(self.root, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
+        ctrl = self.ctrl
 
         right = self._reg(tk.Frame(ctrl, bg=COLORS["bg"]), bg="bg")
         right.pack(fill=tk.BOTH, expand=True)
@@ -1800,7 +1880,8 @@ class LRed:
         self.volume_scale.pack(side=tk.LEFT, padx=(6, 0))
 
         # ===== 3-BAND EQUALIZER =====
-        eq_frame = self._reg(tk.Frame(btn_row, bg=COLORS["bg"]), bg="bg")
+        self.eq_frame = self._reg(tk.Frame(btn_row, bg=COLORS["bg"]), bg="bg")
+        eq_frame = self.eq_frame
         eq_frame.pack(side=tk.RIGHT, padx=(0, 8))
 
         # Preset — значения комбо локализованы; стабильные ключи лежат в
@@ -1890,6 +1971,10 @@ class LRed:
         self.status_label.pack(fill=tk.X, side=tk.BOTTOM)
         meta_panel.pack(fill=tk.X, side=tk.BOTTOM, padx=12, pady=(0, 6))
         self.notebook.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
+
+        # Режим интерфейса из конфига: геометрия окна + видимость панелей
+        # (карточка/био/EQ) + плотность отступов (v1.3.31)
+        self._apply_layout(self.layout_key, save=False)
 
         self.search_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
                                       fg=COLORS["fg"], activebackground=COLORS["hover"],
@@ -5476,6 +5561,66 @@ class LRed:
     # ============================================================
     # НАСТРОЙКИ (шестерёнка ⚙) — очередь, fallback и иконки
     # ============================================================
+    def _open_layout_menu(self):
+        """Меню выбора режима интерфейса (v1.3.31): радиопункты рядом с кнопкой.
+        Выбор применяется сразу и пишется в конфиг — без визита в ⚙."""
+        m = tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
+                    fg=COLORS["fg"], activebackground=COLORS["hover"],
+                    activeforeground=COLORS["fg"])
+        for key in LAYOUTS:
+            m.add_radiobutton(label=self.t(LAYOUTS[key]["name_key"]),
+                              variable=self._layout_var, value=key,
+                              command=lambda k=key: self._apply_layout(k, save=True))
+        m.tk_popup(self.layout_btn.winfo_rootx(),
+                   self.layout_btn.winfo_rooty() + self.layout_btn.winfo_height())
+        return "break"
+
+    def _apply_layout(self, key, save=True):
+        """Применяет режим интерфейса (v1.3.31): геометрия окна, видимость
+        панелей карточки и эквалайзера, плотность отступов. Порядок упаковки
+        внутри карточки восстанавливается канонический (обложка → текст →
+        альбом → жанр → био), скрытые панели — pack_forget. save=True пишёт
+        config.ui.layout сразу (быстрая кнопка 🖼); в ⚙ применяется
+        save=False — там конфиг сохраняет общий _save."""
+        if key not in LAYOUTS:
+            return
+        self.layout_key = key
+        self._layout_var.set(key)
+        spec = LAYOUTS[key]
+        try:
+            self.root.geometry(spec["geometry"])
+            self.root.minsize(*spec["minsize"])
+        except tk.TclError:
+            pass
+        # --- карточка трека: ВСЕГДА forget -> pack в каноническом порядке.
+        # pack() на уже упакованном виджете переносит его в КОНЕЦ очереди
+        # упаковщика — без forget обложка уезжает вправо от текста, а EQ —
+        # мимо громкости. Поэтому: спрятать всё, показать нужное по порядку.
+        for w in (self.cover_label, self.info_frame):
+            w.pack_forget()
+        if spec["card_cover"]:
+            self.cover_label.pack(side=tk.LEFT, padx=(0, 12))
+        self.info_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        for w in (self.meta_album_label, self.meta_genre_label, self.meta_bio_label):
+            w.pack_forget()
+        if spec["card_details"]:
+            self.meta_album_label.pack(fill=tk.X)
+            self.meta_genre_label.pack(fill=tk.X)
+        if spec["card_bio"]:
+            self.meta_bio_label.pack(fill=tk.X)
+        # --- эквалайзер: frame целиком (пресет + ползунки неразделимы по месту)
+        self.eq_frame.pack_forget()
+        if spec["eq"]:
+            self.eq_frame.pack(side=tk.RIGHT, padx=(0, 8))
+        # --- плотность панелей
+        self.meta_panel.configure(padx=spec["padx"], pady=spec["pady"])
+        self.ctrl.configure(padx=spec["padx"], pady=spec["pady"])
+        self.status_label.configure(padx=spec["padx"])
+        if save:
+            self.config.setdefault("ui", {})["layout"] = key
+            save_config(self.config)
+            self._ui_set_status(self.t("status_layout", self.t(spec["name_key"])))
+
     def _open_settings(self):
         win = tk.Toplevel(self.root)
         win.title(self.t("settings_title"))
@@ -5703,6 +5848,23 @@ class LRed:
                        bg="bg", fg="fg", selectcolor="bg_tertiary",
                        activebackground="bg", activeforeground="fg").pack(fill="x", padx=16, pady=2)
 
+        # v1.3.31: режим интерфейса — радио-ряд (классический/компактный/мини).
+        # Применяется в _save (там же пишется config.ui.layout); отмена возвращает
+        # прежний режим. Быстрая смена — кнопка 🖼 в верхней панели.
+        layout_row = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
+        layout_row.pack(fill="x", padx=16, pady=(4, 0))
+        dlg(tk.Label(layout_row, text=self.t("set_layout"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
+                 font=(self.ui_family, 9)), bg="bg", fg="fg_secondary").pack(side=tk.LEFT, padx=(0, 8))
+        self._layout_var.set(self.layout_key)
+        for key in LAYOUTS:
+            dlg(tk.Radiobutton(layout_row, text=self.t(LAYOUTS[key]["name_key"]),
+                           variable=self._layout_var, value=key,
+                           bg=COLORS["bg"], fg=COLORS["fg"], selectcolor=COLORS["bg_tertiary"],
+                           activebackground=COLORS["bg"], activeforeground=COLORS["fg"],
+                           highlightthickness=0, font=(self.ui_family, 9)),
+                           bg="bg", fg="fg", selectcolor="bg_tertiary",
+                           activebackground="bg", activeforeground="fg").pack(side=tk.LEFT, padx=(0, 8))
+
         # ===== Тема: свотчи-чипы — живой предпросмотр одним кликом без выпадающих списков =====
         theme_row = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
         theme_row.pack(fill="x", padx=16, pady=(4, 0))
@@ -5779,6 +5941,9 @@ class LRed:
             }
             self.icon_mode = "emoji" if var_icons.get() else "plain"
             self.config.setdefault("ui", {})["icon_mode"] = self.icon_mode
+            # Режим интерфейса (v1.3.31): применяем выбранный и пишем в конфиг
+            self._apply_layout(self._layout_var.get(), save=False)
+            self.config.setdefault("ui", {})["layout"] = self.layout_key
             # Тема: сохраняем выбранную (предпросмотр уже применён на лету)
             self.config.setdefault("ui", {})["theme"] = self.theme_key
             self.config.setdefault("soundcloud", {})["client_id"] = var_sc_cid.get().strip() or None
@@ -5811,6 +5976,7 @@ class LRed:
             # Отмена возвращает тему, которая была до открытия окна
             if self.theme_key != _theme_before_dialog:
                 self._set_theme(_theme_before_dialog, save=False)
+            self._layout_var.set(self.layout_key)  # и режим интерфейса (v1.3.31)
             win.destroy()
 
         dlg(tk.Button(btns, text=self.t("set_save"), command=_save,
@@ -5851,6 +6017,7 @@ class LRed:
 
         self.settings_btn.configure(text=FA["settings"], font=self.fa_font_small)
         self.theme_btn.configure(text=FA["theme"], font=self.fa_font_small)
+        self.layout_btn.configure(text=FA["layout"], font=self.fa_font_small)
         self.lang_ru_btn.configure(text=FA["flag_ru"])
         self.lang_en_btn.configure(text=FA["flag_us"])
         self.search_btn.configure(text=FA["search"], font=self.fa_font)
