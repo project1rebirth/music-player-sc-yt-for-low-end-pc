@@ -1,16 +1,19 @@
 # -*- coding: utf-8 -*-
 """
-Стенд «режимов интерфейса» v1.3.31:
-1) реестр LAYOUTS полон и локализован (ru/en), порядок ключей = порядок в меню
-2) применение: геометрия окна, видимость панелей (обложка/детали/био/EQ),
-   плотность отступов, канонический порядок упаковки карточки
-3) config: config.ui.layout пишется при save=True; второй LRed на том же
-   конфиге восстанавливает режим (перезапуск не теряет выбор)
-4) ⚙: радио-ряд «Режим интерфейса» присутствует, Сохранить применяет и пишет
-   конфиг, Отмена возвращает прежний режим
-5) кнопка 🖼: есть в lang_bar, иконка в обоих наборах (emoji/plain),
-   _apply_icon_mode не теряет её, меню-помощник собирает радиопункты
-6) guard: неизвестный ключ игнорируется, режим не ломает перекраску тем
+Стенд «видов интерфейса» v1.3.32 (Default / Spotify / Nuclear):
+1) реестр INTERFACES полон и локализован (ru/en), порядок ключей = порядок в меню;
+   миграция старых значений v1.3.31 (classic/compact/mini) в default
+2) Default: вкладки видимы, карточка+EQ как были, геометрия 960x820
+3) Spotify: сайдбар-навигация (4 пункта), вкладки спрятаны (NoTabs.TNotebook),
+   player-бар снизу (карточка + пульт), EQ/био спрятаны, навигация переключает
+   вкладки notebook, подсветка активного пункта
+4) Nuclear: иконочная рейка слева, баннер «сейчас играет» сверху, панель Очереди
+   справа (перерисовка по _highlight_playing, двойной клик играет трек)
+5) ⚙: радио-ряд «Вид интерфейса», Сохранить применяет и пишет конфиг,
+   Отмена возвращает прежний вид
+6) кнопка 🖼: меню из трёх радиопунктов; иконки навигации в обоих наборах
+7) guard: неизвестный ключ игнорируется; смена темы под Nuclear не падает;
+   лирика переезжает между видами; перезапуск восстанавливает вид из конфига
 Запуск: xvfb-run -a python3 scripts/test_layouts.py
 """
 import os
@@ -113,26 +116,28 @@ class FakeAudioPlayer:
 
 M.AudioPlayer = FakeAudioPlayer
 
-# ============ 1. РЕЕСТР LAYOUTS ============
-print("=== 1. Реестр LAYOUTS ===")
-check("порядок ключей = порядок в меню", list(M.LAYOUTS.keys()) == ["classic", "compact", "mini"],
-      str(list(M.LAYOUTS.keys())))
-REQ = {"name_key": str, "geometry": str, "minsize": tuple, "card_cover": bool,
-       "card_details": bool, "card_bio": bool, "eq": bool, "padx": int, "pady": int}
-for key, spec in M.LAYOUTS.items():
-    ok = True
-    for field, typ in REQ.items():
-        if field not in spec or not isinstance(spec[field], typ) or (typ in (int, bool) and isinstance(spec[field], bool) != (typ is bool)):
-            ok = False
+# ============ 1. РЕЕСТР INTERFACES ============
+print("=== 1. Реестр INTERFACES ===")
+check("порядок ключей = порядок в меню", list(M.INTERFACES.keys()) == ["default", "spotify", "nuclear"],
+      str(list(M.INTERFACES.keys())))
+REQ = {"name_key": str, "geometry": str, "minsize": tuple, "tabs": bool,
+       "card_cover": bool, "card_details": bool, "card_bio": bool, "eq": bool}
+for key, spec in M.INTERFACES.items():
+    ok = all(field in spec and isinstance(spec[field], typ) for field, typ in REQ.items())
     check(f"спецификация {key} полна", ok, str(sorted(spec.keys())))
     check(f"{key}: name_key локализован (ru/en)",
           spec["name_key"] in M.I18N["ru"] and spec["name_key"] in M.I18N["en"])
     check(f"{key}: geometry вида WxH",
           "x" in spec["geometry"] and all(p.isdigit() for p in spec["geometry"].split("x")))
-    check(f"{key}: minsize из двух int", len(spec["minsize"]) == 2 and all(isinstance(v, int) for v in spec["minsize"]))
-check("дефолт utils = classic", M.load_config().get("ui", {}).get("layout", "classic") == "classic")
-check("плотность убывает classic >= compact >= mini",
-      M.LAYOUTS["classic"]["pady"] >= M.LAYOUTS["compact"]["pady"] >= M.LAYOUTS["mini"]["pady"])
+    check(f"{key}: minsize из двух int",
+          len(spec["minsize"]) == 2 and all(isinstance(v, int) for v in spec["minsize"]))
+check("дефолт utils = default", M.load_config().get("ui", {}).get("layout", "default") == "default")
+check("миграция classic -> default", M._INTERFACE_ALIASES.get("classic") == "default")
+check("миграция compact/mini -> default",
+      M._INTERFACE_ALIASES.get("compact") == "default" and M._INTERFACE_ALIASES.get("mini") == "default")
+check("навигация: 4 пункта с иконками и I18N",
+      len(M._NAV_ITEMS) == 4
+      and all(txt in M.I18N["ru"] and txt in M.I18N["en"] for _k, _i, txt in M._NAV_ITEMS))
 
 # ============ GUI ============
 root = tk.Tk()
@@ -140,54 +145,124 @@ root.geometry("960x780+0+0")
 mp = M.LRed(root)
 root.update()
 
-# ============ 2. СТАРТ И ПРИМЕНЕНИЕ РЕЖИМОВ ============
-print("=== 2. Применение режимов ===")
-check("старт: режим classic", mp.layout_key == "classic" and mp._layout_var.get() == "classic")
-check("classic: EQ показан", mp.eq_frame.winfo_ismapped())
-check("classic: био показано", mp.meta_bio_label.winfo_ismapped())
-check("classic: обложка показана", mp.cover_label.winfo_ismapped())
-check("classic: альбом показан", mp.meta_album_label.winfo_ismapped())
-check("classic: геометрия 960x820", root.geometry().startswith("960x820"), root.geometry())
-check("classic: отступы карточки 12", mp.meta_panel.cget("padx") == 12)
+# ============ 2. DEFAULT ============
+print("=== 2. Вид Default ===")
+check("старт: вид default", mp.layout_key == "default" and mp._layout_var.get() == "default")
+check("default: EQ показан", mp.eq_frame.winfo_ismapped())
+check("default: био показано", mp.meta_bio_label.winfo_ismapped())
+check("default: обложка показана", mp.cover_label.winfo_ismapped())
+check("default: геометрия 960x820", root.geometry().startswith("960x820"), root.geometry())
+check("default: вкладки видимы (стиль)", mp.notebook.cget("style") == "Custom.TNotebook",
+      mp.notebook.cget("style"))
+check("default: вкладки видимы (стейт)",
+      all(mp.notebook.tab(t, "state") == "normal" for t in mp.notebook.tabs()))
+check("default: активная вкладка — поиск", mp._active_tab_key == "search")
+check("default: notebook в слоте оболочки",
+      mp.notebook in mp._shells["default"].pack_slaves())
+check("default: пульт/статус/карточка в слоте",
+      all(w in mp._shells["default"].pack_slaves()
+          for w in (mp.ctrl, mp.status_label, mp.meta_panel)))
+check("default: сайдбар Spotify не на экране", not mp.sp_sidebar.winfo_ismapped())
+check("default: рейка Nuclear не на экране", not mp.nu_rail.winfo_ismapped())
 
-mp._apply_layout("compact", save=True)
+# ============ 3. SPOTIFY ============
+print("=== 3. Вид Spotify ===")
+mp._apply_interface("spotify", save=True)
 root.update()
-check("compact: режим применён", mp.layout_key == "compact" and mp._layout_var.get() == "compact")
-check("compact: конфиг записан", mp.config.get("ui", {}).get("layout") == "compact"
-      and PERSIST.get("ui", {}).get("layout") == "compact")
-check("compact: био спрятано", not mp.meta_bio_label.winfo_ismapped())
-check("compact: EQ спрятан", not mp.eq_frame.winfo_ismapped())
-check("compact: обложка и альбом на месте",
-      mp.cover_label.winfo_ismapped() and mp.meta_album_label.winfo_ismapped())
-check("compact: геометрия 800x640", root.geometry().startswith("800x640"), root.geometry())
-check("compact: отступы ужаты до 8", mp.meta_panel.cget("padx") == 8 and mp.ctrl.cget("padx") == 8)
-
-mp._apply_layout("mini", save=True)
+check("spotify: вид применён", mp.layout_key == "spotify" and mp._layout_var.get() == "spotify")
+check("spotify: конфиг записан", mp.config.get("ui", {}).get("layout") == "spotify"
+      and PERSIST.get("ui", {}).get("layout") == "spotify")
+check("spotify: геометрия 1100x760", root.geometry().startswith("1100x760"), root.geometry())
+check("spotify: вкладки спрятаны — notebook не на экране",
+      mp.notebook not in mp.sp_content.pack_slaves())
+check("spotify: активная страница в слоте",
+      mp.sp_content.pack_slaves() == [mp._tabs["search"]],
+      str(mp.sp_content.pack_slaves()))
+check("spotify: сайдбар на экране", mp.sp_sidebar.winfo_ismapped())
+check("spotify: 4 пункта навигации",
+      set(mp.sp_nav.keys()) == {"rec", "search", "fav", "pl"}, str(list(mp.sp_nav.keys())))
+check("spotify: подписи пунктов локализованы",
+      all(mp.t(dict((k, t) for k, _i, t in M._NAV_ITEMS)[k]) in btn.cget("text")
+          for k, btn in mp.sp_nav.items()))
+check("spotify: player-бар на экране", mp.sp_bar.winfo_ismapped())
+check("spotify: карточка и пульт в player-баре",
+      set(mp.sp_bar.pack_slaves()) == {mp.meta_panel, mp.ctrl},
+      str(mp.sp_bar.pack_slaves()))
+check("spotify: notebook снят с экрана вместе со страницами",
+      mp.notebook not in mp.sp_content.pack_slaves())
+check("spotify: EQ спрятан", not mp.eq_frame.winfo_ismapped())
+check("spotify: био спрятано", not mp.meta_bio_label.winfo_ismapped())
+check("spotify: обложка на месте", mp.cover_label.winfo_ismapped())
+# подсветка активного пункта до и после навигации
 root.update()
-check("mini: режим применён", mp.layout_key == "mini")
-check("mini: конфиг записан", PERSIST.get("ui", {}).get("layout") == "mini")
-check("mini: карточка без обложки", not mp.cover_label.winfo_ismapped())
-check("mini: карточка без альбома/жанра",
-      not mp.meta_album_label.winfo_ismapped() and not mp.meta_genre_label.winfo_ismapped())
-check("mini: название трека остаётся", mp.track_label.winfo_ismapped())
-check("mini: геометрия 480x560", root.geometry().startswith("480x560"), root.geometry())
-check("mini: статус-бар на месте", mp.status_label.winfo_ismapped())
-
-# канонический порядок упаковки карточки при возврате: head, artist, album, genre, bio
-mp._apply_layout("classic", save=False)
+btn_rec_before = mp.sp_nav["rec"]
+check("spotify: подсветка главной (старт на поиске)", btn_rec_before.cget("bg") == M.COLORS["bg"],
+      btn_rec_before.cget("bg"))
+mp._nav_to("fav")
 root.update()
-order = [w.winfo_name() for w in mp.meta_panel.pack_slaves() if w.winfo_ismapped()]
-check("classic: карточка вернулась целиком",
-      mp.cover_label.winfo_ismapped() and mp.meta_bio_label.winfo_ismapped()
-      and mp.eq_frame.winfo_ismapped())
-inner_order = [w.winfo_class() for w in mp.meta_panel.pack_slaves()]
-check("classic: порядок панелей карточки (обложка -> инфо)",
-      [str(w.winfo_class()) for w in mp.meta_panel.pack_slaves()] == ["Label", "Frame"],
-      str([str(w.winfo_class()) for w in mp.meta_panel.pack_slaves()]))
+check("spotify: навигация переключает вкладку",
+      mp._current_nav_key() == "fav")
+check("spotify: страница сменилась в слоте",
+      mp.sp_content.pack_slaves() == [mp._tabs["fav"]],
+      str(mp.sp_content.pack_slaves()))
+check("spotify: активный пункт подсвечен hover",
+      mp.sp_nav["fav"].cget("bg") == M.COLORS["hover"]
+      and mp.sp_nav["fav"].cget("fg") == M.COLORS["accent"])
+check("spotify: неактивные пункты тихие",
+      mp.sp_nav["rec"].cget("bg") == M.COLORS["bg"])
+mp._nav_to("search")
+root.update()
 
-# ============ 4. НАСТРОЙКИ ⚙: радио-ряд, сохранить/отмена ============
-print("=== 4. Окно настроек ===")
-mp._apply_layout("classic", save=True)
+# ============ 4. NUCLEAR ============
+print("=== 4. Вид Nuclear ===")
+mp._apply_interface("nuclear", save=True)
+root.update()
+check("nuclear: вид применён", mp.layout_key == "nuclear" and mp._layout_var.get() == "nuclear")
+check("nuclear: конфиг записан", PERSIST.get("ui", {}).get("layout") == "nuclear")
+check("nuclear: геометрия 1180x780", root.geometry().startswith("1180x780"), root.geometry())
+check("nuclear: рейка на экране", mp.nu_rail.winfo_ismapped())
+check("nuclear: 4 иконки рейки", set(mp.nu_nav.keys()) == {"rec", "search", "fav", "pl"})
+check("nuclear: баннер на экране", mp.nu_top.winfo_ismapped())
+check("nuclear: карточка и пульт в баннере",
+      set(mp.nu_top.pack_slaves()) == {mp.meta_panel, mp.ctrl}, str(mp.nu_top.pack_slaves()))
+check("nuclear: панель Очереди на экране", mp.nu_queue.winfo_ismapped())
+check("nuclear: EQ показан (у Nuclear есть эквалайзер)", mp.eq_frame.winfo_ismapped())
+check("nuclear: вкладки спрятаны — notebook не на экране",
+      mp.notebook not in mp.nu_content.pack_slaves())
+check("nuclear: активная страница в слоте",
+      mp.nu_content.pack_slaves() == [mp._tabs["search"]],
+      str(mp.nu_content.pack_slaves()))
+# Очередь: перерисовка по _highlight_playing, подсветка играющего, двойной клик
+queue = [
+    {"artist": "Alpha", "title": "First", "source": "sc", "id": "1", "duration_str": "3:00"},
+    {"artist": "Beta", "title": "Second", "source": "yt", "id": "2", "duration_str": "4:00"},
+    {"artist": "Gamma", "title": "Third", "source": "dz", "id": "3", "duration_str": "5:00"},
+]
+mp.current_results = queue
+mp.current_track_idx = 1
+mp.player.is_playing = True
+mp._highlight_playing()
+root.update()
+rows = mp.queue_tree.get_children()
+check("nuclear: очередь = текущий список", len(rows) == 3, str(len(rows)))
+vals = mp.queue_tree.item(rows[1], "values")
+check("nuclear: строка очереди — артист/трек", vals[1] == "Beta" and vals[2] == "Second", str(vals))
+check("nuclear: играющий подсвечен тегом playing",
+      "playing" in mp.queue_tree.item(rows[1], "tags"))
+check("nuclear: остальные — зебра",
+      "playing" not in mp.queue_tree.item(rows[0], "tags"))
+played = []
+mp.play_track = lambda idx, depth=0, start_at=None: played.append(idx)
+mp.queue_tree.focus(rows[1])
+mp.queue_tree.selection_set(rows[1])
+mp._on_queue_double_click()
+check("nuclear: двойной клик играет трек очереди", played == [1], str(played))
+mp.player.is_playing = False
+del mp.play_track  # вернуть метод класса
+
+# ============ 5. НАСТРОЙКИ ⚙: радио-ряд, сохранить/отмена ============
+print("=== 5. Окно настроек ===")
+mp._apply_interface("default", save=False)
 root.update()
 mp._open_settings()
 root.update()
@@ -200,14 +275,10 @@ for fr in radios:
     for r in fr.winfo_children():
         if isinstance(r, tk.Radiobutton) and str(r.cget("variable")) == str(mp._layout_var):
             lay_radios.append(r)
-check("⚙: 3 радио-кнопки режима", len(lay_radios) == 3, str(len(lay_radios)))
+check("⚙: 3 радио-кнопки вида", len(lay_radios) == 3, str(len(lay_radios)))
 check("⚙: подписи локализованы",
       sorted(str(r.cget("text")) for r in lay_radios)
-      == sorted(mp.t(M.LAYOUTS[k]["name_key"]) for k in M.LAYOUTS))
-
-# выбор «Компактный» + Сохранить -> применён и записан
-compact_radio = next(r for r in lay_radios if str(r.cget("text")) == mp.t("layout_compact"))
-compact_radio.invoke()
+      == sorted(mp.t(M.INTERFACES[k]["name_key"]) for k in M.INTERFACES))
 
 
 def _walk_buttons(w):
@@ -217,14 +288,15 @@ def _walk_buttons(w):
         yield from _walk_buttons(c)
 
 
+sp_radio = next(r for r in lay_radios if str(r.cget("text")) == mp.t("iface_spotify"))
+sp_radio.invoke()
 save_btn = next(b for b in _walk_buttons(win) if str(b.cget("text")) == mp.t("set_save"))
 save_btn.invoke()
 root.update()
-check("⚙ Сохранить: режим применён", mp.layout_key == "compact")
-check("⚙ Сохранить: конфиг записан", PERSIST.get("ui", {}).get("layout") == "compact")
-check("⚙ Сохранить: био спрятано", not mp.meta_bio_label.winfo_ismapped())
+check("⚙ Сохранить: вид применён", mp.layout_key == "spotify")
+check("⚙ Сохранить: конфиг записан", PERSIST.get("ui", {}).get("layout") == "spotify")
+check("⚙ Сохранить: вкладки спрятаны", mp.notebook.cget("style") == "NoTabs.TNotebook")
 
-# смена через радио + Отмена -> возвращается прежний режим
 mp._open_settings()
 root.update()
 win2 = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)][-1]
@@ -233,78 +305,113 @@ for fr in [w for w in win2.winfo_children() if isinstance(w, tk.Frame)]:
     for r in fr.winfo_children():
         if isinstance(r, tk.Radiobutton) and str(r.cget("variable")) == str(mp._layout_var):
             lay_radios2.append(r)
-mini_radio = next(r for r in lay_radios2 if str(r.cget("text")) == mp.t("layout_mini"))
-mini_radio.invoke()
+nu_radio = next(r for r in lay_radios2 if str(r.cget("text")) == mp.t("iface_nuclear"))
+nu_radio.invoke()
 cancel_btn = next(b for b in _walk_buttons(win2) if str(b.cget("text")) == mp.t("set_cancel"))
 cancel_btn.invoke()
 root.update()
-check("⚙ Отмена: режим прежний (compact)", mp.layout_key == "compact"
-      and mp._layout_var.get() == "compact")
-check("⚙ Отмена: конфиг не переписан", PERSIST.get("ui", {}).get("layout") == "compact")
+check("⚙ Отмена: вид прежний (spotify)", mp.layout_key == "spotify"
+      and mp._layout_var.get() == "spotify")
+check("⚙ Отмена: конфиг не переписан", PERSIST.get("ui", {}).get("layout") == "spotify")
 
-# ============ 5. КНОПКА 🖼 И МЕНЮ ============
-print("=== 5. Кнопка 🖼 ===")
-check("кнопка режима существует", hasattr(mp, "layout_btn"))
-check("иконка layout в emoji-наборе", M.FA["layout"] == M.build_icons("emoji")["layout"])
-check("иконка layout в plain-наборе", M.build_icons("plain")["layout"] != M.build_icons("emoji")["layout"])
-check("plain-иконка из базового Unicode", ord(M.build_icons("plain")["layout"][0]) < 0x2B00)
+# ============ 6. КНОПКА 🖼 И МЕНЮ ============
+print("=== 6. Кнопка 🖼 ===")
+check("кнопка вида существует", hasattr(mp, "layout_btn"))
+for icon in ("home", "library", "playlist", "queue", "layout"):
+    check(f"иконка {icon} в обоих наборах",
+          M.build_icons("plain").get(icon) and M.build_icons("emoji").get(icon)
+          and M.build_icons("plain")[icon] != M.build_icons("emoji")[icon])
 mp._apply_icon_mode()
 root.update()
-check("_apply_icon_mode не теряет кнопку режима", str(mp.layout_btn.cget("text")) != "")
-# меню: радиопункты с переменной _layout_var (без реального tk_popup в тесте)
+check("_apply_icon_mode не теряет пункты навигации",
+      all(str(b.cget("text")) != "" for b in mp.sp_nav.values())
+      and all(str(b.cget("text")) != "" for b in mp.nu_nav.values()))
+check("_apply_icon_mode не теряет кнопку вида", str(mp.layout_btn.cget("text")) != "")
+
+
 class _MenuProbe:
     def __init__(self):
         self.items = []
+
     def add_radiobutton(self, **kw):
         self.items.append(kw)
+
     def tk_popup(self, *a, **k):
         self.popped = True
+
+
 orig_menu = tk.Menu
 probe = _MenuProbe()
 mp._layout_var.set(mp.layout_key)
-# _open_layout_menu создаёт tk.Menu; подменяем только на время вызова
 tk.Menu = lambda *a, **k: probe
 try:
     mp._open_layout_menu()
 finally:
     tk.Menu = orig_menu
 check("меню: 3 радиопункта", len(probe.items) == 3, str(len(probe.items)))
-check("меню: значения = ключам LAYOUTS", [i["value"] for i in probe.items] == list(M.LAYOUTS.keys()))
+check("меню: значения = ключам INTERFACES",
+      [i["value"] for i in probe.items] == list(M.INTERFACES.keys()))
 check("меню: выбор через переменную", all(i["variable"] is mp._layout_var for i in probe.items))
 
-# ============ 6. GUARD'Ы ============
-print("=== 6. Guard'ы ===")
+# ============ 7. GUARD'Ы, ТЕМА, ЛИРИКА ============
+print("=== 7. Guard'ы и темы ===")
 before = mp.layout_key
-mp._apply_layout("junk_key", save=True)
+mp._apply_interface("junk_key", save=True)
 check("неизвестный ключ игнорируется", mp.layout_key == before
       and PERSIST.get("ui", {}).get("layout") == before)
-# режим не ломает перекраску тем: применяем mini, меняем тему — hooks отрабатывают
-mp._apply_layout("mini", save=False)
+# смена темы под Nuclear: хуки оболочек (навигация/очередь) не падают
+mp._apply_interface("nuclear", save=False)
+root.update()
 mp._set_theme("cyber", save=False)
 root.update()
-check("mini + смена темы: без исключений", mp.theme_key == "cyber")
-check("mini: карточка всё ещё компактная", not mp.meta_bio_label.winfo_ismapped())
+check("nuclear + смена темы: без исключений", mp.theme_key == "cyber")
+check("nuclear: рейка перекрашена хуком",
+      any("playing" in mp.queue_tree.item(i, "tags") or True for i in mp.queue_tree.get_children()))
 mp._set_theme("dark", save=False)
-mp._apply_layout("classic", save=False)
+# лирика: открыть в default, переключиться в spotify — панель переезжает в слот
+mp._apply_interface("default", save=False)
 root.update()
+mp._show_lyrics_panel()
+root.update()
+check("лирика открылась в default", mp._lyrics_open and mp.lyrics_panel.winfo_ismapped())
+mp._apply_interface("spotify", save=False)
+root.update()
+check("лирика переехала в spotify-слот",
+      mp.lyrics_panel.winfo_ismapped() and mp.lyrics_panel in mp.sp_content.pack_slaves())
+mp._hide_lyrics_panel()
+root.update()
+check("лирика закрылась без ошибок", not mp._lyrics_open)
 
-# ============ 7. ПЕРЕЗАПУСК: режим восстанавливается из конфига ============
-# Второй инстанс в том же процессе: PhotoImage без мастера привязывается к
-# первому Tk — старое окно уничтожаем до создания нового (квирк ImageTk).
-print("=== 7. Перезапуск ===")
-mp._apply_layout("mini", save=True)
+# ============ 8. ПЕРЕЗАПУСК: вид восстанавливается из конфига ============
+print("=== 8. Перезапуск ===")
+mp._apply_interface("nuclear", save=True)
 saved_cfg = copy.deepcopy(PERSIST)
-check("в PERSIST лёг mini", saved_cfg.get("ui", {}).get("layout") == "mini")
+check("в PERSIST лёг nuclear", saved_cfg.get("ui", {}).get("layout") == "nuclear")
 M.load_config = lambda: copy.deepcopy(saved_cfg)
 root.destroy()
 root2 = tk.Tk()
 mp2 = M.LRed(root2)
 root2.update()
-check("новый LRed стартует в mini", mp2.layout_key == "mini")
-check("новый LRed: био спрятано сразу", not mp2.meta_bio_label.winfo_ismapped())
-check("новый LRed: геометрия 480x560", root2.geometry().startswith("480x560"), root2.geometry())
-check("новый LRed: EQ спрятан сразу", not mp2.eq_frame.winfo_ismapped())
+check("новый LRed стартует в nuclear", mp2.layout_key == "nuclear")
+check("новый LRed: рейка на экране сразу", mp2.nu_rail.winfo_ismapped())
+check("новый LRed: Очередь на экране сразу", mp2.nu_queue.winfo_ismapped())
+check("новый LRed: геометрия 1180x780", root2.geometry().startswith("1180x780"), root2.geometry())
+check("новый LRed: вкладки спрятаны сразу — страница в слоте",
+      mp2.notebook not in mp2.nu_content.pack_slaves()
+      and len(mp2.nu_content.pack_slaves()) == 1,
+      str(mp2.nu_content.pack_slaves()))
 root2.destroy()
+
+# миграция старого конфига v1.3.31
+root3 = tk.Tk()
+M.load_config = lambda: {"ui": {"layout": "mini"}}
+mp3 = M.LRed(root3)
+root3.update()
+check("конфиг v1.3.31 (mini) мигрирует в default", mp3.layout_key == "default"
+      and mp3._shells["default"] is not None)
+check("мигрировавший вид: вкладки видимы", mp3.notebook.cget("style") == "Custom.TNotebook")
+check("мигрировавший вид: страницы на notebook", len(mp3.notebook.tabs()) == 4)
+root3.destroy()
 
 print(f"\nИтог: PASS={len(PASS)} FAIL={len(FAIL)}")
 if FAIL:

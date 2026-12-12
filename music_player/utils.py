@@ -75,7 +75,7 @@ def load_config():
         "ui": {
             "icon_mode": "emoji",    # emoji | plain
             "theme": "dark",         # ключ темы из themes.THEMES
-            "layout": "classic",     # v1.3.31: режим интерфейса classic|compact|mini
+            "layout": "default",     # v1.3.32: вид интерфейса default|spotify|nuclear (старые classic|compact|mini мигрируют)
             "lyrics_open": False     # панель «Текст песни» открыта при старте
         },
         "volume": 0.7,

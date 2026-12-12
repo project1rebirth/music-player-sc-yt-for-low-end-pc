@@ -136,7 +136,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:
         pass
 
-VERSION = "1.3.31"
+VERSION = "1.3.32"
 
 # Список источников (v1.3.20): (display_name, source_key, badge_короткий).
 # Один реестр вместо повторяющихся кортежей — новый источник дописывается
@@ -409,13 +409,19 @@ I18N = {
         "theme_hint": "Клик — предпросмотр • Двойной клик — применить • Ctrl+T — следующая",
         "tooltip_theme": "Выбрать тему (Ctrl+T — следующая)",
         "set_theme": "Тема интерфейса:",
-        # v1.3.31: режимы интерфейса
-        "tooltip_layout": "Режим интерфейса: классический / компактный / мини-плеер",
-        "layout_classic": "Классический",
-        "layout_compact": "Компактный",
-        "layout_mini": "Мини-плеер",
+        # v1.3.32: вид интерфейса — три настоящие раскладки
+        "tooltip_layout": "Вид интерфейса: Default / Spotify / Nuclear",
+        "iface_default": "Default",
+        "iface_spotify": "Spotify",
+        "iface_nuclear": "Nuclear",
         "status_layout": "Интерфейс: {}",
-        "set_layout": "Режим интерфейса:",
+        "set_layout": "Вид интерфейса:",
+        "nav_home": "Главная",
+        "nav_search": "Поиск",
+        "nav_library": "Медиатека",
+        "nav_playlists": "Плейлисты",
+        "queue_title": "Очередь",
+        "queue_empty": "Пусто — включите трек",
         "tooltip_lyrics": "Текст песни (Ctrl+L)",
         "lyrics_title": "Текст песни",
         "lyrics_shift_hint": "Синхронизация текста (±0.5 с)",
@@ -641,13 +647,19 @@ I18N = {
         "theme_hint": "Click — preview • Double-click — apply • Ctrl+T — next",
         "tooltip_theme": "Pick a theme (Ctrl+T — next)",
         "set_theme": "Interface theme:",
-        # v1.3.31: layout modes
-        "tooltip_layout": "Layout mode: classic / compact / mini player",
-        "layout_classic": "Classic",
-        "layout_compact": "Compact",
-        "layout_mini": "Mini player",
-        "status_layout": "Layout: {}",
-        "set_layout": "Layout mode:",
+        # v1.3.32: interface shells
+        "tooltip_layout": "Interface: Default / Spotify / Nuclear",
+        "iface_default": "Default",
+        "iface_spotify": "Spotify",
+        "iface_nuclear": "Nuclear",
+        "status_layout": "Interface: {}",
+        "set_layout": "Interface:",
+        "nav_home": "Home",
+        "nav_search": "Search",
+        "nav_library": "Your Library",
+        "nav_playlists": "Playlists",
+        "queue_title": "Queue",
+        "queue_empty": "Empty — play a track",
         "tooltip_lyrics": "Lyrics (Ctrl+L)",
         "lyrics_title": "Lyrics",
         "lyrics_shift_hint": "Lyrics sync (±0.5 s)",
@@ -764,39 +776,47 @@ I18N = {
     }
 }
 
-# ===== РЕЖИМЫ ИНТЕРФЕЙСА (v1.3.31) =====
-# Три плотности одного UI: что показано и сколько места ест. Цвета не трогаются —
-# за них отвечает система тем; режим — это геометрия окна + видимость панелей.
+# ===== ВИД ИНТЕРФЕЙСА (v1.3.32) =====
+# Три НАСТОЯЩИЕ раскладки на одних и тех же живых виджетах: оболочки (шеллы)
+# перестраивают геометрию вокруг notebook / карточки / пульта, одни и те же
+# деревья-поиск-избранное-лента-плейлисты не пересоздаются — состояние и
+# логика полностью общие. Цвета не трогаются — за них отвечает система тем.
+# default — текущий интерфейс: вкладки сверху, карточка и пульт внизу.
+# spotify — как веб-плеер Spotify: слева сайдбар-навигация (вкладки спрятаны),
+#           снизу узкий player-бар (карточка + пульт), EQ прячется.
+# nuclear — как плеер Nuclear: слева узкая иконочная рейка, сверху баннер
+#           «сейчас играет» с пультом, справа панель Очереди.
 # Ключи — значения config.ui.layout; name_key — строки I18N для меню/⚙.
-LAYOUTS = {
-    "classic": {
-        "name_key": "layout_classic",
-        "geometry": "960x820", "minsize": (820, 660),
-        "card_cover": True,    # обложка в карточке трека
-        "card_details": True,  # альбом + жанр
-        "card_bio": True,      # биография артиста (wraplength, 2-3 строки)
-        "eq": True,            # 3-полосный эквалайзер (пресет + ползунки)
-        "padx": 12, "pady": 10,
+INTERFACES = {
+    "default": {
+        "name_key": "iface_default",
+        "geometry": "960x820", "minsize": (820, 660), "tabs": True,
+        "card_cover": True, "card_details": True, "card_bio": True, "eq": True,
     },
-    "compact": {
-        "name_key": "layout_compact",
-        "geometry": "800x640", "minsize": (680, 520),
-        "card_cover": True,
-        "card_details": True,
-        "card_bio": False,     # био — самая дорогая по высоте часть карточки
-        "eq": False,           # ползунки EQ прячутся целиком (сместить пресет некуда)
-        "padx": 8, "pady": 6,
+    "spotify": {
+        "name_key": "iface_spotify",
+        "geometry": "1100x760", "minsize": (900, 620), "tabs": False,
+        "card_cover": True, "card_details": False, "card_bio": False, "eq": False,
     },
-    "mini": {
-        "name_key": "layout_mini",
-        "geometry": "480x560", "minsize": (420, 460),
-        "card_cover": False,   # в мини-режиме карточка = строка «Артист — Трек»
-        "card_details": False,
-        "card_bio": False,
-        "eq": False,
-        "padx": 6, "pady": 4,
+    "nuclear": {
+        "name_key": "iface_nuclear",
+        "geometry": "1180x780", "minsize": (980, 640), "tabs": False,
+        "card_cover": True, "card_details": True, "card_bio": False, "eq": True,
     },
 }
+
+# Миграция старых значений config.ui.layout (v1.3.31 плотности) в виды:
+# компактные плотности не имели собственной раскладки — уходят в Default.
+_INTERFACE_ALIASES = {"classic": "default", "compact": "default", "mini": "default"}
+
+# Пункты навигации сайдбара Spotify и рейки Nuclear: ключ вкладки, иконка FA,
+# ключ I18N. Один источник для обоих видов.
+_NAV_ITEMS = (
+    ("rec", "home", "nav_home"),
+    ("search", "search", "nav_search"),
+    ("fav", "library", "nav_library"),
+    ("pl", "playlist", "nav_playlists"),
+)
 
 
 class ClickableProgressbar(tk.Canvas):
@@ -910,12 +930,14 @@ class LRed:
         FA.update(build_icons(self.icon_mode))
         emoji_font = self.icon_mode == "emoji"
 
-        # Режим интерфейса (v1.3.31): classic | compact | mini — переживает
-        # перезапуск через config.ui.layout; применится в конце _build_ui,
-        # когда все панели уже созданы и упакованы.
-        self.layout_key = self.config.get("ui", {}).get("layout") or "classic"
-        if self.layout_key not in LAYOUTS:
-            self.layout_key = "classic"
+        # Вид интерфейса (v1.3.32): default | spotify | nuclear — переживает
+        # перезапуск через config.ui.layout; старые значения v1.3.31
+        # (classic/compact/mini) мигрируют в default. Применится в конце
+        # _build_ui, когда все панели уже созданы и упакованы.
+        self.layout_key = self.config.get("ui", {}).get("layout") or "default"
+        self.layout_key = _INTERFACE_ALIASES.get(self.layout_key, self.layout_key)
+        if self.layout_key not in INTERFACES:
+            self.layout_key = "default"
         self._layout_var = tk.StringVar(value=self.layout_key)
 
         apply_theme(self.theme_key)  # палитра готова до создания любых виджетов
@@ -1436,7 +1458,10 @@ class LRed:
         self.notebook = ttk.Notebook(self.root, style="Custom.TNotebook")
 
         # ===== SEARCH TAB =====
-        search_tab = self._reg(tk.Frame(self.notebook, bg=COLORS["bg"]), bg="bg")
+        # Страницы вкладок — дети ROOT, а не notebook (v1.3.32): в видах
+        # Spotify/Nuclear notebook не показывается, а активная страница кладётся
+        # в контент-слот напрямую — заголовки вкладок скрыты целиком.
+        search_tab = self._reg(tk.Frame(self.root, bg=COLORS["bg"]), bg="bg")
         self.notebook.add(search_tab, text=self.t("search_tab"))
 
         top = self._reg(tk.Frame(search_tab, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
@@ -1529,7 +1554,7 @@ class LRed:
         self._bind_row_tooltips(self.tree, lambda: self.current_results)
 
         # ===== FAVORITES TAB =====
-        fav_tab = self._reg(tk.Frame(self.notebook, bg=COLORS["bg"]), bg="bg")
+        fav_tab = self._reg(tk.Frame(self.root, bg=COLORS["bg"]), bg="bg")
         self.notebook.add(fav_tab, text=self.t("fav_tab"))
 
         fav_top = self._reg(tk.Frame(fav_tab, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
@@ -1586,7 +1611,7 @@ class LRed:
         self._bind_row_tooltips(self.fav_tree, lambda: (self._fav_results or self.fav_mgr.get_all()))
 
         # ===== РЕКОМЕНДАЦИИ (v1.3.21): лента песен — персональное + тренды =====
-        rec_tab = self._reg(tk.Frame(self.notebook, bg=COLORS["bg"]), bg="bg")
+        rec_tab = self._reg(tk.Frame(self.root, bg=COLORS["bg"]), bg="bg")
         self.notebook.add(rec_tab, text=self.t("rec_tab"))
 
         rec_top = self._reg(tk.Frame(rec_tab, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
@@ -1664,7 +1689,7 @@ class LRed:
         self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
         # ===== ПЛЕЙЛИСТЫ (v1.3.28): импорт из сервисов/файлов/текста =====
-        pl_tab = self._reg(tk.Frame(self.notebook, bg=COLORS["bg"]), bg="bg")
+        pl_tab = self._reg(tk.Frame(self.root, bg=COLORS["bg"]), bg="bg")
         self.notebook.add(pl_tab, text=self.t("pl_tab"))
 
         pl_top = self._reg(tk.Frame(pl_tab, bg=COLORS["bg"], padx=12, pady=10), bg="bg")
@@ -1756,11 +1781,21 @@ class LRed:
                                                fg="fg_secondary")
         self.pl_tracks_count_label.pack(fill=tk.X, padx=12, pady=(0, 6))
 
+        # v1.3.32: ссылки на вкладки для навигации Spotify/Nuclear — сайдбар
+        # выбирает вкладку программно, заголовки вкладок спрятаны.
+        # В не-Default видах страницы СНИМАЮТСЯ с notebook (forget) и
+        # показываются напрямую; активная вкладка живёт в _active_tab_key.
+        self._tabs = {"search": search_tab, "fav": fav_tab, "rec": rec_tab, "pl": pl_tab}
+        self._tab_order = ("search", "fav", "rec", "pl")
+        self._active_tab_key = "search"
+        self._tab_texts = {"search": self.t("search_tab"), "fav": self.t("fav_tab"),
+                           "rec": self.t("rec_tab"), "pl": self.t("pl_tab")}
+
         # (refresh_playlists зовётся в конце _build_ui — вместе с refresh_favorites,
         # когда статус-бар уже создан)
 
         # ===== МЕТАДАННЫЕ: карточка трека (обложка + альбом/год/жанры/био) =====
-        # self.* — нужен _apply_layout (v1.3.31): режим прячет части карточки
+        # self.* — нужен _apply_interface (v1.3.32): вид прячет части карточки
         self.meta_panel = self._reg(tk.Frame(self.root, bg=COLORS["bg_secondary"], padx=12, pady=10),
                                     bg="bg_secondary")
         meta_panel = self.meta_panel
@@ -1964,17 +1999,18 @@ class LRed:
                                      fg=COLORS["fg_secondary"], font=(self.ui_family, 8),
                                      anchor=tk.W, padx=12, pady=4), bg="bg_secondary", fg="fg_secondary")
 
-        # ===== РАСКЛАДКА =====
-        # Порядок упаковки = приоритет места: прибитое к краям живёт всегда,
-        # дефицит высоты забирает на себя прокручиваемый список (notebook).
-        ctrl.pack(fill=tk.X, side=tk.BOTTOM)
-        self.status_label.pack(fill=tk.X, side=tk.BOTTOM)
-        meta_panel.pack(fill=tk.X, side=tk.BOTTOM, padx=12, pady=(0, 6))
-        self.notebook.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
+        # ===== ОБОЛОЧКИ ВИДОВ (v1.3.32) =====
+        # Один набор живых виджетов, три раскладки вокруг них: порядок
+        # упаковки каждой оболочки задаёт _apply_interface.
+        self._shells = {}
+        self._build_shell_default()
+        self._build_shell_spotify()
+        self._build_shell_nuclear()
+        # Хук перекраски сайдбара/рейки/Очереди при смене темы
+        self._theme_ui_hooks.append(self._apply_shell_theme)
 
-        # Режим интерфейса из конфига: геометрия окна + видимость панелей
-        # (карточка/био/EQ) + плотность отступов (v1.3.31)
-        self._apply_layout(self.layout_key, save=False)
+        # Вид интерфейса из конфига: настоящая раскладка, а не только геометрия
+        self._apply_interface(self.layout_key, save=False)
 
         self.search_context = self._reg(tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
                                       fg=COLORS["fg"], activebackground=COLORS["hover"],
@@ -2184,8 +2220,13 @@ class LRed:
         log_info(f"Language changed: {lang}")
 
     def _rebuild_ui_texts(self):
-        self.notebook.tab(0, text=self.t("search_tab"))
-        self.notebook.tab(1, text=self.t("fav_tab"))
+        # v1.3.32: тексты вкладок — в _tab_texts; на notebook только если
+        # страницы сейчас на нём (в Spotify/Nuclear они сняты)
+        self._tab_texts.update({"search": self.t("search_tab"), "fav": self.t("fav_tab"),
+                                "rec": self.t("rec_tab"), "pl": self.t("pl_tab")})
+        if self.notebook.tabs():
+            for i, key in enumerate(self._tab_order):
+                self.notebook.tab(i, text=self._tab_texts[key])
         self.limit_label.configure(text=self.t("limit"))
         self.meta_label.configure(text=self.t("meta"))
         # Плейсхолдер обновляем, но НЕ стираем введённый пользователем запрос
@@ -2209,7 +2250,7 @@ class LRed:
         self.fav_tree.heading("src", text=self.t("col_src"))
         self.fav_count_label.configure(text=self.t("fav_count", len(self.fav_mgr.get_all())))
         # Лента рекомендаций (v1.3.21): вкладка, фильтры, столбец «Почему» и строки
-        self.notebook.tab(2, text=self.t("rec_tab"))
+        self._tab_texts["rec"] = self.t("rec_tab")
         self.rec_genre_label.configure(text=self.t("rec_genre"))
         self.rec_time_label.configure(text=self.t("rec_time"))
         self.rec_genre_box.configure(values=self._genre_values())
@@ -2238,6 +2279,11 @@ class LRed:
         self.fav_context.entryconfigure(2, label=self.t("context_artist"))
         self.fav_context.entryconfigure(3, label=self.t("info"))
         self.fav_context.entryconfigure(4, label=self.t("context_copy"))  # v1.3.29
+        # v1.3.32: подписи навигации сайдбара Spotify и заголовок Очереди
+        for _nav_key, _nav_btn in getattr(self, "sp_nav", {}).items():
+            _nav_btn.configure(text=self._nav_label(_nav_key))
+        if getattr(self, "queue_head", None) is not None:
+            self.queue_head.configure(text=self.t("queue_title"))
         # v1.3.29: меню трека плейлиста тоже пятипунктовое
         try:
             self.pl_context.entryconfigure(0, label=self.t("pl_ctx_play"))
@@ -2543,6 +2589,9 @@ class LRed:
                         tree.item(item, tags=new_tags)
             except Exception:
                 continue
+        # v1.3.32: панель Очереди (Nuclear) перерисовывается вместе с подсветкой —
+        # единая точка «список/позиция изменились»
+        self._refresh_queue_panel()
 
     def clear_favorites(self):
         if not self.fav_mgr.get_all():
@@ -3147,9 +3196,13 @@ class LRed:
         return seeds, exclude
 
     def _on_tab_changed(self, event=None):
-        """Ленивая загрузка: лента собирается при первом открытии вкладки."""
+        """Ленивая загрузка: лента собирается при первом открытии вкладки.
+        Заодно держит _active_tab_key синхронным с выбором в Default —
+        чтобы переход в Spotify/Nuclear показал ту же вкладку."""
         try:
             tab = self.notebook.index(self.notebook.select())
+            if 0 <= tab < len(self._tab_order):
+                self._active_tab_key = self._tab_order[tab]
         except Exception:
             return
         if tab == 2 and not self._feed_loaded and not self._feed_refreshing:
@@ -3625,8 +3678,12 @@ class LRed:
         if is_typing(self.root.focus_get()):
             return None
         try:
-            if n - 1 < self.notebook.index("end"):
-                self.notebook.select(n - 1)
+            if n - 1 < len(self._tab_order):
+                key = self._tab_order[n - 1]
+                if self.layout_key == "default":
+                    self.notebook.select(self._tabs[key])
+                else:
+                    self._nav_to(key)  # v1.3.32: страницы меняются без notebook на экране
         except Exception:
             pass
         return "break"
@@ -3917,6 +3974,8 @@ class LRed:
                 self._shuffle_played = set()
             self._shuffle_played.add(idx)
         threading.Thread(target=self._play_track_worker, args=(idx, depth, seq, start_at), daemon=True).start()
+        # v1.3.32: очередь Nuclear обновляется сразу при старте трека
+        self._refresh_queue_panel()
 
     def _play_track_worker(self, idx, depth=0, seq=None, start_at=None):
         if seq is None:
@@ -5126,8 +5185,14 @@ class LRed:
             on_close=self._hide_lyrics_panel,
             shift_ms=self._lyrics_shift_ms, on_shift_change=self._on_lyrics_shift)
         # before=self.notebook — панель встает над карточкой метаданных,
-        # под списками (списки остаются растягиваемыми)
-        self.lyrics_panel.pack(fill=tk.X, side=tk.BOTTOM, before=self.notebook)
+        # под списками (списки остаются растягиваемыми); в видах Spotify/Nuclear
+        # notebook живёт внутри слота оболочки — панель переезжает туда же
+        slot = self._content_slot()
+        if slot is not None:
+            self.lyrics_panel.pack(in_=slot, fill=tk.X, side=tk.BOTTOM,
+                                   before=self._page_anchor())
+        else:
+            self.lyrics_panel.pack(fill=tk.X, side=tk.BOTTOM, before=self.notebook)
         self.lyrics_panel.set_loading()
         self._lyrics_maybe_fetch()
         self.config.setdefault("ui", {})["lyrics_open"] = True
@@ -5562,36 +5627,275 @@ class LRed:
     # НАСТРОЙКИ (шестерёнка ⚙) — очередь, fallback и иконки
     # ============================================================
     def _open_layout_menu(self):
-        """Меню выбора режима интерфейса (v1.3.31): радиопункты рядом с кнопкой.
+        """Меню выбора вида интерфейса (v1.3.32): радиопункты Default/Spotify/Nuclear.
         Выбор применяется сразу и пишется в конфиг — без визита в ⚙."""
         m = tk.Menu(self.root, tearoff=0, bg=COLORS["bg_tertiary"],
                     fg=COLORS["fg"], activebackground=COLORS["hover"],
                     activeforeground=COLORS["fg"])
-        for key in LAYOUTS:
-            m.add_radiobutton(label=self.t(LAYOUTS[key]["name_key"]),
+        for key in INTERFACES:
+            m.add_radiobutton(label=self.t(INTERFACES[key]["name_key"]),
                               variable=self._layout_var, value=key,
-                              command=lambda k=key: self._apply_layout(k, save=True))
+                              command=lambda k=key: self._apply_interface(k, save=True))
         m.tk_popup(self.layout_btn.winfo_rootx(),
                    self.layout_btn.winfo_rooty() + self.layout_btn.winfo_height())
         return "break"
 
-    def _apply_layout(self, key, save=True):
-        """Применяет режим интерфейса (v1.3.31): геометрия окна, видимость
-        панелей карточки и эквалайзера, плотность отступов. Порядок упаковки
-        внутри карточки восстанавливается канонический (обложка → текст →
-        альбом → жанр → био), скрытые панели — pack_forget. save=True пишёт
-        config.ui.layout сразу (быстрая кнопка 🖼); в ⚙ применяется
-        save=False — там конфиг сохраняет общий _save."""
-        if key not in LAYOUTS:
+    # ============================================================
+    # ВИДЫ ИНТЕРФЕЙСА (v1.3.32): Default / Spotify / Nuclear
+    # Один набор живых виджетов (notebook, карточка, пульт, статус),
+    # три оболочки перестраивают их в разные раскладки. Пересоздания
+    # деревьев нет — поиск/избранное/лента/плейлисты живут как жили.
+    # ============================================================
+    def _nav_label(self, key):
+        """Подпись пункта сайдбара Spotify: «иконка  Название»."""
+        for nav_key, icon, txt in _NAV_ITEMS:
+            if nav_key == key:
+                return f"{FA[icon]}  {self.t(txt)}"
+        return key
+
+    def _rail_icon(self, key):
+        """Иконка кнопки рейки Nuclear (только глиф, без подписи)."""
+        for nav_key, icon, _txt in _NAV_ITEMS:
+            if nav_key == key:
+                return FA[icon]
+        return ""
+
+    def _build_shell_default(self):
+        """Default — интерфейс как был: вкладки сверху, карточка и пульт снизу."""
+        sh = self._reg(tk.Frame(self.root, bg=COLORS["bg"]), bg="bg")
+        self._shells["default"] = sh
+
+    def _build_shell_spotify(self):
+        """Spotify — как веб-плеер: слева сайдбар-навигация, вкладки спрятаны,
+        снизу узкий player-бар (карточка трека + пульт), EQ прячется."""
+        sh = self._reg(tk.Frame(self.root, bg=COLORS["bg"]), bg="bg")
+        self._shells["spotify"] = sh
+
+        side = self._reg(tk.Frame(sh, bg=COLORS["bg"], padx=10, pady=10), bg="bg")
+        self.sp_sidebar = side
+        self.sp_logo = self._reg(tk.Label(side, text="LRed Music", bg=COLORS["bg"],
+                                          fg=COLORS["fg"], font=(self.ui_family, 13, "bold"),
+                                          anchor="w"), bg="bg", fg="fg")
+        self.sp_logo.pack(fill=tk.X, pady=(0, 12))
+        self.sp_nav = {}
+        for key, _icon, _txt in _NAV_ITEMS:
+            btn = tk.Button(side, text=self._nav_label(key), anchor="w",
+                            relief=tk.FLAT, bd=0, cursor="hand2",
+                            font=(self.ui_family, 11), padx=10, pady=6,
+                            activebackground=COLORS["hover"], activeforeground=COLORS["fg"],
+                            command=lambda k=key: self._nav_to(k))
+            btn.pack(fill=tk.X, pady=1)
+            self.sp_nav[key] = btn
+
+        content = self._reg(tk.Frame(sh, bg=COLORS["bg"]), bg="bg")
+        self.sp_content = content
+
+        bar = self._reg(tk.Frame(sh, bg=COLORS["bg_secondary"], pady=6), bg="bg_secondary")
+        self.sp_bar = bar
+
+    def _build_shell_nuclear(self):
+        """Nuclear — как плеер Nuclear: слева узкая иконочная рейка, сверху
+        баннер «сейчас играет» (карточка + пульт), справа панель Очереди."""
+        sh = self._reg(tk.Frame(self.root, bg=COLORS["bg"]), bg="bg")
+        self._shells["nuclear"] = sh
+
+        top = self._reg(tk.Frame(sh, bg=COLORS["bg_secondary"], pady=8), bg="bg_secondary")
+        self.nu_top = top
+
+        body = self._reg(tk.Frame(sh, bg=COLORS["bg"]), bg="bg")
+        self.nu_body = body
+
+        rail = self._reg(tk.Frame(body, bg=COLORS["bg"], padx=4, pady=6), bg="bg")
+        self.nu_rail = rail
+        self.nu_nav = {}
+        for key, _icon, _txt in _NAV_ITEMS:
+            btn = tk.Button(rail, text=self._rail_icon(key), relief=tk.FLAT, bd=0,
+                            cursor="hand2", width=3,
+                            font=(self.ui_family, 15), pady=6,
+                            activebackground=COLORS["hover"], activeforeground=COLORS["fg"],
+                            command=lambda k=key: self._nav_to(k))
+            btn.pack(fill=tk.X, pady=2)
+            self.nu_nav[key] = btn
+
+        content = self._reg(tk.Frame(body, bg=COLORS["bg"]), bg="bg")
+        self.nu_content = content
+
+        qpanel = self._reg(tk.Frame(body, bg=COLORS["bg_secondary"], padx=8, pady=6),
+                           bg="bg_secondary")
+        self.nu_queue = qpanel
+        self.queue_head = self._reg(tk.Label(qpanel, text=self.t("queue_title"),
+                                             bg=COLORS["bg_secondary"], fg=COLORS["fg"],
+                                             font=(self.ui_family, 11, "bold"), anchor="w"),
+                                    bg="bg_secondary", fg="fg")
+        self.queue_head.pack(fill=tk.X, pady=(0, 4))
+        self.queue_tree = ttk.Treeview(qpanel, columns=("n", "artist", "title"),
+                                       show="headings", style="Custom.Treeview",
+                                       selectmode="browse", height=20)
+        self.queue_tree.heading("n", text="#", anchor=tk.W)
+        self.queue_tree.heading("artist", text=self.t("col_artist"), anchor=tk.W)
+        self.queue_tree.heading("title", text=self.t("col_title"), anchor=tk.W)
+        self.queue_tree.column("n", width=28, minwidth=28, anchor=tk.W, stretch=False)
+        self.queue_tree.column("artist", width=90, minwidth=60, anchor=tk.W)
+        self.queue_tree.column("title", width=120, minwidth=80, anchor=tk.W)
+        self.queue_tree.tag_configure("even", background=COLORS["zebra"])
+        self.queue_tree.tag_configure("odd", background=COLORS["bg_secondary"])
+        self.queue_tree.tag_configure("playing", foreground=COLORS["accent"])
+        self.queue_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        q_sb = ttk.Scrollbar(qpanel, orient=tk.VERTICAL, command=self.queue_tree.yview,
+                             style="Custom.Vertical.TScrollbar")
+        self.queue_tree.configure(yscrollcommand=q_sb.set)
+        q_sb.pack(side=tk.RIGHT, fill=tk.Y)
+        self.queue_tree.bind("<Double-1>", self._on_queue_double_click)
+
+    def _nb_forget_all(self):
+        """Официально снимает все страницы с notebook (pane-менеджер их отпускает) —
+        виджеты остаются живыми и могут показываться напрямую в слотах оболочек.
+        Обратная операция — _nb_restore()."""
+        for tid in list(self.notebook.tabs()):
+            try:
+                self.notebook.forget(tid)
+            except tk.TclError:
+                pass
+
+    def _nb_restore(self):
+        """Возвращает страницы на notebook (вид Default) и восстанавливает
+        выбор активной вкладки."""
+        if self.notebook.tabs():
+            return  # страницы уже на месте
+        for key in self._tab_order:
+            self.notebook.add(self._tabs[key], text=self._tab_texts.get(key, key))
+        try:
+            self.notebook.select(self._tabs.get(self._active_tab_key, self._tabs["search"]))
+        except tk.TclError:
+            self.notebook.select(0)
+
+    def _show_tab_page(self):
+        """Spotify/Nuclear: notebook не упакован — активная страница кладётся
+        в контент-слот напрямую (заголовки вкладок скрыты целиком; страницы —
+        дети root, поэтому in_-упаковка легальна). В Default notebook сам
+        управляет страницами — там вызов no-op."""
+        if self.layout_key == "default" or not getattr(self, "_tabs", None):
+            return
+        slot = self._content_slot()
+        if slot is None:
+            return
+        for w in self._tabs.values():
+            w.pack_forget()
+        w = self._tabs.get(getattr(self, "_active_tab_key", "search"))
+        if w is not None:
+            w.pack(in_=slot, fill=tk.BOTH, expand=True)
+
+    def _page_anchor(self):
+        """Виджет, перед которым ставится панель лирики в текущем виде:
+        notebook в Default, активная страница в Spotify/Nuclear."""
+        if self.layout_key != "default":
+            return self._tabs.get(getattr(self, "_active_tab_key", "search"), self.notebook)
+        return self.notebook
+
+    def _content_slot(self):
+        """Контейнер, в котором сейчас живёт notebook (для панели лирики)."""
+        return {"default": self._shells.get("default"),
+                "spotify": getattr(self, "sp_content", None),
+                "nuclear": getattr(self, "nu_content", None)}.get(self.layout_key)
+
+    def _nav_to(self, key):
+        """Навигация сайдбара Spotify / рейки Nuclear: смена активной вкладки.
+        В не-Default видах notebook скрыт — страница меняется напрямую,
+        лента лениво грузится при первом открытии «Главная»."""
+        if key not in self._tabs:
+            return
+        self._active_tab_key = key
+        self._show_tab_page()
+        if key == "rec" and not self._feed_loaded and not self._feed_refreshing:
+            self._refresh_feed(manual=False)  # ленивая загрузка ленты
+        self._apply_nav_highlight()
+
+    def _current_nav_key(self):
+        if self.notebook.tabs():  # Default: выбор живёт в notebook
+            try:
+                sel = str(self.notebook.select())
+            except Exception:
+                sel = None
+            for key, w in self._tabs.items():
+                if str(w) == sel:
+                    return key
+            return None
+        return getattr(self, "_active_tab_key", None)
+
+    def _apply_nav_highlight(self):
+        """Активный пункт сайдбара/рейки: акцент + подложка, остальные — тихие."""
+        active = self._current_nav_key()
+        for nav in (getattr(self, "sp_nav", None), getattr(self, "nu_nav", None)):
+            if not nav:
+                continue
+            for key, btn in nav.items():
+                on = (key == active)
+                try:
+                    btn.configure(bg=COLORS["hover"] if on else COLORS["bg"],
+                                  fg=COLORS["accent"] if on else COLORS["fg_secondary"])
+                except tk.TclError:
+                    pass
+
+    def _apply_shell_theme(self):
+        """Хук перекраски оболочек: сайдбар Spotify, рейка Nuclear, панель Очереди."""
+        self._apply_nav_highlight()
+        tree = getattr(self, "queue_tree", None)
+        if tree is not None:
+            tree.tag_configure("playing", foreground=COLORS["accent"])
+            tree.tag_configure("even", background=COLORS["zebra"])
+            tree.tag_configure("odd", background=COLORS["bg_secondary"])
+
+    def _refresh_queue_panel(self):
+        """Очередь Nuclear = текущий список воспроизведения (self.current_results).
+        Дешёвая перерисовка; вызывается из _highlight_playing (список/позиция
+        изменились) и _apply_interface (переключение вида)."""
+        tree = getattr(self, "queue_tree", None)
+        if tree is None or self.layout_key != "nuclear":
+            return
+        tree.delete(*tree.get_children())
+        results = self.current_results or []
+        for i, tr in enumerate(results, 1):
+            playing = (i - 1 == self.current_track_idx and self.player.is_playing)
+            tag = "playing" if playing else ("even" if (i - 1) % 2 == 0 else "odd")
+            tree.insert("", tk.END,
+                        values=(i, tr.get("artist", ""), tr.get("title", "")),
+                        tags=(str(i - 1), tag))
+        self.queue_head.configure(
+            text=f"{self.t('queue_title')} · {len(results)}" if results else self.t("queue_title"))
+
+    def _on_queue_double_click(self, event=None):
+        """Двойной клик по Очереди Nuclear играет этот трек (тот же список)."""
+        item = self.queue_tree.focus()
+        if not item:
+            return
+        try:
+            idx = int(self.queue_tree.item(item, "tags")[0])
+        except Exception:
+            return
+        if 0 <= idx < len(self.current_results or []):
+            self.play_track(idx)
+
+    def _apply_interface(self, key, save=True):
+        """Применяет вид интерфейса (v1.3.32): три настоящие раскладки на одних
+        виджетах. Каждый вид — своя упаковка notebook/карточки/пульта и набор
+        видимости (карточка/био/EQ/вкладки). save=True пишет config.ui.layout
+        сразу (кнопка 🖼); в ⚙ применяется save=False — конфиг сохраняет _save.
+        Старые значения v1.3.31 мигрируют в default (_INTERFACE_ALIASES)."""
+        if key not in INTERFACES:
             return
         self.layout_key = key
         self._layout_var.set(key)
-        spec = LAYOUTS[key]
+        spec = INTERFACES[key]
         try:
             self.root.geometry(spec["geometry"])
             self.root.minsize(*spec["minsize"])
         except tk.TclError:
             pass
+        # --- спрятать всё, что переезжает между оболочками
+        for sh in self._shells.values():
+            sh.pack_forget()
+        for w in (self.notebook, self.meta_panel, self.ctrl, self.status_label):
+            w.pack_forget()
         # --- карточка трека: ВСЕГДА forget -> pack в каноническом порядке.
         # pack() на уже упакованном виджете переносит его в КОНЕЦ очереди
         # упаковщика — без forget обложка уезжает вправо от текста, а EQ —
@@ -5612,16 +5916,66 @@ class LRed:
         self.eq_frame.pack_forget()
         if spec["eq"]:
             self.eq_frame.pack(side=tk.RIGHT, padx=(0, 8))
-        # --- плотность панелей
-        self.meta_panel.configure(padx=spec["padx"], pady=spec["pady"])
-        self.ctrl.configure(padx=spec["padx"], pady=spec["pady"])
-        self.status_label.configure(padx=spec["padx"])
+        # --- вкладки: в Default видны, в Spotify/Nuclear навигация из сайдбара.
+        # Notebook в этих видах вообще не показывается — активная страница
+        # кладётся в слот напрямую (_show_tab_page), заголовков нет вовсе.
+        self.notebook.configure(style="Custom.TNotebook" if spec["tabs"] else "NoTabs.TNotebook")
+        sh = self._shells[key]
+        if key == "default":
+            # порядок как в v1.3.30: пульт, статус, карточка — снизу вверх
+            self.ctrl.pack(in_=sh, fill=tk.X, side=tk.BOTTOM)
+            self.status_label.pack(in_=sh, fill=tk.X, side=tk.BOTTOM)
+            self.meta_panel.pack(in_=sh, fill=tk.X, side=tk.BOTTOM, padx=12, pady=(0, 6))
+            for page in self._tabs.values():
+                page.pack_forget()  # pages возвращает под управление notebook
+            self._nb_restore()
+            self.notebook.pack(in_=sh, fill=tk.BOTH, expand=True, padx=0, pady=0)
+        elif key == "spotify":
+            # player-бар: карточка слева, пульт занимает остальное;
+            # статус — самая нижняя полоса окна
+            self.status_label.pack(in_=sh, fill=tk.X, side=tk.BOTTOM)
+            self.sp_bar.pack(side=tk.BOTTOM, fill=tk.X)
+            self.meta_panel.pack(in_=self.sp_bar, side=tk.LEFT, fill=tk.Y)
+            self.ctrl.pack(in_=self.sp_bar, side=tk.LEFT, fill=tk.BOTH, expand=True)
+            self.sp_sidebar.pack(side=tk.LEFT, fill=tk.Y)
+            self.sp_content.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            self._nb_forget_all()  # pane-менеджер отпускает страницы для прямого показа
+            self._show_tab_page()
+        else:  # nuclear
+            # баннер «сейчас играет» сверху, рейка слева, Очередь справа
+            self.nu_top.pack(side=tk.TOP, fill=tk.X)
+            self.status_label.pack(in_=sh, fill=tk.X, side=tk.BOTTOM)
+            self.nu_body.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+            self.meta_panel.pack(in_=self.nu_top, side=tk.LEFT, fill=tk.Y)
+            self.ctrl.pack(in_=self.nu_top, side=tk.LEFT, fill=tk.BOTH, expand=True)
+            self.nu_queue.pack(side=tk.RIGHT, fill=tk.Y)
+            self.nu_rail.pack(side=tk.LEFT, fill=tk.Y)
+            self.nu_content.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+            self._nb_forget_all()  # pane-менеджер отпускает страницы для прямого показа
+            self._show_tab_page()
+        sh.pack(fill=tk.BOTH, expand=True)
+        # Виджеты, упакованные через in_, остаются ДЕТЬМИ root — а оболочка
+        # создана позже них и без этого рисуется ПОВЕРХ (контент не виден).
+        # Опускаем шелл в самый низ стека root: контент (notebook/карточка/
+        # пульт/статус/лирика) всегда выше и не перекрывается.
+        sh.lower()
+        # --- панель лирики переезжает вместе с содержимым (если открыта)
+        if self._lyrics_open and getattr(self, "lyrics_panel", None) is not None:
+            try:
+                self.lyrics_panel.pack_forget()
+                self.lyrics_panel.pack(in_=self._content_slot(), fill=tk.X,
+                                       side=tk.BOTTOM, before=self._page_anchor())
+            except tk.TclError:
+                pass
+        self._apply_nav_highlight()
+        self._refresh_queue_panel()
         if save:
             self.config.setdefault("ui", {})["layout"] = key
             save_config(self.config)
             self._ui_set_status(self.t("status_layout", self.t(spec["name_key"])))
 
     def _open_settings(self):
+
         win = tk.Toplevel(self.root)
         win.title(self.t("settings_title"))
         win.configure(bg=COLORS["bg"])
@@ -5848,16 +6202,16 @@ class LRed:
                        bg="bg", fg="fg", selectcolor="bg_tertiary",
                        activebackground="bg", activeforeground="fg").pack(fill="x", padx=16, pady=2)
 
-        # v1.3.31: режим интерфейса — радио-ряд (классический/компактный/мини).
+        # v1.3.32: вид интерфейса — радио-ряд (Default/Spotify/Nuclear).
         # Применяется в _save (там же пишется config.ui.layout); отмена возвращает
-        # прежний режим. Быстрая смена — кнопка 🖼 в верхней панели.
+        # прежний вид. Быстрая смена — кнопка 🖼 в верхней панели.
         layout_row = dlg(tk.Frame(win, bg=COLORS["bg"]), bg="bg")
         layout_row.pack(fill="x", padx=16, pady=(4, 0))
         dlg(tk.Label(layout_row, text=self.t("set_layout"), bg=COLORS["bg"], fg=COLORS["fg_secondary"],
                  font=(self.ui_family, 9)), bg="bg", fg="fg_secondary").pack(side=tk.LEFT, padx=(0, 8))
         self._layout_var.set(self.layout_key)
-        for key in LAYOUTS:
-            dlg(tk.Radiobutton(layout_row, text=self.t(LAYOUTS[key]["name_key"]),
+        for key in INTERFACES:
+            dlg(tk.Radiobutton(layout_row, text=self.t(INTERFACES[key]["name_key"]),
                            variable=self._layout_var, value=key,
                            bg=COLORS["bg"], fg=COLORS["fg"], selectcolor=COLORS["bg_tertiary"],
                            activebackground=COLORS["bg"], activeforeground=COLORS["fg"],
@@ -5941,8 +6295,8 @@ class LRed:
             }
             self.icon_mode = "emoji" if var_icons.get() else "plain"
             self.config.setdefault("ui", {})["icon_mode"] = self.icon_mode
-            # Режим интерфейса (v1.3.31): применяем выбранный и пишем в конфиг
-            self._apply_layout(self._layout_var.get(), save=False)
+            # Вид интерфейса (v1.3.32): применяем выбранный и пишем в конфиг
+            self._apply_interface(self._layout_var.get(), save=False)
             self.config.setdefault("ui", {})["layout"] = self.layout_key
             # Тема: сохраняем выбранную (предпросмотр уже применён на лету)
             self.config.setdefault("ui", {})["theme"] = self.theme_key
@@ -6032,6 +6386,11 @@ class LRed:
         self.play_all_fav_btn.configure(text=FA["fav_play_all"], font=self.fa_font_big)
         self.del_fav_btn.configure(text=FA["fav_del"], font=self.fa_font_big)
         self.clear_fav_btn.configure(text=FA["fav_clear"], font=self.fa_font_big)
+        # v1.3.32: навигация Spotify (иконка+текст) и рейки Nuclear (иконки)
+        for _nav_key, _nav_btn in getattr(self, "sp_nav", {}).items():
+            _nav_btn.configure(text=self._nav_label(_nav_key))
+        for _nav_key, _nav_btn in getattr(self, "nu_nav", {}).items():
+            _nav_btn.configure(text=self._rail_icon(_nav_key))
 
     def on_close(self):
         self._play_seq += 1
