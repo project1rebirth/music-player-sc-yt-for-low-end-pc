@@ -47,9 +47,13 @@ def main() -> int:
     rc = run(["push", "origin", "main"])
     if rc != 0:
         return rc
-    rc = run(["push", "origin"] + TAGS)
-    if rc != 0:
-        return rc
+    # Теги по одному: GitHub не создаёт событие push при пуше >3 тегов одной
+    # командой (задокументированное ограничение) — workflow на тегах не
+    # стартует вовсе. Случай v1.3.28-31: 4 тега за раз, сборок ноль.
+    for tag in TAGS:
+        rc = run(["push", "origin", tag])
+        if rc != 0:
+            return rc
     return run(["push", "origin", "experiment/c-port"])
 
 
